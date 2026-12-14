@@ -15,6 +15,7 @@ import org.json.JSONObject
 
 sealed class KdpException(message: String) : Exception(message) {
     data object NotConnected : KdpException("Connect your KDP account first")
+    data object NotUnmetered : KdpException("Sync is only available over unmetered connections")
     data object SessionExpired : KdpException("The Amazon session has expired")
     data class Http(val code: Int) : KdpException("KDP responded with HTTP $code")
     data object ReportFailed : KdpException("Amazon could not build the report")
@@ -32,6 +33,7 @@ sealed class KdpException(message: String) : Exception(message) {
  */
 class KdpClient(
     private val cookieStore: CookieStore,
+    private val networkGate: () -> Boolean = { true },
     private val client: OkHttpClient = defaultClient(),
 ) {
 
@@ -46,6 +48,7 @@ class KdpClient(
         end: LocalDate,
         grain: Grain,
     ): ByteArray = withContext(Dispatchers.IO) {
+        if (!networkGate()) throw KdpException.NotUnmetered
         val cookie = cookieStore.load() ?: throw KdpException.NotConnected
 
         val payload = JSONObject().apply {
@@ -71,6 +74,8 @@ class KdpClient(
 
         var status = ""
         repeat(MAX_POLLS) {
+            // A "temporarily not metered" link can flip back mid-run.
+            if (!networkGate()) throw KdpException.NotUnmetered
             val response = try {
                 client.newCall(request).execute()
             } catch (io: IOException) {
@@ -106,6 +111,7 @@ class KdpClient(
     }
 
     private fun fetchWorkbook(url: String): ByteArray {
+        if (!networkGate()) throw KdpException.NotUnmetered
         val request = Request.Builder().url(url).get().build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw KdpException.Http(response.code)

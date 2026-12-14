@@ -4,6 +4,7 @@ import eu.logophilia.embers.data.EmbersRepository
 import eu.logophilia.embers.data.db.SyncStateEntity
 import eu.logophilia.embers.data.db.SyncStateDao
 import eu.logophilia.embers.data.kdp.KdpClient
+import eu.logophilia.embers.data.kdp.KdpException
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId
@@ -28,6 +29,7 @@ data class SyncProgress(
 sealed interface SyncOutcome {
     data class Success(val windows: Int) : SyncOutcome
     data class TooSoon(val eligibleAt: Long) : SyncOutcome
+    data object NotUnmetered : SyncOutcome
 }
 
 /**
@@ -44,6 +46,7 @@ class SyncEngine(
     private val repository: EmbersRepository,
     private val client: KdpClient,
     private val stateDao: SyncStateDao,
+    private val networkGate: () -> Boolean = { true },
     private val clock: Clock = Clock.systemDefaultZone(),
 ) {
 
@@ -53,6 +56,10 @@ class SyncEngine(
     val progress: StateFlow<SyncProgress?> = _progress.asStateFlow()
 
     suspend fun sync(): SyncOutcome = mutex.withLock {
+        // Downloads must never spend metered data; the UI disables Sync now,
+        // and this gate also protects the automatic sync on app open.
+        if (!networkGate()) return SyncOutcome.NotUnmetered
+
         val now = clock.millis()
         var state = stateDao.get() ?: SyncStateEntity()
 
@@ -71,6 +78,10 @@ class SyncEngine(
             stateDao.save(state)
             _progress.value = SyncProgress(SyncPhase.FINISHING)
             return SyncOutcome.Success(windows)
+        } catch (_: KdpException.NotUnmetered) {
+            // The link turned metered mid-run. The cursor is already saved, so
+            // the next unmetered sync resumes without redoing finished windows.
+            return SyncOutcome.NotUnmetered
         } finally {
             _progress.value = null
         }

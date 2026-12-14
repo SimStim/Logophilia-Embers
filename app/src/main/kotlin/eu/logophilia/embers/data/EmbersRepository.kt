@@ -4,6 +4,8 @@ import eu.logophilia.embers.data.db.DayTitleRow
 import eu.logophilia.embers.data.db.EmbersDatabase
 import eu.logophilia.embers.data.kdp.ParsedReport
 import java.io.InputStream
+import java.time.LocalDate
+import java.time.YearMonth
 import kotlinx.coroutines.flow.Flow
 
 data class LibrarySummary(
@@ -35,4 +37,49 @@ class EmbersRepository(val database: EmbersDatabase) {
     )
 
     suspend fun ingest(input: InputStream): ParsedReport = ingestor.ingest(input)
+
+    /**
+     * The current calendar month and the one before it, from the monthly
+     * summary, plus a linear projection of each to a whole month.
+     *
+     * Coverage ends at the newest day the sync fetched: KDP sheets are sparse,
+     * and this app treats an absent day as zero, so the requested window end is
+     * the honest denominator. Without sync state, the newest stored day is used.
+     */
+    suspend fun monthlyOverview(current: YearMonth = YearMonth.now()): MonthlyOverview {
+        val previous = current.minusMonths(1)
+        val coverageEnd = database.syncStateDao().get()
+            ?.newestDayFetched
+            ?.let(LocalDate::parse)
+            ?: database.activityDao().newestDay()?.let(LocalDate::parse)
+
+        val currentTotals = totalsFor(current.toString())
+        val previousTotals = totalsFor(previous.toString())
+        val currentDays = coveredDays(current, coverageEnd)
+        val previousDays = coveredDays(previous, coverageEnd)
+
+        return MonthlyOverview(
+            currentMonth = current,
+            previousMonth = previous,
+            current = currentTotals,
+            previous = previousTotals,
+            currentEstimate = currentTotals.projectedTo(current, currentDays),
+            previousEstimate = previousTotals.projectedTo(previous, previousDays),
+            currentDaysCovered = currentDays,
+            previousDaysCovered = previousDays,
+        )
+    }
+
+    private suspend fun totalsFor(month: String): MonthlyTotals {
+        val summary = database.summaryDao().month(month)
+        val royalties = database.summaryDao().currenciesFor(month)
+            .filter { it.royalty != 0.0 }
+            .associate { it.currency to it.royalty }
+        return MonthlyTotals(
+            paidEbooks = summary?.paidUnitsEbook ?: 0.0,
+            freeEbooks = summary?.freeUnitsEbook ?: 0.0,
+            kenp = summary?.kenp ?: 0.0,
+            royalties = royalties,
+        )
+    }
 }

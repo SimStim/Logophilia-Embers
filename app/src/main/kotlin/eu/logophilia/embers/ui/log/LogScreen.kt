@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -44,8 +45,8 @@ import androidx.compose.ui.unit.dp
 import eu.logophilia.embers.R
 import eu.logophilia.embers.ui.components.KenpChip
 import eu.logophilia.embers.ui.components.OrdersChip
+import eu.logophilia.embers.ui.components.formatCount
 import eu.logophilia.embers.ui.theme.EmbersTheme
-import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -63,6 +64,20 @@ fun LogScreen(
         DateTimeFormatter.ofPattern(monthPattern, Locale.getDefault())
     }
     val listState = rememberLazyListState()
+
+    // The month bar follows the list: once a day from an older month reaches the
+    // top of the viewport, that month becomes the one shown. The data window is
+    // still anchored to the selected month, so scrolling never reloads the list.
+    val visibleMonth by remember(state.days) {
+        derivedStateOf {
+            val days = state.days
+            // Past the last day (loading footer, privacy note) keep the month of
+            // the oldest visible content rather than snapping back to the anchor.
+            val date = (days.getOrNull(listState.firstVisibleItemIndex) ?: days.lastOrNull())?.date
+            date?.let(YearMonth::from)
+        }
+    }
+    val shownMonth = visibleMonth ?: state.selectedMonth
 
     // A pager jump should start at the newest day of that month, not keep the
     // scroll offset from the month the user was reading. Appending older months
@@ -99,9 +114,8 @@ fun LogScreen(
         if (state.months.isNotEmpty()) {
             MonthNavigator(
                 months = state.months,
-                selected = state.selectedMonth,
+                selected = shownMonth,
                 monthFormatter = monthFormatter,
-                canReturnToNewest = state.loadedMonthCount > 1,
                 onSelectMonth = onSelectMonth,
             )
             Spacer(Modifier.height(4.dp))
@@ -176,13 +190,13 @@ private fun DayCard(day: LogDaySection) {
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
             Text(
-                text = day.weekday.uppercase(Locale.getDefault()),
+                text = day.weekday.uppercase(LocalConfiguration.current.locales[0]),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
             )
             Text(
                 text = day.label,
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
 
@@ -225,18 +239,6 @@ private fun TitleRow(row: LogTitleRow) {
 
 private fun orderLabel(paid: Double, free: Double): String =
     "${formatCount(paid)}+${formatCount(free)}"
-
-private fun formatCount(value: Double): String {
-    val locale = Locale.getDefault()
-    return if (value % 1.0 == 0.0) {
-        NumberFormat.getIntegerInstance(locale).format(value.toLong())
-    } else {
-        NumberFormat.getNumberInstance(locale).apply {
-            minimumFractionDigits = 1
-            maximumFractionDigits = 1
-        }.format(value)
-    }
-}
 
 @Composable
 private fun EmptyLog(modifier: Modifier = Modifier, onConnect: () -> Unit) {

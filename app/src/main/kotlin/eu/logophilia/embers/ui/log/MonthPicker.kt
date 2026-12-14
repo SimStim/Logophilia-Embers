@@ -23,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -33,7 +34,6 @@ import java.time.Month
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
-import java.util.Locale
 
 /**
  * A compact month pager: one month label, two arrows and a jump-to-month grid.
@@ -45,7 +45,6 @@ fun MonthNavigator(
     months: List<YearMonth>,
     selected: YearMonth?,
     monthFormatter: DateTimeFormatter,
-    canReturnToNewest: Boolean,
     onSelectMonth: (YearMonth) -> Unit,
 ) {
     if (months.isEmpty() || selected == null) return
@@ -116,7 +115,7 @@ fun MonthNavigator(
             Spacer(Modifier.width(4.dp))
             EdgeJump(
                 label = stringResource(R.string.log_month_newest),
-                enabled = index > 0 || canReturnToNewest,
+                enabled = index > 0,
                 onClick = { newest?.let(onSelectMonth) },
             )
         }
@@ -174,7 +173,7 @@ private fun MonthPickerDialog(
     var year by rememberSaveable {
         mutableStateOf((selected?.year ?: maxYear).coerceIn(minYear, maxYear))
     }
-    val locale = Locale.getDefault()
+    val locale = LocalConfiguration.current.locales[0]
 
     AlertDialog(
         onDismissRequest = onDismiss,

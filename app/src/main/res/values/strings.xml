@@ -25,8 +25,16 @@
     <string name="action_close">Close</string>
 
     <!-- =========================================================== Home ===== -->
-    <string name="home_placeholder_title">Reading the embers</string>
-    <string name="home_placeholder_body">This space is reserved for the dashboard that will summarise your sales at a glance.</string>
+    <string name="home_overview_title">Monthly Stats, Current</string>
+    <string name="home_estimate_title">Monthly Stats, Projected</string>
+    <string name="home_estimate_note">Linear projection from the first %1$d of %2$d days.</string>
+    <string name="home_change">Change (%)</string>
+    <string name="home_row_kenp">KENP pages</string>
+    <string name="home_row_ebooks_paid">Ebooks (paid)</string>
+    <string name="home_row_ebooks_free">Ebooks (free)</string>
+    <string name="home_row_royalties">Royalties</string>
+    <string name="home_empty">No monthly totals yet. Sync to fill this in.</string>
+    <string name="home_royalty_note">Royalties stay in their own currencies; each percentage compares that currency with the previous month.</string>
 
     <!-- ==================================================== Empty log ===== -->
     <string name="empty_title">Your log starts here</string>
@@ -62,6 +70,7 @@
     <!-- =========================================================== Sync ===== -->
     <string name="sync_now">Sync now</string>
     <string name="sync_disconnect">Disconnect</string>
+    <string name="sync_unmetered_only">Sync only available over unmetered connections.</string>
 
     <string name="sync_connected">Connected</string>
     <string name="sync_connected_detail">Session saved on this device</string>
@@ -75,7 +84,10 @@
     <string name="sync_progress_finishing">Almost there…</string>
 
     <string name="sync_complete">Sync complete</string>
-    <string name="sync_complete_windows">Imported %1$d window(s).</string>
+    <plurals name="sync_complete_windows">
+        <item quantity="one">Imported %1$d window.</item>
+        <item quantity="other">Imported %1$d windows.</item>
+    </plurals>
     <string name="sync_available_in">Next sync available in %1$s</string>
     <string name="sync_last">Last sync %1$s</string>
     <string name="sync_never">Not synced yet</string>

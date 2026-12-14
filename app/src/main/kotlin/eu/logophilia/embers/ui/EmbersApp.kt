@@ -31,8 +31,10 @@ import eu.logophilia.embers.R
 import eu.logophilia.embers.data.EmbersRepository
 import eu.logophilia.embers.data.auth.CookieStore
 import eu.logophilia.embers.data.db.EmbersDatabase
+import eu.logophilia.embers.data.net.ConnectivityManagerGate
 import eu.logophilia.embers.data.sync.SyncEngine
 import eu.logophilia.embers.ui.home.HomeScreen
+import eu.logophilia.embers.ui.home.HomeViewModel
 import eu.logophilia.embers.ui.login.LoginScreen
 import eu.logophilia.embers.ui.log.LogScreen
 import eu.logophilia.embers.ui.log.LogViewModel
@@ -51,6 +53,7 @@ fun EmbersApp(
     repository: EmbersRepository,
     cookieStore: CookieStore,
     syncEngine: SyncEngine,
+    networkGate: ConnectivityManagerGate,
     database: EmbersDatabase,
 ) {
     var showLogin by rememberSaveable { mutableStateOf(false) }
@@ -64,12 +67,18 @@ fun EmbersApp(
     )
     val logState by logViewModel.state.collectAsStateWithLifecycle()
 
+    val homeViewModel: HomeViewModel = viewModel(
+        factory = HomeViewModel.factory(repository, database),
+    )
+    val homeState by homeViewModel.state.collectAsStateWithLifecycle()
+
     val syncViewModel: SyncViewModel = viewModel(
-        factory = SyncViewModel.factory(syncEngine, cookieStore, database),
+        factory = SyncViewModel.factory(syncEngine, cookieStore, networkGate, database),
     )
     val progress by syncViewModel.progress.collectAsStateWithLifecycle()
     val message by syncViewModel.message.collectAsStateWithLifecycle()
     val syncState by syncViewModel.syncState.collectAsStateWithLifecycle()
+    val networkStatus by syncViewModel.networkStatus.collectAsStateWithLifecycle()
 
     val syncScreenViewModel: SyncScreenViewModel = viewModel(
         factory = SyncScreenViewModel.factory(repository, cookieStore, database, appContext),
@@ -99,7 +108,7 @@ fun EmbersApp(
         ) { innerPadding ->
             Box(modifier = Modifier.padding(innerPadding)) {
                 when (section) {
-                    EmbersSection.Home -> HomeScreen()
+                    EmbersSection.Home -> HomeScreen(state = homeState)
 
                     EmbersSection.Logs -> LogScreen(
                         state = logState,
@@ -112,6 +121,7 @@ fun EmbersApp(
                         state = syncScreenState,
                         progress = progress,
                         message = message,
+                        networkStatus = networkStatus,
                         lastSyncAt = syncState?.lastSyncAt,
                         nextSyncAt = syncState
                             ?.takeIf { it.backfillComplete }

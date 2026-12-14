@@ -1,69 +1,172 @@
 package eu.logophilia.embers.ui.home
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import eu.logophilia.embers.R
+import eu.logophilia.embers.data.MonthlyOverview
+import eu.logophilia.embers.data.MonthlyTotals
+import eu.logophilia.embers.data.projectedTo
+import eu.logophilia.embers.ui.components.formatCount
+import eu.logophilia.embers.ui.components.formatPercent
+import eu.logophilia.embers.ui.theme.DarkPositive
 import eu.logophilia.embers.ui.theme.EmbersTheme
+import eu.logophilia.embers.ui.theme.LightPositive
+import java.text.NumberFormat
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.round
+
+/*
+ * Column weights shared by every table row. The label column takes the most
+ * room; the three numeric columns line up across header and data rows.
+ */
+private const val LABEL_WEIGHT = 1.05f
+private const val MONTH_WEIGHT = 0.72f
+private const val CHANGE_WEIGHT = 0.75f
+
+/*
+ * Table rows are body copy: labels and figures share the one body size and
+ * family, so no row mixes the heading face with the reading face.
+ */
+@Composable
+private fun tableRowText() = MaterialTheme.typography.bodyLarge
 
 @Composable
-fun HomeScreen(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Card(
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface,
-            ),
-        ) {
-            Column(
+fun HomeScreen(state: HomeUiState, modifier: Modifier = Modifier) {
+    val overview = state.overview
+    Box(modifier = modifier.fillMaxSize()) {
+        when {
+            state.loading -> CircularProgressIndicator(
+                modifier = Modifier.align(Alignment.Center),
+                color = MaterialTheme.colorScheme.primary,
+            )
+
+            overview == null || overview.isEmpty -> EmptyOverview(
                 modifier = Modifier
+                    .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .padding(24.dp),
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+            )
+
+            else -> Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Image(
-                    painter = painterResource(
-                        if (isSystemInDarkTheme()) {
-                            R.drawable.app_logo_dark
-                        } else {
-                            R.drawable.app_logo_light
-                        },
-                    ),
-                    contentDescription = stringResource(R.string.app_name_short),
-                    modifier = Modifier.size(96.dp),
+                OverviewCard(
+                    title = stringResource(R.string.home_overview_title),
+                    previousMonth = overview.previousMonth,
+                    currentMonth = overview.currentMonth,
+                    previous = overview.previous,
+                    current = overview.current,
+                    note = royaltyNote(overview),
                 )
-                Text(
-                    text = stringResource(R.string.home_placeholder_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                OverviewCard(
+                    title = stringResource(R.string.home_estimate_title),
+                    previousMonth = overview.previousMonth,
+                    currentMonth = overview.currentMonth,
+                    previous = overview.previousEstimate,
+                    current = overview.currentEstimate,
+                    note = projectionNote(overview),
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OverviewCard(
+    title: String,
+    previousMonth: YearMonth,
+    currentMonth: YearMonth,
+    previous: MonthlyTotals?,
+    current: MonthlyTotals?,
+    note: String?,
+) {
+    val locale = LocalConfiguration.current.locales[0]
+    val monthFormatter = remember(locale) {
+        DateTimeFormatter.ofPattern("MMM", locale)
+    }
+
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+        ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+
+            HeaderRow(
+                previous = previousMonth.format(monthFormatter).uppercase(locale),
+                current = currentMonth.format(monthFormatter).uppercase(locale),
+            )
+            TableDivider()
+
+            StatRow(
+                label = stringResource(R.string.home_row_kenp),
+                previous = previous?.kenp,
+                current = current?.kenp,
+            )
+            TableDivider()
+
+            StatRow(
+                label = stringResource(R.string.home_row_ebooks_paid),
+                previous = previous?.paidEbooks,
+                current = current?.paidEbooks,
+            )
+            TableDivider()
+
+            StatRow(
+                label = stringResource(R.string.home_row_ebooks_free),
+                previous = previous?.freeEbooks,
+                current = current?.freeEbooks,
+            )
+            TableDivider()
+
+            RoyaltySection(previous = previous, current = current)
+
+            if (note != null) {
                 Text(
-                    text = stringResource(R.string.home_placeholder_body),
-                    style = MaterialTheme.typography.bodyLarge,
+                    text = note,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -71,10 +174,285 @@ fun HomeScreen(modifier: Modifier = Modifier) {
     }
 }
 
+@Composable
+private fun HeaderRow(previous: String, current: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(modifier = Modifier.weight(LABEL_WEIGHT))
+        HeaderCell(previous, Modifier.weight(MONTH_WEIGHT))
+        HeaderCell(current, Modifier.weight(MONTH_WEIGHT))
+        HeaderCell(
+            text = stringResource(R.string.home_change),
+            modifier = Modifier.weight(CHANGE_WEIGHT),
+        )
+    }
+}
+
+@Composable
+private fun HeaderCell(text: String, modifier: Modifier) {
+    Text(
+        text = text,
+        modifier = modifier,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.End,
+    )
+}
+
+@Composable
+private fun StatRow(label: String, previous: Double?, current: Double?) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.weight(LABEL_WEIGHT),
+            style = tableRowText(),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+        )
+        StatValue(previous, Modifier.weight(MONTH_WEIGHT))
+        StatValue(current, Modifier.weight(MONTH_WEIGHT))
+        ChangeValue(
+            ratio = ratioOf(previous, current),
+            modifier = Modifier.weight(CHANGE_WEIGHT),
+        )
+    }
+}
+
+@Composable
+private fun StatValue(value: Double?, modifier: Modifier) {
+    Text(
+        text = value?.let { formatCount(round(it)) } ?: "—",
+        modifier = modifier,
+        style = tableRowText(),
+        color = if (value == null) {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        textAlign = TextAlign.End,
+        maxLines = 1,
+    )
+}
+
+@Composable
+private fun ChangeValue(ratio: Double?, modifier: Modifier = Modifier) {
+    Text(
+        text = ratio?.let { formatPercent(it) } ?: "—",
+        modifier = modifier,
+        style = tableRowText(),
+        color = changeColor(ratio),
+        textAlign = TextAlign.End,
+        maxLines = 1,
+    )
+}
+
+/**
+ * KDP reports royalties in each marketplace's currency, so Royalties expands
+ * to one indented line per currency. Amounts are never summed or converted;
+ * each line carries its own month-on-month percentage.
+ */
+@Composable
+private fun RoyaltySection(previous: MonthlyTotals?, current: MonthlyTotals?) {
+    val currencies = royaltyCurrencies(previous, current)
+    Text(
+        text = stringResource(R.string.home_row_royalties),
+        style = tableRowText(),
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+    if (currencies.isEmpty()) {
+        CurrencyRow(code = null, previous = null, current = null)
+    } else {
+        currencies.forEach { code ->
+            CurrencyRow(
+                code = code,
+                previous = previous?.let { it.royalties[code] ?: 0.0 },
+                current = current?.let { it.royalties[code] ?: 0.0 },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CurrencyRow(code: String?, previous: Double?, current: Double?) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = code.orEmpty(),
+            modifier = Modifier
+                .weight(LABEL_WEIGHT)
+                .padding(start = 16.dp),
+            style = tableRowText(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+        AmountValue(previous, Modifier.weight(MONTH_WEIGHT))
+        AmountValue(current, Modifier.weight(MONTH_WEIGHT))
+        ChangeValue(
+            ratio = ratioOf(previous, current),
+            modifier = Modifier.weight(CHANGE_WEIGHT),
+        )
+    }
+}
+
+@Composable
+private fun AmountValue(value: Double?, modifier: Modifier) {
+    Text(
+        text = if (value == null || value == 0.0) "—" else formatMoney(value),
+        modifier = modifier,
+        style = tableRowText(),
+        color = if (value == null || value == 0.0) {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        textAlign = TextAlign.End,
+        maxLines = 1,
+    )
+}
+
+@Composable
+private fun TableDivider() {
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+}
+
+@Composable
+private fun changeColor(ratio: Double?): Color {
+    val positive = if (isSystemInDarkTheme()) DarkPositive else LightPositive
+    return when {
+        ratio == null -> MaterialTheme.colorScheme.onSurfaceVariant
+        isGrowth(ratio) -> positive
+        else -> MaterialTheme.colorScheme.error
+    }
+}
+
+private fun formatMoney(value: Double): String =
+    NumberFormat.getNumberInstance(Locale.getDefault()).apply {
+        minimumFractionDigits = 2
+        maximumFractionDigits = 2
+    }.format(value)
+
+@Composable
+private fun royaltyNote(overview: MonthlyOverview): String? =
+    if (royaltyCurrencies(overview.previous, overview.current).size > 1) {
+        stringResource(R.string.home_royalty_note)
+    } else {
+        null
+    }
+
+@Composable
+private fun projectionNote(overview: MonthlyOverview): String? {
+    val covered = overview.currentDaysCovered
+    val days = overview.currentMonth.lengthOfMonth()
+    return if (covered in 1 until days) {
+        stringResource(R.string.home_estimate_note, covered, days)
+    } else {
+        null
+    }
+}
+
+@Composable
+private fun EmptyOverview(modifier: Modifier = Modifier) {
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+        ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.home_overview_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = stringResource(R.string.home_empty),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+private fun previewOverview(
+    currentMonth: YearMonth = YearMonth.of(2026, 12),
+    paid: Pair<Double, Double> = 10.0 to 15.0,
+    free: Pair<Double, Double> = 38.0 to 63.0,
+    kenp: Pair<Double, Double> = 1441.0 to 8951.0,
+    royalties: Pair<Map<String, Double>, Map<String, Double>> =
+        mapOf("USD" to 6.88, "GBP" to 0.27) to mapOf("USD" to 18.63),
+    daysCovered: Int = 13,
+): MonthlyOverview {
+    val previousMonth = currentMonth.minusMonths(1)
+    val currentTotals = MonthlyTotals(
+        paidEbooks = paid.first,
+        freeEbooks = free.first,
+        kenp = kenp.first,
+        royalties = royalties.first,
+    )
+    val previousTotals = MonthlyTotals(
+        paidEbooks = paid.second,
+        freeEbooks = free.second,
+        kenp = kenp.second,
+        royalties = royalties.second,
+    )
+    return MonthlyOverview(
+        currentMonth = currentMonth,
+        previousMonth = previousMonth,
+        current = currentTotals,
+        previous = previousTotals,
+        currentEstimate = currentTotals.projectedTo(currentMonth, daysCovered),
+        previousEstimate = previousTotals.projectedTo(previousMonth, previousMonth.lengthOfMonth()),
+        currentDaysCovered = daysCovered,
+        previousDaysCovered = previousMonth.lengthOfMonth(),
+    )
+}
+
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
-private fun HomePreview() {
+private fun HomeLightPreview() {
     EmbersTheme(darkTheme = false) {
-        HomeScreen()
+        HomeScreen(
+            state = HomeUiState(loading = false, overview = previewOverview()),
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+private fun HomeDarkPreview() {
+    EmbersTheme(darkTheme = true) {
+        HomeScreen(
+            state = HomeUiState(loading = false, overview = previewOverview()),
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+private fun HomeGrowthPreview() {
+    EmbersTheme(darkTheme = false) {
+        HomeScreen(
+            state = HomeUiState(
+                loading = false,
+                overview = previewOverview(
+                    paid = 15.0 to 10.0,
+                    free = 63.0 to 38.0,
+                    kenp = 8951.0 to 1441.0,
+                ),
+            ),
+        )
     }
 }

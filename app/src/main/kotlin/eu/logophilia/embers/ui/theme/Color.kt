@@ -66,3 +66,12 @@ val KenpCobalt = Color(0xFF416392)
 val OnKenpCobalt = Color(0xFFFFFFFF)
 val FreeGold = Color(0xFFC8B273)
 val OnFreeGold = DeepInk
+
+/*
+ * Directional change. Douglas Fir is the palette's green; on the dark surface
+ * it would vanish, so dark mode gets a lightened tint of the same hue
+ * (contrast 7.2:1 on DarkSurface). Light mode uses Douglas Fir directly
+ * (9.1:1 on LightSurface).
+ */
+val LightPositive = DouglasFir
+val DarkPositive = Color(0xFFB9D3A9)

@@ -25,12 +25,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import eu.logophilia.embers.R
 import eu.logophilia.embers.data.kdp.KdpException
+import eu.logophilia.embers.data.net.NetworkStatus
 import eu.logophilia.embers.data.sync.SyncPhase
 import eu.logophilia.embers.data.sync.SyncProgress
 import eu.logophilia.embers.ui.theme.EmbersTheme
@@ -45,6 +47,7 @@ fun SyncScreen(
     state: SyncScreenState,
     progress: SyncProgress?,
     message: SyncMessage?,
+    networkStatus: NetworkStatus,
     lastSyncAt: Long?,
     nextSyncAt: Long?,
     onConnect: () -> Unit,
@@ -89,13 +92,22 @@ fun SyncScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = onSync,
-                        enabled = progress == null && !coolingDown,
+                        enabled = progress == null &&
+                            !coolingDown &&
+                            networkStatus == NetworkStatus.UNMETERED,
                     ) {
                         Text(stringResource(R.string.sync_now))
                     }
                     TextButton(onClick = onSignOut, enabled = progress == null) {
                         Text(stringResource(R.string.sync_disconnect))
                     }
+                }
+                if (networkStatus == NetworkStatus.METERED) {
+                    Text(
+                        text = stringResource(R.string.sync_unmetered_only),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 if (coolingDown) {
                     Text(
@@ -173,7 +185,7 @@ private fun progressText(progress: SyncProgress): String = when (progress.phase)
 private fun windowText(progress: SyncProgress, stringId: Int): String {
     val dayFormatter = DateTimeFormatter.ofPattern(
         stringResource(R.string.format_short_day),
-        Locale.getDefault(),
+        LocalConfiguration.current.locales[0],
     )
     val start = progress.start?.format(dayFormatter).orEmpty()
     val end = progress.end?.format(dayFormatter).orEmpty()
@@ -192,8 +204,9 @@ private fun windowText(progress: SyncProgress, stringId: Int): String {
 
 @Composable
 private fun messageText(message: SyncMessage): Pair<String, Color> = when (message) {
-    is SyncMessage.Complete -> stringResource(
-        R.string.sync_complete_windows,
+    is SyncMessage.Complete -> pluralStringResource(
+        id = R.plurals.sync_complete_windows,
+        count = message.windows,
         message.windows,
     ) to MaterialTheme.colorScheme.secondary
 
@@ -204,6 +217,7 @@ private fun messageText(message: SyncMessage): Pair<String, Color> = when (messa
 private fun errorText(error: KdpException?): String = when (error) {
     null -> stringResource(R.string.sync_err_unknown)
     KdpException.NotConnected -> stringResource(R.string.sync_err_not_connected)
+    KdpException.NotUnmetered -> stringResource(R.string.sync_unmetered_only)
     KdpException.SessionExpired -> stringResource(R.string.sync_err_session)
     KdpException.ReportFailed -> stringResource(R.string.sync_err_report)
     KdpException.Timeout -> stringResource(R.string.sync_err_timeout)
@@ -315,6 +329,7 @@ private fun SyncLightPreview() {
             state = previewState(),
             progress = null,
             message = null,
+            networkStatus = NetworkStatus.UNMETERED,
             lastSyncAt = null,
             nextSyncAt = null,
             onConnect = {},
@@ -332,6 +347,7 @@ private fun SyncDarkPreview() {
             state = previewState(),
             progress = null,
             message = null,
+            networkStatus = NetworkStatus.UNMETERED,
             lastSyncAt = null,
             nextSyncAt = null,
             onConnect = {},

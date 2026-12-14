@@ -4,31 +4,40 @@ A small Android app that replaces Publisher Champ for reading KDP sales data.
 No accounts, no cloud, no telemetry. Local data only, with each publisher's own
 KDP session; the app ships no personal or sales data.
 
-Status: **milestones 1–5 largely complete; 6 (retries) open; release signing in
-place.** Version is `0.0.1 (1)`. The full history was live-verified on
-2026-12-14; the first sync now walks backwards for general distribution.
+Status: **milestones 1–6 and the added Home and unmetered-sync milestones are
+complete; 7 is code-complete but the Play/business account is external.** Version is
+`0.0.1 (1)`. The full history was live-verified on
+2026-12-14; the first sync walks backwards for general distribution. Home carries
+the two monthly-stat tables (current and projected); the log is the daily document.
+Sync downloads only over unmetered connections.
 
 ---
 
 ## 1. Scope
 
-### In scope (milestone 1)
+### In scope (current build)
 
 - Sign in to KDP Reports in an in-app WebView; never see or store the Amazon password.
 - Capture the resulting Amazon session cookies and keep them encrypted on-device.
 - Download KDP report workbooks directly (no browser automation at runtime).
 - Parse and store **all** data locally: daily activity, monthly activity, royalties,
   per-title/marketplace detail, and the monthly summary.
-- Show one screen: a newest-first daily log of orders and KENP pages per title.
+- Show a newest-first daily log of orders and KENP pages per title, a Home dashboard
+  of monthly statistics, and a Sync screen.
+- Download only over unmetered connections, so a sync never spends the user's data.
 
-### Explicitly out of scope (for now)
+### Explicitly out of scope
 
-- Royalty dashboards, charts, comparisons, forecasts.
-- Publishing data from other retailers.
-- Notifications, background sync, widgets.
-- Any server, account, telemetry, or analytics.
-- Play Store distribution **for now** (release signing and the business account are
-  not in place; the backfill and packaging already assume other publishers).
+- Charts and per-title dashboards. The monthly comparison and its linear projection
+  are the only forecast, and they are in scope.
+- In-app settings. There is no setting to expose yet; the theme follows the system.
+- Pull-to-refresh and a cancel button. The Sync tab is the only refresh path, and a
+  run is small enough to let finish; the app stays navigable.
+- Publishing data from other retailers. Amazon Ads would be a separate, future plan.
+- Notifications and background sync: nothing syncs in the background.
+- Any server, account, telemetry, or analytics. Privacy is absolute.
+- Play Store distribution **for now**: release signing is ready, but the Play/business
+  account is not in place.
 
 ### Non-goals that are actually design constraints
 
@@ -111,7 +120,7 @@ Poll by **re-posting the identical body** every ~5 s until `url` is present (obs
 **`available` is always `false` and is not a signal** — presence of `url` is.
 
 - HTTP 400 / `status: "ERROR"` means the request is invalid (see limits below).
-- Give up after ~4 minutes and surface a retry.
+- Give up after ~4 minutes and surface an error.
 
 ### 2.4 Download the workbook
 
@@ -150,7 +159,8 @@ So the app makes **one request per window**, not two. The workbook always contai
 - This account's data begins in **August 2024**. The app does not hard-code that date:
   the first sync walks backwards from today and stops at the first 90-day window with
   no activity, which is how it must work for other publishers with unknown start dates.
-- Report generation is per-account; don't hammer it. Pace requests and retry with backoff.
+- Report generation is per-account; don't hammer it. Pace requests. The app adds no
+  retry loop of its own; a failed run is retried when the user taps Sync now.
 
 ### 2.7 Workbook shape (Apache POI output)
 
@@ -215,7 +225,7 @@ twice. The live account currently has **28 distinct titles but 29 ASINs**, becau
 *Snow on a Summer Night* exists as both `B0G4XT5299` (Idoru Toei) and `B0H34QQ8L9`
 (Eduard Pech), and both have activity. Publisher Champ's "28 books" and the app's
 "29 titles" are therefore the same data counted by different keys, not a sync gap.
-The Settings line currently reports the ASIN count.
+The local-data summary reports the ASIN count.
 
 ### 3.2 Daily grain (used by the log view)
 
@@ -320,17 +330,24 @@ Manual only. No scheduler, no background worker.
 
 Show: last successful sync time, next eligible sync time, backfill progress
 ("June 2025 → now, 4 of 9 windows" when the total is known, or just the current
-range during the first backwards walk), and a retry button on failure.
+range during the first backwards walk), and a plain-language failure message. Sync
+now re-enables after a failure; there is no separate Retry button.
 
 ### 5.2 Eligibility
 
+- Sync (manual or automatic) requires a **validated, unmetered** active network.
+  On a metered connection "Sync now" is disabled and the screen says why; offline it
+  is disabled without extra copy. Nothing is ever downloaded over mobile data.
 - Sync runs automatically **once per app open** iff:
-  - a session is stored, and
+  - a session is stored,
+  - the active network is unmetered, and
   - either the backfill is unfinished or `now - lastSyncAt >= 1 hour`.
 - While the cooldown runs, "Sync now" is **disabled** and the screen counts down:
   "Next sync available in MM:SS" (H:MM:SS if ever needed), updated once a second.
   The button re-enables when the countdown reaches zero, without a reload.
   A partial backfill may always resume.
+- A failed run does **not** update `lastSyncAt`, so it does not arm the hourly
+  cooldown: Sync now is available again immediately.
 
 ### 5.3 A sync run
 
@@ -376,13 +393,19 @@ months are partial (e.g. 1–17 October). Only the MONTH report writes
 `summary_month`; the day walk would otherwise replace whole-month totals with
 fragments. This is guarded by an instrumented test.
 
-### 5.4 Pacing and retries
+### 5.4 Pacing and failure
 
 - Poll every 5 s for `SCHEDULED`, up to 72 polls (~6 minutes).
 - A missing network or malformed response fails the run without touching stored
   rows; the next run resumes from the last saved cursor.
-- Deferred hardening: inter-window pause, exponential backoff on 5xx, automatic
-  retry.
+- No automatic retry or backoff. A failed run leaves `lastSyncAt` untouched, so the
+  hourly cooldown is not armed and Sync now is immediately available; only OkHttp's
+  connection-level retry remains. This is deliberate: a temporary ISP problem should
+  not lock the user out for an hour.
+- The network gate is checked before every report request, every poll and the S3
+  workbook fetch. If a "temporarily not metered" link flips back mid-run, the run
+  stops with `NotUnmetered`; finished windows are already saved, so the next
+  unmetered sync resumes from the cursor.
 
 ### 5.5 Checksums
 
@@ -413,7 +436,7 @@ royalty types `35%`, `70%`.
 
 ### 6.1 WebView
 
-- Compose `LoginScreen` hosting a `WebView`, opened from Settings or the empty log.
+- Compose `LoginScreen` hosting a `WebView`, opened from the Sync tab or the empty log.
 - `javaScriptEnabled`, `domStorageEnabled` on; file and content access off; mixed
   content never allowed; popups disabled.
 - No password/form autofill touching: the app never reads the fields.
@@ -460,7 +483,7 @@ royalty types `35%`, `70%`.
 
 Three bottom-bar destinations, mirroring Hermes:
 
-- **Home** (default) — the dashboard (placeholder for now; contents to be designed).
+- **Home** (default) — the dashboard: two monthly-stat tables, current and projected.
 - **Logs** — the daily document.
 - **Sync** — connection state, sync now, disconnect, and local-data summary.
 
@@ -469,9 +492,8 @@ About lives in a modal opened by tapping the wordmark/name in the top bar.
 ### 7.2 The Log screen (milestone deliverable)
 
 - Top bar: "Logophilia Embers" (the long name, since the logo does not fit there) and
-  the tagline; tapping it opens About.
-- Each tab is titled by its own bottom-bar label, so the page body has no repeated
-  heading: content starts directly under the top bar.
+  the tagline; tapping either opens About.
+- The page body starts directly under the top bar, so no screen heading is repeated.
 - A **month pager**: the selected month is centred, with **Oldest** flush left and
   **Newest** flush right, both aligned to the day cards' edges rather than the screen
   edge. One chevron sits just inside each edge label, so the month in the middle
@@ -482,33 +504,84 @@ About lives in a modal opened by tapping the wordmark/name in the top bar.
   with years of history.
 - **Continuous history**: reaching the bottom of the list appends the next older month
   in place, and repeats until the first stored month. A small spinner marks the
-  boundary; the pager stays anchored to the month that was selected, and **Newest**
-  (enabled once older months are loaded) returns to the top.
-- A scrolling **document**: one section per day, **newest first**.
-  - Sticky date header, e.g. `Friday 13 December` + a small `2026` / weekday.
+  boundary. The month pager follows the list: when a day from another month reaches
+  the top of the viewport, the pager shows that month. **Newest** (enabled when the
+  shown month is not the newest) returns to the top.
+- A scrolling **document**: one card per day, **newest first**. The date header is
+  not sticky.
+  - Header: the weekday in the label tier (`SUNDAY`) above `13 December 2026` in
+    `titleMedium` (18 sp).
   - Under it, one row per title that had activity that day.
-  - Row: title (2 lines max, ellipsis), then badges.
-  - **Orders badge**: copper chip, dark ink text, paid+free units: `4+0`.
+  - Row: title (up to 3 lines, ellipsis), then the badges inline.
+  - **Orders badge**: copper chip, dark ink text, paid+free units: `0+5`.
   - **KENP badge**: cobalt chip, white text, pages only: `327`.
   - If a title had both, show both chips side by side.
-  - Row value aligned right in a tabular-figure font (or `FontFeatureSetting("tnum")`).
-  - Titles sorted by combined activity desc, then alphabetically.
+  - Rows are ordered by combined units, then KENP pages, descending.
 - Days with no activity are simply absent (never a "no data" error row).
-- Empty state (no data yet): a single card explaining "Sign in to KDP and sync".
-- Pull-to-refresh triggers the same eligibility check.
-- One screen, no charts, no totals clutter. A subtle footer: "Updated 14:05 · next sync
-  after 15:05".
+- Empty state: the wordmark card ("Your log starts here"), a "How entries read" legend
+  card, and the privacy note.
+- The list ends with the privacy note. Sync timing lives on the Sync tab; there is no
+  "updated at" footer.
+- Pull-to-refresh is not planned; the Sync tab is the only way to refresh.
+- No charts and no totals clutter in the log; the Home tab carries the monthly tables.
 
-Typography is deliberately large: day header 24–28 sp, body (book titles, status lines,
+Typography is deliberately large: day header 18 sp, body (book titles, status lines,
 paragraphs) 18 sp, badge 14–15 sp, minimum touch target 48 dp.
 
-### 7.3 Sync sheet
+### 7.3 Home dashboard
+
+The first overview is **Monthly Stats, Current**, a four-column comparison of the
+previous and current calendar months:
+
+- Rows: KENP pages, Ebooks (paid), Ebooks (free), Royalties.
+- The month columns show the monthly Summary aggregates, headed by the three-letter
+  month code (`NOV`, `DEC`).
+- **Change (%)** is `current × 100 / previous`: 100% is flat, below 100% is a decline
+  (red), 100% or more is growth (green). A zero previous month shows `—`. The
+  heading carries the unit, so cells print the number only (`66.67`, not `66.67%`).
+- Royalties are never summed across currencies. The Royalties row expands to one
+  indented line per currency (`USD`, `GBP`, …), each with its own two amounts and
+  percentage; a currency absent in a month shows `—`.
+- Every table row — labels, month values, percentages, currency codes — is set in
+  body copy (EB Garamond 18 sp), the same face and size as running text elsewhere.
+  Only the column headings use the small label tier (Comfortaa).
+- When both months are empty, the card says there are no monthly totals yet.
+
+The second overview, **Monthly Stats, Projected**, repeats the same four-column
+table with each month scaled to a full month: `total ÷ days covered × days in
+month`. Days covered run from the first of the month through the newest day the
+sync fetched (KDP sheets are sparse and this app treats an absent day as zero,
+so the requested window end is the denominator). A finished month comes back
+unchanged; a month still in progress is projected. The percentage column compares
+the two projections with the same rule and colours; counts are printed rounded
+and royalties to two decimals. A footnote states how many days the projection
+used, and is omitted when the month is already complete.
+
+Per-currency lines are the intended view, not a stopgap. The Summary sheet lists
+royalties as separate per-currency columns and carries neither an exchange rate nor
+a converted figure, so no base-currency total is derivable from the stored data. A
+single total would need the KDP Payments page (which states royalties in the
+account's payment currency) or external reference rates applied per month, and it
+would hide the currency split that actually matters.
+
+### 7.4 Sync tab
 
 - The connection status ("Connected" / "Not connected") is a heading in Comfortaa;
   the supporting line stays body copy.
-- Progress: "Generating report 2 of 5…", "Downloading…", "Reading 1,441 pages of data…".
-- Honest copy about what is happening; cancellable between windows.
-- On failure: plain-language cause (session expired / Amazon busy / bad range) + Retry.
+- **Unmetered only.** Sync now is disabled on a metered connection, and the screen
+  says "Sync only available over unmetered connections." Offline, the button is
+  disabled without extra copy. The status follows network changes live; no reload.
+- Progress: "Building your monthly history…", "Asking KDP for 1 Dec – 13 Dec (2 of 5)…",
+  "Reading 1 Dec – 13 Dec (2 of 5)…", "Almost there…". The backwards walk does not know
+  the window count until it finds the first sale, so it reports an open range.
+- Honest copy about what is happening. The sync runs while the screen is open; there is
+  no cancel control, and the app stays navigable while a small run finishes.
+- On failure: a plain-language cause (session expired / Amazon busy / bad range). Sync
+  now becomes available again immediately — a failure does not start the hourly
+  cooldown — and there is no separate Retry button.
+- Disconnect clears the session and keeps the local sales data; there is no data-wipe
+  action.
+- Local-data summary: number of days and ASINs, with the stored date range.
 
 ---
 
@@ -558,6 +631,9 @@ roles:
   custom token, not `tertiary` (which is the darker text colour).
 - **Free-units marker** — Rich Gold `#C8B273` fill with `#24211C` text (**7.69**), used
   only when a title has free units and we need to distinguish them.
+- **Growth text** — change percentages at or above 100% use Douglas Fir `#36482E` on
+  light surfaces (**9.04**) and a lightened fir `#B9D3A9` on dark (**7.36**). Decline
+  uses the `error` role. Custom tokens: `LightPositive` / `DarkPositive`.
 
 Rules that fall out of the numbers:
 
@@ -570,7 +646,8 @@ Rules that fall out of the numbers:
 Material 3 component conventions to follow throughout:
 
 - Standard M3 top app bar, filled/tonal buttons, `FilterChip`-style chips, `ListItem`-like
-  rows, `ModalBottomSheet` for sync, `FloatingActionButton` only if it earns its place.
+  rows. Sync is a bottom-bar destination, not a modal sheet. `FloatingActionButton` only
+  if it earns its place.
 - Dynamic colour **off** (keep the brand identity), `dynamicColor = false`.
 - Use `MaterialTheme.colorScheme` and `MaterialTheme.typography`; no hard-coded colours
   or font sizes outside the theme.
@@ -578,11 +655,11 @@ Material 3 component conventions to follow throughout:
 
 ### 8.2 Shape and feel
 
-- 12 dp card radius, 999 dp chips, 1 dp hairline dividers.
-- Generous vertical rhythm (16–24 dp between day sections).
+- 20 dp card radius, 999 dp chips, 1 dp hairline dividers.
+- Generous vertical rhythm: 14 dp between day cards, 12 dp between Home cards.
 - No shadows in dark mode; use surface tint + divider instead.
 - Badges are small but high-contrast, colour-coded by metric, never by title.
-- Motion: simple fade/slide for day sections; no bouncing.
+- No custom motion yet; the list and pager change without animation.
 
 ### 8.3 Type
 
@@ -593,8 +670,10 @@ Material 3 component conventions to follow throughout:
   and notes all use it; no mixing of body sizes.
 - The small label tier (11–14 sp) is reserved for navigation and decoration: the
   Oldest/Newest jumps, weekday, chips, section labels and the privacy footnote.
-- Headings: display 32 sp, day header 24 sp, screen title 22 sp.
-- Numeric values use tabular figures.
+- Headings: display 32 sp, card/section title 18 sp, top-bar app name 22 sp. The day
+  header is `titleMedium` (18 sp), the same size as body copy.
+- Numeric values use the body face. No tabular-figure feature is enabled; figures are
+  short enough that proportional digits stay aligned in the tables.
 
 ---
 
@@ -603,19 +682,23 @@ Material 3 component conventions to follow throughout:
 ```
 app/
   data/
-    db/            Room entities, DAOs, migrations
-    kdp/           KdpClient (OkHttp), KdpReportApi, CookieStore
-    xlsx/          KdpWorkbookParser, SheetReader, ColumnMap
-    sync/          SyncEngine, BackfillPlanner, ChecksumVerifier
-    repo/          ActivityRepository, SyncStateRepository
+    auth/          CookieStore, CookieCrypto (AES-GCM, Android Keystore)
+    db/            Room entities, DAOs, database
+    kdp/           KdpClient (OkHttp), workbook parser, ParsedReport
+    net/           ConnectivityManagerGate, NetworkStatus
+    sync/          SyncEngine, SyncPlanner
+    xlsx/          XlsxArchive, SheetTable
+    EmbersRepository.kt, ReportIngestor.kt, MonthlyOverview.kt
   ui/
     theme/         Color, Type, Theme (light/dark)
-    home/          HomeScreen (dashboard placeholder)
-    log/           LogScreen, LogViewModel, DaySection, ActivityRow
-    login/         LoginScreen (WebView), LoginViewModel
+    home/          HomeScreen, HomeViewModel, HomeMath
+    log/           LogScreen, LogViewModel, MonthPicker, LogUiState
+    login/         LoginScreen (WebView)
     sync/          SyncScreen, SyncViewModel, SyncScreenViewModel
+    components/    MetricChips, Formats
     AboutDialog.kt
     EmbersApp.kt
+  EmbersApplication.kt (manual container)
   MainActivity.kt
 ```
 
@@ -624,8 +707,10 @@ Stack:
 - Kotlin, Jetpack Compose (Material 3), single activity.
 - Room for persistence; KSP for the compiler.
 - OkHttp for HTTP; no Retrofit needed (two endpoints).
-- Kotlin coroutines + `StateFlow`; no DI framework — a small manual container.
-- DataStore (or a single SharedPreferences) for non-secret settings.
+- Kotlin coroutines + `StateFlow`; no DI framework — `EmbersApplication` holds the
+  database, repository, cookie store, client and sync engine as lazy singletons.
+- No settings screen or store; the theme follows the system. `ACCESS_NETWORK_STATE`
+  is used only by the unmetered gate.
 - Cookie blob encrypted with AES-GCM using a device-bound Android Keystore key.
 - `minSdk 33` (the older backup phone is Android 13), `targetSdk` current.
 - Version catalog (`gradle/libs.versions.toml`); Gradle wrapper pinned.
@@ -649,15 +734,18 @@ JVM:
   backwards windows clamped at the 2007 safety stop, incremental overlap and
   long-gap resume.
 
+- `HomeMathTest` — change ratios (zero previous, first month, missing data), the
+  100% growth boundary, royalty-currency union, covered days, the full-month
+  projection (including February), and the no-days/no-data cases.
+
 Instrumented (in-memory Room):
 
 - `ReportIngestorTest` — a DAY workbook must never write `summary_month` (its
   Summary sheet is range-scoped and would store a partial month); a MONTH
   workbook must. Run with `connectedDebugAndroidTest`.
 
-Planned:
-- Synthetic XLSX fixtures (no real sales data) for parser edge cases.
-- More ingestion merge cases (orders + KENP into one activity row).
+No synthetic fixtures are planned. The real captures cover every workbook shape seen
+so far; a new edge case reported by a user is the signal to add a fixture then.
 
 ### 10.2 Local-only workbook fixtures (not committed)
 
@@ -681,7 +769,7 @@ is the only data path, and no build variant seeds the database.
    2 Aug 2024); progress is visible; app survives process death and resumes.
 3. Log shows today's (and prior days') titles with the right badges and values.
 4. Compare 3 random days against the KDP website; values match.
-5. Airplane mode → sync fails gracefully; existing data still visible.
+5. Airplane mode → Sync now is disabled; existing data still visible.
 6. Wait <1 h → Sync now is disabled and a live countdown shows time remaining;
    wait ≥1 h → the button enables and the sync runs.
 7. Sign out → cookie wiped, WebView cookies cleared, data retained.
@@ -690,10 +778,14 @@ is the only data path, and no build variant seeds the database.
 9. Scroll to the bottom of the log: the previous month appends, again at each new
    bottom, until 2 Aug 2024; Newest then returns to the top of December 2026.
 10. App opens on Home; About shows the wordmark with **Embers** beneath it.
+11. On mobile data, Sync now is disabled and the unmetered note is visible; switching
+    to Wi-Fi enables it without a reload.
 
-Verified on the emulator on 2026-12-14: items 2–4 and 6–7, except process-death
-resume (the live run used a real captured session imported for testing; the WebView
-sign-in page itself was exercised up to Amazon's credential prompt).
+Verified on the emulator on 2026-12-14: items 1 and 3–11, except process-death
+resume and the full backwards walk. The live sign-in was completed through Amazon's
+MFA after the session expired; the post-login sync exercised the incremental path.
+The backwards walk and process-death resume will be exercised on the physical device
+during daily use.
 
 ---
 
@@ -704,10 +796,12 @@ sign-in page itself was exercised up to Amazon's credential prompt).
 | 1 | Project skeleton + theme + empty Log screen | Builds and runs on both phones | ✅ builds and runs on the emulator |
 | 2 | XLSX parser + Room schema + import from file picker | Seed files import; checksums pass | ✅ parser/schema verified; picker and debug seed import were removed, live sync is the only data path |
 | 3 | WebView login + cookie storage + `KdpClient` | Live report downloads; S3 fetch works | ✅ live-verified 2026-12-14 (report POST, poll, S3 workbook); WebView sign-in tested to Amazon's credential prompt |
-| 4 | Sync engine + backfill + progress UI | Backwards walk finds the first sale on any account; full history here | ✅ live-verified: 11 windows, 614 days, 2 Aug 2024 – 13 Dec 2026; backwards walk re-verified by tests (session expired before a live rerun) |
-| 5 | Polished Log view | Matches design; large type; both themes | ◐ day cards, chips, month pager, both themes done; pull-to-refresh pending |
-| 6 | Hardening | Retries, expiry, empty states, sign-out, release APK | ◐ expiry, sign-out, empty/error states and signed release APK done; retries pending |
+| 4 | Sync engine + backfill + progress UI | Backwards walk finds the first sale on any account; full history here | ✅ live-verified: 11 windows, 614 days, 2 Aug 2024 – 13 Dec 2026; backwards walk covered by unit tests |
+| 5 | Polished Log view | Matches design; large type; both themes | ✅ day cards, chips, month pager, continuous history and both themes; no pull-to-refresh by design |
+| 6 | Hardening | Expiry, empty states, sign-out, release APK | ✅ expiry, sign-out, empty/error states and signed release APK; no automatic retry by design, and a failed run does not arm the cooldown |
 | 7 | Distribution readiness | Sideloadable signed release; no personal data in the package; works for unknown start dates | ◐ no seed in any build ✓, backwards backfill ✓, release signing ✓; Play/business account pending |
+| 8 | Home dashboard (added after the original plan) | Monthly stats compare the previous and current months; royalties stay per currency | ✅ current and projected tables, per-currency royalties, projection, light/dark verified |
+| 9 | Unmetered-only sync (added after the original plan) | No report download on a metered connection; the button explains why it is disabled | ✅ validated/unmetered gate before every request, live status updates, verified on the emulator |
 
 ---
 
@@ -731,31 +825,64 @@ sign-in page itself was exercised up to Amazon's credential prompt).
    from it, not from the wallpaper.
 7. **Distribution** — the app may later be offered to other publishers, so nothing
    personal ships in the package: no seed data in any build, sync is the only data
-   path, and the backfill discovers each account's own start date. Release signing
-   and the Play/business account are external steps, not code.
+   path, and the backfill discovers each account's own start date. Release signing is
+   in place; the Play/business account is the remaining external step.
 8. **Book counts** — internal identity is the **ASIN**, because orders and KENP are
    reported per ASIN. One book with two ASINs counts twice: this account has 28
-   distinct titles / 29 ASINs. The Settings line reports the ASIN count.
+   distinct titles / 29 ASINs. The local-data summary reports the ASIN count.
 9. **App names** — `Logophilia Embers` is the long name for prose, the launcher
    label, and the top bar (where the logo does not fit). `Embers` is the short name
    used next to the Logophilia wordmark, e.g. the About dialog. The rule: short name
    beside the logo; long name when naming the app without it.
+10. **Home dashboard** — the monthly Summary is compared month-on-month. Change is
+    `current × 100 / previous`: 100% is flat, below is red, 100% or more is green.
+    Royalties stay in their own currencies, one indented line each. A second table
+    projects each month to a full month by linear scaling from the days the sync has
+    covered.
+11. **Default tab** — Home, so the dashboard is the first thing seen; Logs is one tap
+    away.
+12. **Unmetered-only sync** — report downloads require a validated, unmetered active
+    network, mirroring Hermes. Sync now is disabled otherwise; on mobile data the
+    Sync screen says why. The gate is re-checked before every request, so a mid-run
+    switch stops the run instead of spending data.
+13. **No settings** — there is no settings screen or store, because there is no
+    setting to expose. The theme follows the system. If a real need appears, it can
+    be added then.
+14. **No pull-to-refresh, cancel or automatic retry** — the Sync tab is the only
+    refresh path, a run is small enough to let finish while the app stays navigable,
+    and a failed run leaves `lastSyncAt` untouched so Sync now is immediately
+    available. A temporary ISP problem must not lock the user out for an hour.
+15. **Sign-out keeps data** — disconnecting clears the encrypted session and WebView
+    cookies only. Local sales data is deliberately retained; wiping it is not part
+    of disconnect.
+16. **Per-currency royalties** — the per-currency view is the intended one, not a
+    gap. No base-currency total is planned without an authoritative rate source.
+17. **Forecast** — the linear full-month projection is the only forecast. Charts and
+    per-title dashboards stay out; Amazon Ads, if ever added, is a separate plan.
 
 ---
 
 ## 13. Security and privacy checklist
 
-- [ ] No Amazon password ever read, logged, or persisted.
-- [ ] Cookie blob encrypted; excluded from backups where possible
-      (`android:allowBackup="false"` or a backup rule that excludes it).
-- [ ] `*.xlsx`, `*.csv`, `*.har`, `.kdp-session/` stay git-ignored.
-- [ ] No analytics, crash reporting, or network calls except Amazon + S3.
-- [ ] OkHttp logging disabled in release; redact `Cookie` and `Set-Cookie` if enabled.
-- [ ] S3 URLs (which embed temporary credentials) never logged or stored.
+- [x] No Amazon password ever read, logged, or persisted. Only the post-login cookie
+      is stored; the live WebView sign-in completed through Amazon's MFA.
+- [x] Cookie blob encrypted with a device-bound Android Keystore key; excluded from
+      backups (`android:allowBackup="false"`).
+- [x] `*.xlsx`, `*.csv`, `*.har`, `.kdp-session/`, keystores and `keystore.properties`
+      stay git-ignored.
+- [x] No analytics, crash reporting, or network calls except Amazon + S3.
+- [x] No OkHttp logging interceptor and no `Log.*` calls in the app; nothing redacts
+      because nothing logs.
+- [x] S3 URLs (which embed temporary credentials) are used in memory only and never
+      logged or stored.
 - [x] Release build signed with a local keystore kept outside the repo
       (`Documents/keystores/embers-release.keystore` plus its password file,
       pointed at by git-ignored `keystore.properties`).
-- [ ] "Sign out" and "Clear local data" both wipe the right things and nothing more.
+- [x] Sign out clears the encrypted cookie and all WebView cookies and deliberately
+      keeps the local sales data. There is no "Clear local data" action; wiping sales
+      data is not part of disconnect.
+- [x] Report downloads require a validated, unmetered network (`ACCESS_NETWORK_STATE`);
+      nothing is fetched over mobile data.
 
 ---
 
@@ -816,3 +943,32 @@ context does not have to rediscover them.
   database. Only git-ignored parser fixtures remain for tests.
 - Confirmed 29 ASINs vs Publisher Champ's 28 books: *Snow on a Summer Night* has two
   ASINs, both active.
+
+**Home dashboard (2026-12-14)**
+
+- Added the two monthly-stat tables: current actuals and a linear full-month
+  projection. Both compare the previous calendar month with the current one.
+- Royalties stay per currency; the workbook's Summary sheet has no exchange rate or
+  converted total, so no base-currency figure is derivable from stored data.
+- Table rows use body copy (EB Garamond 18 sp) throughout; only the column headings
+  use the label tier. The projected card notes how many days it used.
+- Change percentages are Douglas Fir at 100% or more and error red below, verified by
+  sampling rendered pixels in both themes.
+- Projection coverage comes from `sync_state.newestDayFetched`, falling back to the
+  newest stored day; a zero previous month yields `—`, never a division.
+
+**Scope trim and network gate (2026-12-14)**
+
+- Pull-to-refresh, sync cancel, automatic retry/backoff, in-app settings, a
+  base-currency total and synthetic fixtures are no longer planned. A failed run
+  leaves `lastSyncAt` untouched, so it does not arm the hourly cooldown.
+- Sign-out keeps the local sales data by design; there is no data-wipe action.
+- Sync now requires a validated unmetered network. The button is disabled on mobile
+  data and the Sync screen explains why; the status follows network changes live.
+  The gate is re-checked before every request. Verified on the emulator by disabling
+  Wi-Fi, which made the emulator's cellular link the active metered network.
+- The instrumentation runner uninstalled the app and wiped its database. Restored the
+  pre-wipe copy (1,844 activity rows, 614 days, 2 Aug 2024 – 13 Dec 2026) and
+  re-checked Home, Logs and the Sync summary. The fixtures alone carry full monthly
+  totals but only 90 daily days, which is why the Sync count briefly read 120 days
+  from 1 Dec 2025.

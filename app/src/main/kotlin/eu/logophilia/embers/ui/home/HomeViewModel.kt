@@ -1,0 +1,55 @@
+package eu.logophilia.embers.ui.home
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import eu.logophilia.embers.data.EmbersRepository
+import eu.logophilia.embers.data.MonthlyOverview
+import eu.logophilia.embers.data.db.EmbersDatabase
+import java.time.YearMonth
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+
+data class HomeUiState(
+    val loading: Boolean = true,
+    val overview: MonthlyOverview? = null,
+) {
+    val isEmpty: Boolean get() = !loading && (overview?.isEmpty != false)
+}
+
+class HomeViewModel(
+    private val repository: EmbersRepository,
+    database: EmbersDatabase,
+) : ViewModel() {
+
+    /**
+     * Recomputes the monthly totals whenever sync state changes, so a finished
+     * sync refreshes the dashboard without reopening the app.
+     */
+    val state: StateFlow<HomeUiState> = database.syncStateDao()
+        .observe()
+        .map {
+            HomeUiState(
+                loading = false,
+                overview = repository.monthlyOverview(YearMonth.now()),
+            )
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = HomeUiState(),
+        )
+
+    companion object {
+        fun factory(
+            repository: EmbersRepository,
+            database: EmbersDatabase,
+        ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                HomeViewModel(repository, database) as T
+        }
+    }
+}

@@ -46,6 +46,7 @@ fun LoginScreen(
     var loading by remember { mutableStateOf(true) }
     var captured by rememberSaveable { mutableStateOf(false) }
     var hint by remember { mutableStateOf<String?>(null) }
+    val loginWaiting = stringResource(R.string.login_waiting)
 
     val webView = remember {
         WebView(context).apply {
@@ -104,7 +105,7 @@ fun LoginScreen(
                         onClick = {
                             val cookie = cookieHeader()
                             if (cookie == null) {
-                                hint = context.getString(R.string.login_waiting)
+                                hint = loginWaiting
                             } else {
                                 captured = true
                                 onCaptured(cookie)

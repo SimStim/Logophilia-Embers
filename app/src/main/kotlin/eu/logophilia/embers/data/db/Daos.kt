@@ -89,6 +89,9 @@ interface SummaryDao {
     @Query("SELECT * FROM summary_month ORDER BY month DESC")
     suspend fun allMonths(): List<SummaryMonthEntity>
 
+    @Query("SELECT * FROM summary_month WHERE month = :month")
+    suspend fun month(month: String): SummaryMonthEntity?
+
     @Query("SELECT MIN(month) FROM summary_month")
     suspend fun earliestMonth(): String?
 

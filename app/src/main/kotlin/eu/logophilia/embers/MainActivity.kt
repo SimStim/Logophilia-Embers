@@ -18,6 +18,7 @@ class MainActivity : ComponentActivity() {
                     repository = app.repository,
                     cookieStore = app.cookieStore,
                     syncEngine = app.syncEngine,
+                    networkGate = app.networkGate,
                     database = app.database,
                 )
             }

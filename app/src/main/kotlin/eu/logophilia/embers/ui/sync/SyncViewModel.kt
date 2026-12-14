@@ -8,6 +8,8 @@ import eu.logophilia.embers.data.auth.CookieStore
 import eu.logophilia.embers.data.db.EmbersDatabase
 import eu.logophilia.embers.data.db.SyncStateEntity
 import eu.logophilia.embers.data.kdp.KdpException
+import eu.logophilia.embers.data.net.ConnectivityManagerGate
+import eu.logophilia.embers.data.net.NetworkStatus
 import eu.logophilia.embers.data.sync.SyncEngine
 import eu.logophilia.embers.data.sync.SyncOutcome
 import eu.logophilia.embers.data.sync.SyncProgress
@@ -28,10 +30,18 @@ sealed interface SyncMessage {
 class SyncViewModel(
     private val engine: SyncEngine,
     private val cookieStore: CookieStore,
+    private val networkGate: ConnectivityManagerGate,
     database: EmbersDatabase,
 ) : ViewModel() {
 
     val connected: StateFlow<Boolean> = cookieStore.connected
+
+    val networkStatus: StateFlow<NetworkStatus> = networkGate.statusFlow()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = networkGate.status(),
+        )
 
     val progress: StateFlow<SyncProgress?> = engine.progress
 
@@ -45,7 +55,9 @@ class SyncViewModel(
     private var syncJob: Job? = null
 
     init {
-        if (cookieStore.hasSession()) sync()
+        // The automatic sync on app open is a download too: skip it on a
+        // metered or absent connection instead of letting the engine reject it.
+        if (cookieStore.hasSession() && networkGate.isUnmetered()) sync()
     }
 
     fun saveSession(cookieHeader: String) {
@@ -55,6 +67,8 @@ class SyncViewModel(
 
     fun sync() {
         if (syncJob?.isActive == true) return
+        // The Sync screen shows why the button is disabled; nothing to report.
+        if (!networkGate.isUnmetered()) return
         syncJob = viewModelScope.launch {
             _message.value = null
             try {
@@ -62,6 +76,8 @@ class SyncViewModel(
                     is SyncOutcome.Success -> _message.value = SyncMessage.Complete(outcome.windows)
                     // The countdown on the Sync screen already explains the wait.
                     is SyncOutcome.TooSoon -> Unit
+                    // The disabled button and its note explain the network gate.
+                    is SyncOutcome.NotUnmetered -> Unit
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -95,11 +111,12 @@ class SyncViewModel(
         fun factory(
             engine: SyncEngine,
             cookieStore: CookieStore,
+            networkGate: ConnectivityManagerGate,
             database: EmbersDatabase,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                SyncViewModel(engine, cookieStore, database) as T
+                SyncViewModel(engine, cookieStore, networkGate, database) as T
         }
     }
 }

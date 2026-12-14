@@ -5,6 +5,7 @@ import eu.logophilia.embers.data.EmbersRepository
 import eu.logophilia.embers.data.auth.CookieStore
 import eu.logophilia.embers.data.db.EmbersDatabase
 import eu.logophilia.embers.data.kdp.KdpClient
+import eu.logophilia.embers.data.net.ConnectivityManagerGate
 import eu.logophilia.embers.data.sync.SyncEngine
 
 class EmbersApplication : Application() {
@@ -15,9 +16,18 @@ class EmbersApplication : Application() {
 
     val cookieStore: CookieStore by lazy { CookieStore(this) }
 
-    private val kdpClient: KdpClient by lazy { KdpClient(cookieStore) }
+    val networkGate: ConnectivityManagerGate by lazy { ConnectivityManagerGate(this) }
+
+    private val kdpClient: KdpClient by lazy {
+        KdpClient(cookieStore, networkGate::isUnmetered)
+    }
 
     val syncEngine: SyncEngine by lazy {
-        SyncEngine(repository, kdpClient, database.syncStateDao())
+        SyncEngine(
+            repository = repository,
+            client = kdpClient,
+            stateDao = database.syncStateDao(),
+            networkGate = networkGate::isUnmetered,
+        )
     }
 }
