@@ -493,8 +493,8 @@ About lives in a modal opened by tapping the wordmark/name in the top bar.
 - One screen, no charts, no totals clutter. A subtle footer: "Updated 14:05 · next sync
   after 15:05".
 
-Typography is deliberately large: day header 24–28 sp, title 18–20 sp, badge 14–15 sp,
-minimum touch target 48 dp.
+Typography is deliberately large: day header 24–28 sp, body (book titles, status lines,
+paragraphs) 18 sp, badge 14–15 sp, minimum touch target 48 dp.
 
 ### 7.3 Sync sheet
 
@@ -578,8 +578,14 @@ Material 3 component conventions to follow throughout:
 
 ### 8.3 Type
 
-- System font (Roboto / device default) for reliability and sideloading simplicity.
-- Display 28 sp / Title 22 sp / Row title 18 sp / Badge 14 sp / Caption 13 sp.
+- Brand fonts, shared with Hermes: **Comfortaa** for headings and navigational labels,
+  **EB Garamond** for body copy. Both are bundled as variable fonts (OFL, licences in
+  `app/src/main/assets/licenses/`), so sideloaded builds do not depend on the device.
+- Body copy has one size: **18 sp / 26 sp line**. Book titles, status lines, paragraphs
+  and notes all use it; no mixing of body sizes.
+- The small label tier (11–14 sp) is reserved for navigation and decoration: the
+  Oldest/Newest jumps, weekday, chips, section labels and the privacy footnote.
+- Headings: display 32 sp, day header 24 sp, screen title 22 sp.
 - Numeric values use tabular figures.
 
 ---

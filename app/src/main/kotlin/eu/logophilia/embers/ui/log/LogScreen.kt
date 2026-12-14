@@ -151,7 +151,7 @@ private fun TitleRow(row: LogTitleRow) {
         Text(
             text = row.title,
             modifier = Modifier.weight(1f, fill = false),
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
@@ -266,7 +266,7 @@ private fun LegendCard() {
 
             Text(
                 text = stringResource(R.string.legend_sample_title),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
             )
 
@@ -277,7 +277,7 @@ private fun LegendCard() {
 
             Text(
                 text = stringResource(R.string.legend_body),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

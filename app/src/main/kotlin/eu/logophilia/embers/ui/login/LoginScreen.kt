@@ -132,7 +132,7 @@ fun LoginScreen(
         ) {
             Text(
                 text = stringResource(R.string.login_privacy),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -141,7 +141,7 @@ fun LoginScreen(
             hint?.let { note ->
                 Text(
                     text = note,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier
                         .fillMaxWidth()

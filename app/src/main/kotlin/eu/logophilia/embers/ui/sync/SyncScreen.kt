@@ -63,7 +63,7 @@ fun SyncScreen(
                     text = lastSyncAt?.let {
                         stringResource(R.string.sync_last, formatTime(it, timePattern))
                     } ?: stringResource(R.string.sync_never),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
@@ -95,7 +95,7 @@ fun SyncScreen(
                 )
                 Text(
                     text = progressText(progress),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -104,7 +104,7 @@ fun SyncScreen(
                 val (text, color) = messageText(message)
                 Text(
                     text = text,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyLarge,
                     color = color,
                 )
             }
@@ -233,12 +233,12 @@ private fun SettingRow(title: String, detail: String) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
             text = detail,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

@@ -63,7 +63,7 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                 )
                 Text(
                     text = stringResource(R.string.home_placeholder_body),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
