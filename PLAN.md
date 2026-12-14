@@ -1032,3 +1032,15 @@ context does not have to rediscover them.
   re-checked Home, Logs and the Sync summary. The fixtures alone carry full monthly
   totals but only 90 daily days, which is why the Sync count briefly read 120 days
   from 1 Dec 2025.
+
+**Release 0.0.1 (2026-12-14)**
+
+- First signed release, cut after the Log row was settled as three top-aligned
+  columns (cover, title, badges).
+- `versionCode` 1 / `versionName` 0.0.1, minSdk 33, targetSdk 37; application label
+  Logophilia Embers.
+- Static gate: 37 unit tests, `assembleRelease` and `lintDebug` pass. `apksigner`
+  verifies V2 with `CN=Embers Release, OU=Mobile, O=Logophilia, C=DE`.
+- Staged as `Apps/LogophiliaEmbers-0.0.1.apk` (27,864,906 bytes, sha256
+  `e64ebf70f9dad8050560e4c31db13552be1f26ac5dacb72eab5a741d5d751f0c`). The
+  emulator was not touched while cutting the release.
