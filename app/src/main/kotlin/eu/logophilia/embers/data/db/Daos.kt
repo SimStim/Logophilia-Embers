@@ -11,9 +11,12 @@ data class DayTitleRow(
     val date: String,
     val asin: String,
     val title: String,
-    val units: Double,
+    val paidUnits: Double,
+    val freeUnits: Double,
     val pages: Double,
-)
+) {
+    val units: Double get() = paidUnits + freeUnits
+}
 
 @Dao
 interface ActivityDao {
@@ -38,12 +41,13 @@ interface ActivityDao {
     @Query(
         """
         SELECT date, asin, MAX(title) AS title,
-               SUM(paidUnits + freeUnits) AS units,
+               SUM(paidUnits) AS paidUnits,
+               SUM(freeUnits) AS freeUnits,
                SUM(pagesRead) AS pages
         FROM activity_day
         GROUP BY date, asin
         HAVING SUM(paidUnits + freeUnits) > 0 OR SUM(pagesRead) > 0
-        ORDER BY date DESC, units DESC, pages DESC
+        ORDER BY date DESC, SUM(paidUnits + freeUnits) DESC, pages DESC
         """,
     )
     fun observeDayTitles(): Flow<List<DayTitleRow>>

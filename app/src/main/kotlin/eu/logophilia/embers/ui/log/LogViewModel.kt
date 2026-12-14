@@ -75,7 +75,8 @@ class LogViewModel(
                             LogTitleRow(
                                 asin = row.asin,
                                 title = row.title,
-                                units = row.units,
+                                paidUnits = row.paidUnits,
+                                freeUnits = row.freeUnits,
                                 pages = row.pages,
                             )
                         }

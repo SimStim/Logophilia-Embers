@@ -1,4 +1,4 @@
-# Embers — build plan
+# Logophilia Embers — build plan
 
 A small Android app that replaces Publisher Champ for reading KDP sales data.
 No accounts, no cloud, no telemetry. Local data only, with each publisher's own
@@ -213,7 +213,7 @@ key rather than accumulating.
 **Counting note.** One ASIN is one row in `title`; a book with two ASINs counts
 twice. The live account currently has **28 distinct titles but 29 ASINs**, because
 *Snow on a Summer Night* exists as both `B0G4XT5299` (Idoru Toei) and `B0H34QQ8L9`
-(Eduard Pech), and both have activity. Publisher Champ's "28 books" and Embers's
+(Eduard Pech), and both have activity. Publisher Champ's "28 books" and the app's
 "29 titles" are therefore the same data counted by different keys, not a sync gap.
 The Settings line currently reports the ASIN count.
 
@@ -456,24 +456,29 @@ royalty types `35%`, `70%`.
 
 ### 7.1 Navigation
 
-Two destinations, minimal:
+Three bottom-bar destinations, mirroring Hermes:
 
-- **Log** (default) — the daily document.
-- **Settings** — account state, sync status, re-login, sign out, theme, "clear local data".
+- **Home** (default) — the dashboard (placeholder for now; contents to be designed).
+- **Logs** — the daily document.
+- **Sync** — connection state, sync now, disconnect, and local-data summary.
 
-Sync is a modal sheet over the Log, not a separate tab.
+About lives in a modal opened by tapping the wordmark/name in the top bar.
 
 ### 7.2 The Log screen (milestone deliverable)
 
-- Top bar: "Embers" wordmark, sync status dot, sync icon.
-- A horizontal **month selector** (current month, plus months present in the DB) — a
-  future-proofing affordance even if milestone 1 shows the latest month only.
+- Top bar: "Logophilia Embers" (the long name, since the logo does not fit there) and
+  the tagline; tapping it opens About.
+- A **month pager**: one month label between back and forward arrows. Tapping the
+  label opens a year selector plus a 3×4 month grid for direct jumps; a **Newest**
+  shortcut appears when an older month is pinned, and months with no activity are
+  disabled. This replaces the old horizontal chip row, which needed a lot of swiping
+  and would not scale to accounts with years of history.
 - A scrolling **document**: one section per day, **newest first**.
   - Sticky date header, e.g. `Friday 13 December` + a small `2026` / weekday.
   - Under it, one row per title that had activity that day.
   - Row: title (2 lines max, ellipsis), then badges.
-  - **Orders badge**: copper chip, dark ink text: `4 orders`.
-  - **KENP badge**: cobalt chip, white text: `327 pages`.
+  - **Orders badge**: copper chip, dark ink text, paid+free units: `4+0`.
+  - **KENP badge**: cobalt chip, white text, pages only: `327`.
   - If a title had both, show both chips side by side.
   - Row value aligned right in a tabular-figure font (or `FontFeatureSetting("tnum")`).
   - Titles sorted by combined activity desc, then alphabetically.
@@ -586,10 +591,12 @@ app/
     repo/          ActivityRepository, SyncStateRepository
   ui/
     theme/         Color, Type, Theme (light/dark)
+    home/          HomeScreen (dashboard placeholder)
     log/           LogScreen, LogViewModel, DaySection, ActivityRow
     login/         LoginScreen (WebView), LoginViewModel
-    sync/          SyncSheet, SyncViewModel
-    settings/      SettingsScreen
+    sync/          SyncScreen, SyncViewModel, SyncScreenViewModel
+    AboutDialog.kt
+    EmbersApp.kt
   MainActivity.kt
 ```
 
@@ -658,6 +665,9 @@ is the only data path, and no build variant seeds the database.
 5. Airplane mode → sync fails gracefully; existing data still visible.
 6. Wait <1 h → sync reports the next eligible time; wait ≥1 h → sync runs.
 7. Sign out → cookie wiped, WebView cookies cleared, data retained.
+8. Month pager: arrows step one month, the label opens the year/month grid, Newest
+   returns to the latest month, and months without data are disabled.
+9. App opens on Home; About shows the wordmark with **Embers** beneath it.
 
 Verified on the emulator on 2026-12-14: items 2–4 and 6–7, except process-death
 resume (the live run used a real captured session imported for testing; the WebView
@@ -673,7 +683,7 @@ sign-in page itself was exercised up to Amazon's credential prompt).
 | 2 | XLSX parser + Room schema + import from file picker | Seed files import; checksums pass | ✅ parser/schema verified; picker and debug seed import were removed, live sync is the only data path |
 | 3 | WebView login + cookie storage + `KdpClient` | Live report downloads; S3 fetch works | ✅ live-verified 2026-12-14 (report POST, poll, S3 workbook); WebView sign-in tested to Amazon's credential prompt |
 | 4 | Sync engine + backfill + progress UI | Backwards walk finds the first sale on any account; full history here | ✅ live-verified: 11 windows, 614 days, 2 Aug 2024 – 13 Dec 2026; backwards walk re-verified by tests (session expired before a live rerun) |
-| 5 | Polished Log view | Matches design; large type; both themes | ◐ day cards, chips, month selector, both themes done; pull-to-refresh pending |
+| 5 | Polished Log view | Matches design; large type; both themes | ◐ day cards, chips, month pager, both themes done; pull-to-refresh pending |
 | 6 | Hardening | Retries, expiry, empty states, sign-out, release APK | ◐ expiry, sign-out, empty/error states and signed release APK done; retries pending |
 | 7 | Distribution readiness | Sideloadable signed release; no personal data in the package; works for unknown start dates | ◐ no seed in any build ✓, backwards backfill ✓, release signing ✓; Play/business account pending |
 
@@ -684,8 +694,9 @@ sign-in page itself was exercised up to Amazon's credential prompt).
 1. **Stack** — **Kotlin + Jetpack Compose + Room**, following **Material 3**
    guidelines for components, colour roles, type scale, insets and motion.
    Android-only; the WebView/cookie integration is native.
-2. **"Orders" meaning** — show **`Paid Units + Free Units`** as "N orders", matching
-   KDP's canonical Orders Processed total. (Dec 2026 = 48: 10 paid + 38 free.)
+2. **"Orders" meaning** — show **paid + free units** separately as `x+y`, which
+   matches KDP's canonical Orders Processed total when added. (Dec 2026 = 48:
+   10 paid + 38 free.) The chip is number-only; colour identifies the metric.
 3. **Initial backfill** — walk **backwards from today in 90-day windows until a
    window has no data**, because a new user's first sale date is unknown (this
    account's data starts 2024-08). Resumable cursor; safety stop at 2007-01-01.
@@ -693,7 +704,7 @@ sign-in page itself was exercised up to Amazon's credential prompt).
    package: release builds contain no seed sales data.
 4. **Day labels** — trust the workbook date and render it as-is (no timezone
    conversion). Weekday is computed from the printed date at noon UTC to avoid off-by-one.
-5. **Repo/package** — `eu.logophilia.embers`, app name **Embers**.
+5. **Repo/package** — `eu.logophilia.embers`, app name **Logophilia Embers**.
 6. **Dynamic colour** — off. The brand palette is the identity; M3 roles are derived
    from it, not from the wallpaper.
 7. **Distribution** — the app may later be offered to other publishers, so nothing
@@ -703,6 +714,10 @@ sign-in page itself was exercised up to Amazon's credential prompt).
 8. **Book counts** — internal identity is the **ASIN**, because orders and KENP are
    reported per ASIN. One book with two ASINs counts twice: this account has 28
    distinct titles / 29 ASINs. The Settings line reports the ASIN count.
+9. **App names** — `Logophilia Embers` is the long name for prose, the launcher
+   label, and the top bar (where the logo does not fit). `Embers` is the short name
+   used next to the Logophilia wordmark, e.g. the About dialog. The rule: short name
+   beside the logo; long name when naming the app without it.
 
 ---
 

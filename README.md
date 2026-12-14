@@ -1,4 +1,4 @@
-# Embers
+# Logophilia Embers
 
 A small Android app for reading KDP sales, currently sideloaded. It replaces
 Publisher Champ with a quiet daily log: one card per day, one row per title,

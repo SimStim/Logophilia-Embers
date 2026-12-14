@@ -5,9 +5,12 @@ import java.time.LocalDate
 data class LogTitleRow(
     val asin: String,
     val title: String,
-    val units: Double,
+    val paidUnits: Double,
+    val freeUnits: Double,
     val pages: Double,
-)
+) {
+    val units: Double get() = paidUnits + freeUnits
+}
 
 data class LogDaySection(
     val date: LocalDate,

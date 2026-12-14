@@ -1,4 +1,4 @@
-package eu.logophilia.embers.ui.settings
+package eu.logophilia.embers.ui.sync
 
 import android.content.Context
 import androidx.lifecycle.ViewModel
@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
-data class SettingsUiState(
+data class SyncScreenState(
     val connected: Boolean = false,
     val days: Int = 0,
     val titles: Int = 0,
@@ -27,7 +27,7 @@ data class SettingsUiState(
     val hasData: Boolean get() = days > 0
 }
 
-class SettingsViewModel(
+class SyncScreenViewModel(
     repository: EmbersRepository,
     cookieStore: CookieStore,
     database: EmbersDatabase,
@@ -42,9 +42,9 @@ class SettingsViewModel(
         repository.librarySummary()
     }
 
-    val state: StateFlow<SettingsUiState> =
+    val state: StateFlow<SyncScreenState> =
         combine(cookieStore.connected, library) { connected, summary ->
-            SettingsUiState(
+            SyncScreenState(
                 connected = connected,
                 days = summary.days,
                 titles = summary.titles,
@@ -54,7 +54,7 @@ class SettingsViewModel(
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = SettingsUiState(),
+            initialValue = SyncScreenState(),
         )
 
     private fun formatDay(raw: String): String? =
@@ -72,7 +72,7 @@ class SettingsViewModel(
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                SettingsViewModel(repository, cookieStore, database, context) as T
+                SyncScreenViewModel(repository, cookieStore, database, context) as T
         }
     }
 }

@@ -1,6 +1,5 @@
-package eu.logophilia.embers.ui.settings
+package eu.logophilia.embers.ui.sync
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,178 +12,130 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import eu.logophilia.embers.BuildConfig
 import eu.logophilia.embers.R
 import eu.logophilia.embers.data.kdp.KdpException
 import eu.logophilia.embers.data.sync.SyncPhase
 import eu.logophilia.embers.data.sync.SyncProgress
-import eu.logophilia.embers.ui.sync.SyncMessage
 import eu.logophilia.embers.ui.theme.EmbersTheme
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(
-    state: SettingsUiState,
+fun SyncScreen(
+    state: SyncScreenState,
     progress: SyncProgress?,
     message: SyncMessage?,
     lastSyncAt: Long?,
     onConnect: () -> Unit,
     onSync: () -> Unit,
     onSignOut: () -> Unit,
-    onBack: () -> Unit,
 ) {
-    BackHandler(onBack = onBack)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.tab_sync),
+            style = MaterialTheme.typography.headlineMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.settings_title),
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_close),
-                            contentDescription = stringResource(R.string.action_close),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
-            )
-        },
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            SettingsCard {
-                SectionLabel(stringResource(R.string.settings_connection))
-                if (state.connected) {
-                    SettingRow(
-                        title = stringResource(R.string.sync_connected),
-                        detail = stringResource(R.string.sync_connected_detail),
-                    )
-                    val timePattern = stringResource(R.string.format_time)
-                    Text(
-                        text = lastSyncAt?.let {
-                            stringResource(R.string.sync_last, formatTime(it, timePattern))
-                        } ?: stringResource(R.string.sync_never),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    SettingRow(
-                        title = stringResource(R.string.settings_not_connected),
-                        detail = stringResource(R.string.sync_connect_detail),
-                    )
-                }
+        SyncCard {
+            SectionLabel(stringResource(R.string.settings_connection))
+            if (state.connected) {
+                SettingRow(
+                    title = stringResource(R.string.sync_connected),
+                    detail = stringResource(R.string.sync_connected_detail),
+                )
+                val timePattern = stringResource(R.string.format_time)
+                Text(
+                    text = lastSyncAt?.let {
+                        stringResource(R.string.sync_last, formatTime(it, timePattern))
+                    } ?: stringResource(R.string.sync_never),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                SettingRow(
+                    title = stringResource(R.string.settings_not_connected),
+                    detail = stringResource(R.string.sync_connect_detail),
+                )
+            }
 
-                if (state.connected) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = onSync, enabled = progress == null) {
-                            Text(stringResource(R.string.sync_now))
-                        }
-                        TextButton(onClick = onSignOut, enabled = progress == null) {
-                            Text(stringResource(R.string.sync_disconnect))
-                        }
+            if (state.connected) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onSync, enabled = progress == null) {
+                        Text(stringResource(R.string.sync_now))
                     }
-                } else {
-                    Button(onClick = onConnect) {
-                        Text(stringResource(R.string.empty_action))
+                    TextButton(onClick = onSignOut, enabled = progress == null) {
+                        Text(stringResource(R.string.sync_disconnect))
                     }
                 }
-
-                if (progress != null) {
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        text = progressText(progress),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                if (message != null) {
-                    val (text, color) = messageText(message)
-                    Text(
-                        text = text,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = color,
-                    )
-                }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                SectionLabel(stringResource(R.string.settings_data))
-                if (state.hasData) {
-                    SettingRow(
-                        title = pluralStringResource(
-                            id = R.plurals.settings_days_titles,
-                            count = state.days,
-                            state.days,
-                            state.titles,
-                        ),
-                        detail = stringResource(
-                            R.string.settings_data_range,
-                            state.oldestDay.orEmpty(),
-                            state.newestDay.orEmpty(),
-                        ),
-                    )
-                } else {
-                    SettingRow(
-                        title = stringResource(R.string.settings_no_data),
-                        detail = stringResource(R.string.legend_body),
-                    )
+            } else {
+                Button(onClick = onConnect) {
+                    Text(stringResource(R.string.empty_action))
                 }
             }
 
-            SettingsCard {
-                SectionLabel(stringResource(R.string.settings_about))
-                SettingRow(
-                    title = stringResource(R.string.app_name),
-                    detail = stringResource(R.string.settings_version, BuildConfig.VERSION_NAME),
+            if (progress != null) {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.primary,
                 )
                 Text(
-                    text = stringResource(R.string.settings_privacy),
+                    text = progressText(progress),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            if (message != null) {
+                val (text, color) = messageText(message)
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = color,
+                )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            SectionLabel(stringResource(R.string.settings_data))
+            if (state.hasData) {
+                SettingRow(
+                    title = pluralStringResource(
+                        id = R.plurals.settings_days_titles,
+                        count = state.days,
+                        state.days,
+                        state.titles,
+                    ),
+                    detail = stringResource(
+                        R.string.settings_data_range,
+                        state.oldestDay.orEmpty(),
+                        state.newestDay.orEmpty(),
+                    ),
+                )
+            } else {
+                SettingRow(
+                    title = stringResource(R.string.settings_no_data),
+                    detail = stringResource(R.string.legend_body),
                 )
             }
         }
@@ -256,7 +207,7 @@ private fun formatTime(epochMillis: Long, pattern: String): String =
         .format(Instant.ofEpochMilli(epochMillis))
 
 @Composable
-private fun SettingsCard(content: @Composable () -> Unit) {
+private fun SyncCard(content: @Composable () -> Unit) {
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
@@ -299,7 +250,7 @@ private fun SettingRow(title: String, detail: String) {
     }
 }
 
-private fun previewState(days: Int = 43, titles: Int = 29) = SettingsUiState(
+private fun previewState(days: Int = 43, titles: Int = 29) = SyncScreenState(
     connected = false,
     days = days,
     titles = titles,
@@ -309,9 +260,9 @@ private fun previewState(days: Int = 43, titles: Int = 29) = SettingsUiState(
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
-private fun SettingsLightPreview() {
+private fun SyncLightPreview() {
     EmbersTheme(darkTheme = false) {
-        SettingsScreen(
+        SyncScreen(
             state = previewState(),
             progress = null,
             message = null,
@@ -319,16 +270,15 @@ private fun SettingsLightPreview() {
             onConnect = {},
             onSync = {},
             onSignOut = {},
-            onBack = {},
         )
     }
 }
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
-private fun SettingsDarkPreview() {
+private fun SyncDarkPreview() {
     EmbersTheme(darkTheme = true) {
-        SettingsScreen(
+        SyncScreen(
             state = previewState(),
             progress = null,
             message = null,
@@ -336,7 +286,6 @@ private fun SettingsDarkPreview() {
             onConnect = {},
             onSync = {},
             onSignOut = {},
-            onBack = {},
         )
     }
 }

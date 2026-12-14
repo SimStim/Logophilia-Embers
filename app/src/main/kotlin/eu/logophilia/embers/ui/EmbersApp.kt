@@ -1,23 +1,50 @@
 package eu.logophilia.embers.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import eu.logophilia.embers.R
 import eu.logophilia.embers.data.EmbersRepository
 import eu.logophilia.embers.data.auth.CookieStore
 import eu.logophilia.embers.data.db.EmbersDatabase
 import eu.logophilia.embers.data.sync.SyncEngine
+import eu.logophilia.embers.ui.home.HomeScreen
 import eu.logophilia.embers.ui.login.LoginScreen
 import eu.logophilia.embers.ui.log.LogScreen
 import eu.logophilia.embers.ui.log.LogViewModel
-import eu.logophilia.embers.ui.settings.SettingsScreen
-import eu.logophilia.embers.ui.settings.SettingsViewModel
+import eu.logophilia.embers.ui.sync.SyncScreen
+import eu.logophilia.embers.ui.sync.SyncScreenViewModel
 import eu.logophilia.embers.ui.sync.SyncViewModel
+
+private enum class EmbersSection(val labelRes: Int, val iconRes: Int) {
+    Home(R.string.tab_home, R.drawable.ic_tab_home),
+    Logs(R.string.tab_logs, R.drawable.ic_tab_logs),
+    Sync(R.string.tab_sync, R.drawable.ic_tab_sync),
+}
 
 @Composable
 fun EmbersApp(
@@ -26,8 +53,9 @@ fun EmbersApp(
     syncEngine: SyncEngine,
     database: EmbersDatabase,
 ) {
-    var showSettings by rememberSaveable { mutableStateOf(false) }
     var showLogin by rememberSaveable { mutableStateOf(false) }
+    var showAbout by rememberSaveable { mutableStateOf(false) }
+    var section by rememberSaveable { mutableStateOf(EmbersSection.Home) }
 
     val appContext = LocalContext.current.applicationContext
 
@@ -39,46 +67,115 @@ fun EmbersApp(
     val syncViewModel: SyncViewModel = viewModel(
         factory = SyncViewModel.factory(syncEngine, cookieStore, database),
     )
-    val connected by syncViewModel.connected.collectAsStateWithLifecycle()
     val progress by syncViewModel.progress.collectAsStateWithLifecycle()
     val message by syncViewModel.message.collectAsStateWithLifecycle()
     val syncState by syncViewModel.syncState.collectAsStateWithLifecycle()
 
-    when {
-        showLogin -> LoginScreen(
+    val syncScreenViewModel: SyncScreenViewModel = viewModel(
+        factory = SyncScreenViewModel.factory(repository, cookieStore, database, appContext),
+    )
+    val syncScreenState by syncScreenViewModel.state.collectAsStateWithLifecycle()
+
+    if (showLogin) {
+        LoginScreen(
             onCaptured = { cookie ->
                 showLogin = false
                 syncViewModel.saveSession(cookie)
             },
             onClose = { showLogin = false },
         )
+    } else {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                EmbersTopBar(onOpenAbout = { showAbout = true })
+            },
+            bottomBar = {
+                EmbersNavigationBar(
+                    selected = section,
+                    onSelect = { section = it },
+                )
+            },
+        ) { innerPadding ->
+            Box(modifier = Modifier.padding(innerPadding)) {
+                when (section) {
+                    EmbersSection.Home -> HomeScreen()
 
-        showSettings -> {
-            val settingsViewModel: SettingsViewModel = viewModel(
-                factory = SettingsViewModel.factory(repository, cookieStore, database, appContext),
-            )
-            val settingsState by settingsViewModel.state.collectAsStateWithLifecycle()
+                    EmbersSection.Logs -> LogScreen(
+                        state = logState,
+                        onConnect = { showLogin = true },
+                        onSelectMonth = logViewModel::selectMonth,
+                    )
 
-            SettingsScreen(
-                state = settingsState,
-                progress = progress,
-                message = message,
-                lastSyncAt = syncState?.lastSyncAt,
-                onConnect = { showLogin = true },
-                onSync = syncViewModel::sync,
-                onSignOut = syncViewModel::signOut,
-                onBack = { showSettings = false },
-            )
+                    EmbersSection.Sync -> SyncScreen(
+                        state = syncScreenState,
+                        progress = progress,
+                        message = message,
+                        lastSyncAt = syncState?.lastSyncAt,
+                        onConnect = { showLogin = true },
+                        onSync = syncViewModel::sync,
+                        onSignOut = syncViewModel::signOut,
+                    )
+                }
+            }
         }
 
-        else -> LogScreen(
-            state = logState,
-            syncing = progress != null,
-            connected = connected,
-            onOpenSettings = { showSettings = true },
-            onConnect = { showLogin = true },
-            onSync = syncViewModel::sync,
-            onSelectMonth = logViewModel::selectMonth,
-        )
+        if (showAbout) {
+            AboutDialog(onDismiss = { showAbout = false })
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EmbersTopBar(onOpenAbout: () -> Unit) {
+    TopAppBar(
+        title = {
+            Column(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(
+                        onClickLabel = stringResource(R.string.settings_about),
+                        onClick = onOpenAbout,
+                    )
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    text = stringResource(R.string.app_tagline),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = MaterialTheme.colorScheme.background,
+        ),
+    )
+}
+
+@Composable
+private fun EmbersNavigationBar(
+    selected: EmbersSection,
+    onSelect: (EmbersSection) -> Unit,
+) {
+    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+        EmbersSection.entries.forEach { section ->
+            NavigationBarItem(
+                selected = selected == section,
+                onClick = { onSelect(section) },
+                icon = {
+                    Icon(
+                        painter = painterResource(section.iconRes),
+                        contentDescription = stringResource(section.labelRes),
+                    )
+                },
+                label = { Text(stringResource(section.labelRes)) },
+            )
+        }
     }
 }
