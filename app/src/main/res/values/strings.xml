@@ -82,7 +82,7 @@
     <string name="sync_progress_download_open">Asking KDP for %1$s – %2$s…</string>
     <string name="sync_progress_read_open">Reading %1$s – %2$s…</string>
     <string name="sync_progress_finishing">Almost there…</string>
-    <string name="sync_progress_covers">Fetching covers (%1$d of %2$d)…</string>
+    <string name="sync_progress_covers">Updating covers (%1$d of %2$d)…</string>
 
     <string name="sync_complete">Sync complete</string>
     <plurals name="sync_complete_windows">

@@ -36,6 +36,15 @@ class CoverStoreTest {
     }
 
     @Test
+    fun `a cover is rechecked only once it is thirty days old`() {
+        val day = 24L * 60L * 60L * 1000L
+        val now = 1_800_000_000_000L
+        assertFalse(CoverStore.recheckDue(now - 29 * day, now))
+        assertTrue(CoverStore.recheckDue(now - 30 * day, now))
+        assertFalse(CoverStore.recheckDue(now + day, now))
+    }
+
+    @Test
     fun `a jpeg-magic fragment under one kilobyte is rejected`() {
         val fragment = ByteArray(3) {
             when (it) {

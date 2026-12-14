@@ -212,8 +212,15 @@ lookup: `https://m.media-amazon.com/images/P/<ASIN>.01.LZZZZZZZ.jpg` (313×500 J
 - Covers are fetched during the finishing phase of a sync, four at a time, and only
   for ASINs with neither a cached file nor a marker. A sync runs only unmetered, so
   covers never spend mobile data and the UI never touches the network.
-- A cover is kept once fetched. Re-downloading every cover to chase a rare artwork
-  change is not worth the data; a future explicit refresh can be added if wanted.
+- The CDN sends `Last-Modified` (there is no `ETag`) and honours
+  `If-Modified-Since` with a bodyless `304`. A cached cover is revalidated after 30
+  days: unchanged art costs one 304, changed art is replaced. The server's timestamp
+  is stored in a `.lastmod` sidecar so device clock skew never enters the comparison.
+- Covers cached before revalidation existed fall back to the local download time for
+  one check, which the server still answers correctly (the file cannot have changed
+  before it was fetched).
+- A coverless ASIN's `.miss` marker is retried after 30 days too, in case the book
+  gains a cover later.
 
 ---
 
@@ -756,8 +763,9 @@ JVM:
   backwards windows clamped at the 2007 safety stop, incremental overlap and
   long-gap resume.
 
-- `CoverStoreTest` — the ASIN-derived cover URL, acceptance of a real JPEG, and
-  rejection of the 43-byte transparent GIF and other non-covers.
+- `CoverStoreTest` — the ASIN-derived cover URL, acceptance of a real JPEG,
+  rejection of the 43-byte transparent GIF and other non-covers, and the 30-day
+  revalidation boundary.
 
 - `HomeMathTest` — change ratios (zero previous, first month, missing data), the
   100% growth boundary, royalty-currency union, covered days, the full-month
@@ -889,7 +897,8 @@ during daily use.
     search or scrape is involved. Covers are downloaded during the unmetered sync
     and cached on disk; the Log view only ever reads the cache and falls back to a
     monogram. No cover request is made from the UI, so scrolling can never spend
-    mobile data or add a loading state.
+    mobile data or add a loading state. Covers are revalidated monthly with
+    `If-Modified-Since`, so a changed cover arrives without re-downloading the rest.
 
 ---
 
@@ -999,6 +1008,9 @@ context does not have to rediscover them.
   cache and no `.miss` marker; the Log view reads only the disk cache.
 - Verified the Log row layout in both themes and the monogram fallback with a cover
   removed.
+- Found that the CDN exposes `Last-Modified` (no `ETag`) and answers
+  `If-Modified-Since` with `304`, so covers are revalidated monthly instead of being
+  cached forever; unchanged art costs one bodyless request.
 
 **Scope trim and network gate (2026-12-14)**
 

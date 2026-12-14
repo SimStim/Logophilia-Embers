@@ -82,7 +82,7 @@ class SyncEngine(
 
             // Covers are best-effort: they are already deterministic by ASIN,
             // and a failure here must never fail a successful report sync.
-            coverStore?.fetchMissing(repository.trackedAsins()) { done, total ->
+            coverStore?.syncCovers(repository.trackedAsins()) { done, total ->
                 _progress.value = SyncProgress(SyncPhase.COVERS, step = done, steps = total)
             }
 
