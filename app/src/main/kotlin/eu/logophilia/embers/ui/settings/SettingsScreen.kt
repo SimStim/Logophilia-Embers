@@ -98,9 +98,10 @@ fun SettingsScreen(
                         title = stringResource(R.string.sync_connected),
                         detail = stringResource(R.string.sync_connected_detail),
                     )
+                    val timePattern = stringResource(R.string.format_time)
                     Text(
                         text = lastSyncAt?.let {
-                            stringResource(R.string.sync_last, formatTime(it))
+                            stringResource(R.string.sync_last, formatTime(it, timePattern))
                         } ?: stringResource(R.string.sync_never),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -200,8 +201,12 @@ private fun progressText(progress: SyncProgress): String = when (progress.phase)
 
 @Composable
 private fun windowText(progress: SyncProgress, stringId: Int): String {
-    val start = progress.start?.format(dayFormat()).orEmpty()
-    val end = progress.end?.format(dayFormat()).orEmpty()
+    val dayFormatter = DateTimeFormatter.ofPattern(
+        stringResource(R.string.format_short_day),
+        Locale.getDefault(),
+    )
+    val start = progress.start?.format(dayFormatter).orEmpty()
+    val end = progress.end?.format(dayFormatter).orEmpty()
     // The backwards walk does not know how many windows are left until it
     // finds the first sale, so it reports no total.
     if (progress.steps <= 0) {
@@ -224,7 +229,7 @@ private fun messageText(message: SyncMessage): Pair<String, Color> = when (messa
 
     is SyncMessage.TooSoon -> stringResource(
         R.string.sync_too_soon,
-        formatTime(message.eligibleAt),
+        formatTime(message.eligibleAt, stringResource(R.string.format_time)),
     ) to MaterialTheme.colorScheme.onSurfaceVariant
 
     is SyncMessage.Failed -> errorText(message.error) to MaterialTheme.colorScheme.error
@@ -245,13 +250,10 @@ private fun errorText(error: KdpException?): String = when (error) {
     }
 }
 
-private fun formatTime(epochMillis: Long): String =
-    TIME_FORMAT.withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(epochMillis))
-
-private fun dayFormat(): DateTimeFormatter =
-    DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
-
-private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+private fun formatTime(epochMillis: Long, pattern: String): String =
+    DateTimeFormatter.ofPattern(pattern, Locale.getDefault())
+        .withZone(ZoneId.systemDefault())
+        .format(Instant.ofEpochMilli(epochMillis))
 
 @Composable
 private fun SettingsCard(content: @Composable () -> Unit) {

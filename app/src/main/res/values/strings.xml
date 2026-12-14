@@ -1,17 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Embers string grab bag.
+
+    Every user-facing string lives here so it can be edited in one place.
+    Keep the %1$s / %1$d placeholders: they are filled at runtime.
+    Entries marked "format_" are date/time patterns, not prose; change them
+    carefully (they use java.time DateTimeFormatter syntax).
+-->
 <resources>
+    <!-- ============================================================ App ===== -->
     <string name="app_name">Embers</string>
     <string name="app_tagline">Your KDP log, quietly.</string>
 
+    <!-- ====================================================== Navigation ===== -->
     <string name="log_title">Log</string>
     <string name="settings_title">Settings</string>
     <string name="action_close">Close</string>
 
+    <!-- ==================================================== Empty log ===== -->
     <string name="empty_title">Your log starts here</string>
     <string name="empty_body">Connect your KDP account to pull daily orders and KENP pages. Everything stays on this device.</string>
     <string name="empty_action">Connect KDP</string>
     <string name="empty_note">Your Amazon password is never stored — only the session cookie.</string>
 
+    <!-- ========================================================= Legend ===== -->
     <string name="legend_title">How entries read</string>
+    <string name="legend_sample_title">Federation: The Complete Cycle</string>
     <string name="legend_orders">4 orders</string>
     <string name="legend_kenp">327 pages</string>
     <string name="legend_body">One row per title, per day. Orders are paid and free units together; KENP is pages read.</string>
@@ -27,13 +41,13 @@
 
     <string name="privacy_note">No account. No cloud. No analytics.</string>
 
-    <!-- Login -->
+    <!-- ========================================================== Login ===== -->
     <string name="login_title">Connect KDP</string>
     <string name="login_privacy">Sign in on Amazon. Embers never sees your password and keeps only the session cookie.</string>
     <string name="login_waiting">Not signed in yet — finish Amazon\'s sign-in, then tap the tick.</string>
     <string name="login_confirm">I\'ve signed in</string>
 
-    <!-- Sync -->
+    <!-- =========================================================== Sync ===== -->
     <string name="sync_now">Sync now</string>
     <string name="sync_disconnect">Disconnect</string>
     <string name="sync_icon">Sync</string>
@@ -64,7 +78,7 @@
     <string name="sync_err_workbook">Amazon sent an unreadable file.</string>
     <string name="sync_err_unknown">Something went wrong. Your existing data is untouched.</string>
 
-    <!-- Settings -->
+    <!-- ======================================================= Settings ===== -->
     <string name="settings_connection">Connection</string>
     <string name="settings_not_connected">Not connected</string>
     <string name="settings_data">Local data</string>
@@ -79,4 +93,13 @@
     <string name="settings_about">About</string>
     <string name="settings_version">Version %1$s</string>
     <string name="settings_privacy">Data stays on this device. Sales figures are never uploaded.</string>
+
+    <!-- ================================================= Date & time =====
+         DateTimeFormatter patterns. Keep them short and locale-neutral;
+         Locale.getDefault() is applied when they are used. -->
+    <string name="format_month">MMM yyyy</string>
+    <string name="format_day">d MMMM yyyy</string>
+    <string name="format_short_date">d MMM yyyy</string>
+    <string name="format_short_day">d MMM</string>
+    <string name="format_time">HH:mm</string>
 </resources>

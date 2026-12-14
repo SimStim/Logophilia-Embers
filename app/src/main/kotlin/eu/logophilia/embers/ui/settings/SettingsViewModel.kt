@@ -1,8 +1,10 @@
 package eu.logophilia.embers.ui.settings
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import eu.logophilia.embers.R
 import eu.logophilia.embers.data.EmbersRepository
 import eu.logophilia.embers.data.auth.CookieStore
 import eu.logophilia.embers.data.db.EmbersDatabase
@@ -29,6 +31,7 @@ class SettingsViewModel(
     repository: EmbersRepository,
     cookieStore: CookieStore,
     database: EmbersDatabase,
+    private val context: Context,
 ) : ViewModel() {
 
     /**
@@ -56,7 +59,8 @@ class SettingsViewModel(
 
     private fun formatDay(raw: String): String? =
         runCatching {
-            LocalDate.parse(raw).format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()))
+            val pattern = context.getString(R.string.format_short_date)
+            LocalDate.parse(raw).format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
         }.getOrNull()
 
     companion object {
@@ -64,10 +68,11 @@ class SettingsViewModel(
             repository: EmbersRepository,
             cookieStore: CookieStore,
             database: EmbersDatabase,
+            context: Context,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                SettingsViewModel(repository, cookieStore, database) as T
+                SettingsViewModel(repository, cookieStore, database, context) as T
         }
     }
 }

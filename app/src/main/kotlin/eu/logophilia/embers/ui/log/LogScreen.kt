@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,6 +66,11 @@ fun LogScreen(
     onSync: () -> Unit,
     onSelectMonth: (YearMonth) -> Unit,
 ) {
+    val monthPattern = stringResource(R.string.format_month)
+    val monthFormatter = remember(monthPattern) {
+        DateTimeFormatter.ofPattern(monthPattern, Locale.getDefault())
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -138,7 +144,7 @@ fun LogScreen(
                         FilterChip(
                             selected = month == state.selectedMonth,
                             onClick = { onSelectMonth(month) },
-                            label = { Text(month.format(MONTH_FORMAT)) },
+                            label = { Text(month.format(monthFormatter)) },
                         )
                     }
                 }
@@ -270,9 +276,6 @@ private fun formatCount(value: Double): String {
     }
 }
 
-private val MONTH_FORMAT: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("MMM yyyy", Locale.getDefault())
-
 @Composable
 private fun EmptyLog(modifier: Modifier = Modifier, onConnect: () -> Unit) {
     Column(
@@ -365,7 +368,7 @@ private fun LegendCard() {
             )
 
             Text(
-                text = "Federation: The Complete Cycle",
+                text = stringResource(R.string.legend_sample_title),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )

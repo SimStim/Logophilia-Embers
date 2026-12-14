@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import eu.logophilia.embers.data.EmbersRepository
@@ -28,7 +29,11 @@ fun EmbersApp(
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showLogin by rememberSaveable { mutableStateOf(false) }
 
-    val logViewModel: LogViewModel = viewModel(factory = LogViewModel.factory(repository))
+    val appContext = LocalContext.current.applicationContext
+
+    val logViewModel: LogViewModel = viewModel(
+        factory = LogViewModel.factory(repository, appContext),
+    )
     val logState by logViewModel.state.collectAsStateWithLifecycle()
 
     val syncViewModel: SyncViewModel = viewModel(
@@ -50,7 +55,7 @@ fun EmbersApp(
 
         showSettings -> {
             val settingsViewModel: SettingsViewModel = viewModel(
-                factory = SettingsViewModel.factory(repository, cookieStore, database),
+                factory = SettingsViewModel.factory(repository, cookieStore, database, appContext),
             )
             val settingsState by settingsViewModel.state.collectAsStateWithLifecycle()
 

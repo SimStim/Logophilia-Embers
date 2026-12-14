@@ -1,8 +1,10 @@
 package eu.logophilia.embers.ui.log
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import eu.logophilia.embers.R
 import eu.logophilia.embers.data.EmbersRepository
 import eu.logophilia.embers.data.db.DayTitleRow
 import java.time.LocalDate
@@ -16,7 +18,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 
-class LogViewModel(private val repository: EmbersRepository) : ViewModel() {
+class LogViewModel(
+    private val repository: EmbersRepository,
+    context: Context,
+) : ViewModel() {
+
+    private val labelFormat = DateTimeFormatter.ofPattern(
+        context.getString(R.string.format_day),
+        Locale.getDefault(),
+    )
 
     /** Null means "follow the newest month"; a tap pins a month. */
     private val selectedMonth = MutableStateFlow<YearMonth?>(null)
@@ -59,7 +69,7 @@ class LogViewModel(private val repository: EmbersRepository) : ViewModel() {
                 LogDaySection(
                     date = date,
                     weekday = date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault()),
-                    label = date.format(LABEL_FORMAT),
+                    label = date.format(labelFormat),
                     rows = dayRows
                         .map { row ->
                             LogTitleRow(
@@ -78,13 +88,11 @@ class LogViewModel(private val repository: EmbersRepository) : ViewModel() {
             .sortedByDescending { it.date }
 
     companion object {
-        private val LABEL_FORMAT = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.getDefault())
-
-        fun factory(repository: EmbersRepository): ViewModelProvider.Factory =
+        fun factory(repository: EmbersRepository, context: Context): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                    LogViewModel(repository) as T
+                    LogViewModel(repository, context) as T
             }
     }
 }

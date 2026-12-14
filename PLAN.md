@@ -4,9 +4,9 @@ A small Android app that replaces Publisher Champ for reading KDP sales data.
 No accounts, no cloud, no telemetry. Local data only, with each publisher's own
 KDP session; the app ships no personal or sales data.
 
-Status: **milestones 1–5 largely complete; 6 (signing, retries) open.** The full
-history was live-verified on 2026-12-14; the first sync now walks backwards for
-general distribution.
+Status: **milestones 1–5 largely complete; 6 (retries) open; release signing in
+place.** Version is `0.0.1 (1)`. The full history was live-verified on
+2026-12-14; the first sync now walks backwards for general distribution.
 
 ---
 
@@ -674,8 +674,8 @@ sign-in page itself was exercised up to Amazon's credential prompt).
 | 3 | WebView login + cookie storage + `KdpClient` | Live report downloads; S3 fetch works | ✅ live-verified 2026-12-14 (report POST, poll, S3 workbook); WebView sign-in tested to Amazon's credential prompt |
 | 4 | Sync engine + backfill + progress UI | Backwards walk finds the first sale on any account; full history here | ✅ live-verified: 11 windows, 614 days, 2 Aug 2024 – 13 Dec 2026; backwards walk re-verified by tests (session expired before a live rerun) |
 | 5 | Polished Log view | Matches design; large type; both themes | ◐ day cards, chips, month selector, both themes done; pull-to-refresh pending |
-| 6 | Hardening | Retries, expiry, empty states, sign-out, release APK | ◐ expiry, sign-out, empty/error states done; retries and release APK pending |
-| 7 | Distribution readiness | Sideloadable signed release; no personal data in the package; works for unknown start dates | ◐ no seed in any build ✓, backwards backfill ✓; signing and Play/business account pending |
+| 6 | Hardening | Retries, expiry, empty states, sign-out, release APK | ◐ expiry, sign-out, empty/error states and signed release APK done; retries pending |
+| 7 | Distribution readiness | Sideloadable signed release; no personal data in the package; works for unknown start dates | ◐ no seed in any build ✓, backwards backfill ✓, release signing ✓; Play/business account pending |
 
 ---
 
@@ -715,7 +715,9 @@ sign-in page itself was exercised up to Amazon's credential prompt).
 - [ ] No analytics, crash reporting, or network calls except Amazon + S3.
 - [ ] OkHttp logging disabled in release; redact `Cookie` and `Set-Cookie` if enabled.
 - [ ] S3 URLs (which embed temporary credentials) never logged or stored.
-- [ ] Release build signed with a local keystore; keystore git-ignored.
+- [x] Release build signed with a local keystore kept outside the repo
+      (`Documents/keystores/embers-release.keystore` plus its password file,
+      pointed at by git-ignored `keystore.properties`).
 - [ ] "Sign out" and "Clear local data" both wipe the right things and nothing more.
 
 ---
