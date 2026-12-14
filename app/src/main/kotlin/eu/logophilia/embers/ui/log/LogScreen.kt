@@ -13,8 +13,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -22,6 +25,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -50,7 +54,11 @@ import java.util.Locale
 @Composable
 fun LogScreen(
     state: LogUiState,
+    syncing: Boolean,
+    connected: Boolean,
     onOpenSettings: () -> Unit,
+    onConnect: () -> Unit,
+    onSync: () -> Unit,
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -71,6 +79,25 @@ fun LogScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onSync, enabled = connected && !syncing) {
+                        if (syncing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        } else {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_sync),
+                                contentDescription = stringResource(R.string.sync_icon),
+                                tint = if (connected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        }
+                    }
                     IconButton(onClick = onOpenSettings) {
                         Icon(
                             painter = painterResource(R.drawable.ic_settings),
@@ -85,47 +112,55 @@ fun LogScreen(
             )
         },
     ) { innerPadding ->
-        when {
-            state.loading -> Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            if (syncing) {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
 
-            state.isEmpty -> EmptyLog(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-            )
-
-            else -> LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    start = 20.dp,
-                    end = 20.dp,
-                    top = 8.dp,
-                    bottom = 28.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                items(state.days, key = { it.date.toString() }) { day ->
-                    DayCard(day)
+            when {
+                state.loading -> Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 }
-                item {
-                    Text(
-                        text = stringResource(R.string.privacy_note),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp, bottom = 8.dp),
-                    )
+
+                state.isEmpty -> EmptyLog(
+                    modifier = Modifier.fillMaxSize(),
+                    onConnect = onConnect,
+                )
+
+                else -> LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        start = 20.dp,
+                        end = 20.dp,
+                        top = 8.dp,
+                        bottom = 28.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    items(state.days) { day ->
+                        DayCard(day)
+                    }
+                    item {
+                        Text(
+                            text = stringResource(R.string.privacy_note),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp, bottom = 8.dp),
+                        )
+                    }
                 }
             }
         }
@@ -215,13 +250,14 @@ private fun formatCount(value: Double): String {
 }
 
 @Composable
-private fun EmptyLog(modifier: Modifier = Modifier) {
+private fun EmptyLog(modifier: Modifier = Modifier, onConnect: () -> Unit) {
     Column(
         modifier = modifier
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        EmptyStateCard()
+        EmptyStateCard(onConnect = onConnect)
         LegendCard()
         Text(
             text = stringResource(R.string.privacy_note),
@@ -234,7 +270,7 @@ private fun EmptyLog(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun EmptyStateCard() {
+private fun EmptyStateCard(onConnect: () -> Unit) {
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
@@ -273,19 +309,15 @@ private fun EmptyStateCard() {
 
             Spacer(Modifier.height(4.dp))
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.empty_note),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Button(onClick = onConnect) {
+                Text(stringResource(R.string.empty_action))
             }
+
+            Text(
+                text = stringResource(R.string.empty_note),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -355,7 +387,14 @@ private fun previewState(): LogUiState = LogUiState(
 @Composable
 private fun LogScreenLightPreview() {
     EmbersTheme(darkTheme = false) {
-        LogScreen(state = previewState(), onOpenSettings = {})
+        LogScreen(
+            state = previewState(),
+            syncing = false,
+            connected = true,
+            onOpenSettings = {},
+            onConnect = {},
+            onSync = {},
+        )
     }
 }
 
@@ -363,7 +402,14 @@ private fun LogScreenLightPreview() {
 @Composable
 private fun LogScreenDarkPreview() {
     EmbersTheme(darkTheme = true) {
-        LogScreen(state = previewState(), onOpenSettings = {})
+        LogScreen(
+            state = previewState(),
+            syncing = false,
+            connected = true,
+            onOpenSettings = {},
+            onConnect = {},
+            onSync = {},
+        )
     }
 }
 
@@ -371,6 +417,13 @@ private fun LogScreenDarkPreview() {
 @Composable
 private fun LogScreenEmptyPreview() {
     EmbersTheme(darkTheme = false) {
-        LogScreen(state = LogUiState(loading = false), onOpenSettings = {})
+        LogScreen(
+            state = LogUiState(loading = false),
+            syncing = false,
+            connected = false,
+            onOpenSettings = {},
+            onConnect = {},
+            onSync = {},
+        )
     }
 }

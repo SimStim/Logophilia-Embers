@@ -132,6 +132,8 @@ data class SyncStateEntity(
     val oldestDayFetched: String? = null,
     val newestDayFetched: String? = null,
     val backfillComplete: Boolean = false,
+    val backfillNext: String? = null,
+    val monthlySeedDone: Boolean = false,
     val lastMonthlySyncAt: Long? = null,
     val schemaVersion: Int = 1,
 )

@@ -11,10 +11,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val repository = (application as EmbersApplication).repository
+        val app = application as EmbersApplication
         setContent {
             EmbersTheme {
-                EmbersApp(repository = repository)
+                EmbersApp(
+                    repository = app.repository,
+                    cookieStore = app.cookieStore,
+                    syncEngine = app.syncEngine,
+                    database = app.database,
+                )
             }
         }
     }

@@ -3,25 +3,30 @@ package eu.logophilia.embers.ui.settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -29,12 +34,26 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import eu.logophilia.embers.BuildConfig
 import eu.logophilia.embers.R
+import eu.logophilia.embers.data.kdp.KdpException
+import eu.logophilia.embers.data.sync.SyncPhase
+import eu.logophilia.embers.data.sync.SyncProgress
+import eu.logophilia.embers.ui.sync.SyncMessage
 import eu.logophilia.embers.ui.theme.EmbersTheme
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     state: SettingsUiState,
+    progress: SyncProgress?,
+    message: SyncMessage?,
+    lastSyncAt: Long?,
+    onConnect: () -> Unit,
+    onSync: () -> Unit,
+    onSignOut: () -> Unit,
     onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
@@ -53,7 +72,7 @@ fun SettingsScreen(
                     IconButton(onClick = onBack) {
                         Icon(
                             painter = painterResource(R.drawable.ic_close),
-                            contentDescription = "Close",
+                            contentDescription = stringResource(R.string.action_close),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -74,11 +93,63 @@ fun SettingsScreen(
         ) {
             SettingsCard {
                 SectionLabel(stringResource(R.string.settings_connection))
-                SettingRow(
-                    title = stringResource(R.string.settings_not_connected),
-                    detail = stringResource(R.string.empty_note),
-                )
+                if (state.connected) {
+                    SettingRow(
+                        title = stringResource(R.string.sync_connected),
+                        detail = stringResource(R.string.sync_connected_detail),
+                    )
+                    Text(
+                        text = lastSyncAt?.let {
+                            stringResource(R.string.sync_last, formatTime(it))
+                        } ?: stringResource(R.string.sync_never),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    SettingRow(
+                        title = stringResource(R.string.settings_not_connected),
+                        detail = stringResource(R.string.sync_connect_detail),
+                    )
+                }
+
+                if (state.connected) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = onSync, enabled = progress == null) {
+                            Text(stringResource(R.string.sync_now))
+                        }
+                        TextButton(onClick = onSignOut, enabled = progress == null) {
+                            Text(stringResource(R.string.sync_disconnect))
+                        }
+                    }
+                } else {
+                    Button(onClick = onConnect) {
+                        Text(stringResource(R.string.empty_action))
+                    }
+                }
+
+                if (progress != null) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = progressText(progress),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                if (message != null) {
+                    val (text, color) = messageText(message)
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = color,
+                    )
+                }
+
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
                 SectionLabel(stringResource(R.string.settings_data))
                 if (state.hasData) {
                     SettingRow(
@@ -118,6 +189,59 @@ fun SettingsScreen(
         }
     }
 }
+
+@Composable
+private fun progressText(progress: SyncProgress): String = when (progress.phase) {
+    SyncPhase.MONTHLY -> stringResource(R.string.sync_progress_monthly)
+    SyncPhase.DOWNLOADING -> windowText(progress, R.string.sync_progress_download)
+    SyncPhase.READING -> windowText(progress, R.string.sync_progress_read)
+    SyncPhase.FINISHING -> stringResource(R.string.sync_progress_finishing)
+}
+
+@Composable
+private fun windowText(progress: SyncProgress, stringId: Int): String {
+    val start = progress.start?.format(dayFormat()).orEmpty()
+    val end = progress.end?.format(dayFormat()).orEmpty()
+    return stringResource(stringId, start, end, progress.step, progress.steps)
+}
+
+@Composable
+private fun messageText(message: SyncMessage): Pair<String, Color> = when (message) {
+    is SyncMessage.Complete -> stringResource(
+        R.string.sync_complete_windows,
+        message.windows,
+    ) to MaterialTheme.colorScheme.secondary
+
+    is SyncMessage.TooSoon -> stringResource(
+        R.string.sync_too_soon,
+        formatTime(message.eligibleAt),
+    ) to MaterialTheme.colorScheme.onSurfaceVariant
+
+    is SyncMessage.Failed -> errorText(message.error) to MaterialTheme.colorScheme.error
+}
+
+@Composable
+private fun errorText(error: KdpException?): String = when (error) {
+    null -> stringResource(R.string.sync_err_unknown)
+    KdpException.NotConnected -> stringResource(R.string.sync_err_not_connected)
+    KdpException.SessionExpired -> stringResource(R.string.sync_err_session)
+    KdpException.ReportFailed -> stringResource(R.string.sync_err_report)
+    KdpException.Timeout -> stringResource(R.string.sync_err_timeout)
+    KdpException.NotAWorkbook -> stringResource(R.string.sync_err_workbook)
+    is KdpException.Http -> if (error.code == 0) {
+        stringResource(R.string.sync_err_unknown)
+    } else {
+        stringResource(R.string.sync_err_http, error.code)
+    }
+}
+
+private fun formatTime(epochMillis: Long): String =
+    TIME_FORMAT.withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(epochMillis))
+
+private fun dayFormat(): DateTimeFormatter =
+    DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
+
+private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
 @Composable
 private fun SettingsCard(content: @Composable () -> Unit) {
@@ -163,17 +287,26 @@ private fun SettingRow(title: String, detail: String) {
     }
 }
 
+private fun previewState(days: Int = 43, titles: Int = 29) = SettingsUiState(
+    connected = false,
+    days = days,
+    titles = titles,
+    oldestDay = "1 Dec 2025",
+    newestDay = "13 Dec 2026",
+)
+
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 private fun SettingsLightPreview() {
     EmbersTheme(darkTheme = false) {
         SettingsScreen(
-            state = SettingsUiState(
-                days = 43,
-                titles = 29,
-                oldestDay = "1 Dec 2025",
-                newestDay = "13 Dec 2026",
-            ),
+            state = previewState(),
+            progress = null,
+            message = null,
+            lastSyncAt = null,
+            onConnect = {},
+            onSync = {},
+            onSignOut = {},
             onBack = {},
         )
     }
@@ -184,12 +317,13 @@ private fun SettingsLightPreview() {
 private fun SettingsDarkPreview() {
     EmbersTheme(darkTheme = true) {
         SettingsScreen(
-            state = SettingsUiState(
-                days = 43,
-                titles = 29,
-                oldestDay = "1 Dec 2025",
-                newestDay = "13 Dec 2026",
-            ),
+            state = previewState(),
+            progress = null,
+            message = null,
+            lastSyncAt = null,
+            onConnect = {},
+            onSync = {},
+            onSignOut = {},
             onBack = {},
         )
     }

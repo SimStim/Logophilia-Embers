@@ -3,7 +3,7 @@
 A small, personal Android app that replaces Publisher Champ for reading KDP sales
 data. No Play Store, no accounts, no cloud. One phone, one user, local data only.
 
-Status: **Milestone 1 — data layer + daily log view.**
+Status: **Milestones 1–3 built; sync engine awaiting a live-session run.**
 
 ---
 
@@ -567,7 +567,7 @@ Stack:
 - OkHttp for HTTP; no Retrofit needed (two endpoints).
 - Kotlin coroutines + `StateFlow`; no DI framework — a small manual container.
 - DataStore (or a single SharedPreferences) for non-secret settings.
-- `EncryptedSharedPreferences` for the cookie blob.
+- Cookie blob encrypted with AES-GCM using a device-bound Android Keystore key.
 - `minSdk 33` (the older backup phone is Android 13), `targetSdk` current.
 - Version catalog (`gradle/libs.versions.toml`); Gradle wrapper pinned.
 - Package `eu.logophilia.embers`.
@@ -581,13 +581,14 @@ tested without an emulator.
 
 ### 10.1 Unit tests (JVM)
 
-- `ColumnMapTest` — sparse rows, omitted empty cells, header lookup by text.
-- `GrainDetectionTest` — monthly `YYYY-MM` vs daily `YYYY-MM-DD`, including the KENP
-  `-01` trap.
-- `ParserTest` — synthetic minimal XLSX fixtures committed to `app/src/test/resources`
-  (built by hand as ZIPs; **no real sales data**).
-- `ChecksumTest` — monthly detail vs `Summary`.
-- `BackfillPlannerTest` — 90-day windows, month boundaries, 90-vs-91 day edge, resumability.
+- `KdpWorkbookParserTest` — real captured workbooks: grain detection, totals,
+  KENP `-01` normalisation, no placeholder values. Skips when seed data is absent.
+- `SyncPlannerTest` — 90-day windows, 90-vs-91 edge, single day, incremental
+  overlap and long-gap resume.
+
+Planned:
+- Synthetic XLSX fixtures (no real sales data) for parser edge cases.
+- Ingestion merge tests (orders + KENP into one activity row).
 
 ### 10.2 Local-only integration test (not committed)
 
@@ -618,14 +619,14 @@ clean.
 
 ## 11. Milestones
 
-| # | Deliverable | Done when |
-|---|---|---|
-| 1 | Project skeleton + theme + empty Log screen | Builds and runs on both phones |
-| 2 | XLSX parser + Room schema + import from file picker | Seed files import; checksums pass |
-| 3 | WebView login + cookie storage + `KdpClient` | Live report downloads; S3 fetch works |
-| 4 | Sync engine + backfill + progress UI | Full history from 2024-05 (data starts 2024-08) |
-| 5 | Polished Log view | Matches design; large type; both themes |
-| 6 | Hardening | Retries, expiry, empty states, sign-out, release APK |
+| # | Deliverable | Done when | State |
+|---|---|---|---|
+| 1 | Project skeleton + theme + empty Log screen | Builds and runs on both phones | ✅ builds and runs on the emulator |
+| 2 | XLSX parser + Room schema + import from file picker | Seed files import; checksums pass | ✅ parser/schema/import; picker replaced by debug seed import |
+| 3 | WebView login + cookie storage + `KdpClient` | Live report downloads; S3 fetch works | ✅ built; needs a live session run |
+| 4 | Sync engine + backfill + progress UI | Full history from 2024-05 (data starts 2024-08) | ◐ engine + progress built; needs a live session run |
+| 5 | Polished Log view | Matches design; large type; both themes | ◐ day cards, chips, both themes done; month selector/pull-to-refresh pending |
+| 6 | Hardening | Retries, expiry, empty states, sign-out, release APK | — |
 
 ---
 

@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "5a2b8b33399148dd860cc2908fd9ec4c",
+    "identityHash": "641808f4659df4cacc9e1efe5b689ddb",
     "entities": [
       {
         "tableName": "activity_day",
@@ -546,7 +546,7 @@
       },
       {
         "tableName": "sync_state",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `lastSyncAt` INTEGER, `oldestDayFetched` TEXT, `newestDayFetched` TEXT, `backfillComplete` INTEGER NOT NULL, `lastMonthlySyncAt` INTEGER, `schemaVersion` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `lastSyncAt` INTEGER, `oldestDayFetched` TEXT, `newestDayFetched` TEXT, `backfillComplete` INTEGER NOT NULL, `backfillNext` TEXT, `monthlySeedDone` INTEGER NOT NULL, `lastMonthlySyncAt` INTEGER, `schemaVersion` INTEGER NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -576,6 +576,17 @@
             "notNull": true
           },
           {
+            "fieldPath": "backfillNext",
+            "columnName": "backfillNext",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "monthlySeedDone",
+            "columnName": "monthlySeedDone",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
             "fieldPath": "lastMonthlySyncAt",
             "columnName": "lastMonthlySyncAt",
             "affinity": "INTEGER"
@@ -597,7 +608,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '5a2b8b33399148dd860cc2908fd9ec4c')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '641808f4659df4cacc9e1efe5b689ddb')"
     ]
   }
 }
