@@ -1,8 +1,8 @@
 # Embers
 
-A personal, sideloaded Android app for reading KDP sales. It replaces Publisher
-Champ with a quiet daily log: one card per day, one row per title, orders and
-KENP as colour-coded badges.
+A small Android app for reading KDP sales, currently sideloaded. It replaces
+Publisher Champ with a quiet daily log: one card per day, one row per title,
+orders and KENP as colour-coded badges.
 
 - No account, no cloud, no telemetry. Everything lives in a local Room database.
 - The only credential is Amazon's post-login **session cookie**, encrypted with a
@@ -43,9 +43,8 @@ the capture also happens automatically when the reports page loads.
 ```
 
 Parser tests read the real workbooks in `app/src/test/resources/seed/` when they
-are present and skip otherwise. Those files, and the debug seed assets, are
-git-ignored sales data and are only packaged in debug builds. Release builds
-contain no personal or sales data.
+are present and skip otherwise. Those files are git-ignored local fixtures. No
+sales data ships in any build: the database starts empty and only sync fills it.
 
 ## Layout
 

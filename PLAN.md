@@ -4,7 +4,9 @@ A small Android app that replaces Publisher Champ for reading KDP sales data.
 No accounts, no cloud, no telemetry. Local data only, with each publisher's own
 KDP session; the app ships no personal or sales data.
 
-Status: **Milestones 1–4 complete and live-verified; polish and hardening ongoing.**
+Status: **milestones 1–5 largely complete; 6 (signing, retries) open.** The full
+history was live-verified on 2026-12-14; the first sync now walks backwards for
+general distribution.
 
 ---
 
@@ -208,6 +210,13 @@ key rather than accumulating.
 
 `marketplace` — kept as plain text; no lookup table needed yet.
 
+**Counting note.** One ASIN is one row in `title`; a book with two ASINs counts
+twice. The live account currently has **28 distinct titles but 29 ASINs**, because
+*Snow on a Summer Night* exists as both `B0G4XT5299` (Idoru Toei) and `B0H34QQ8L9`
+(Eduard Pech), and both have activity. Publisher Champ's "28 books" and Embers's
+"29 titles" are therefore the same data counted by different keys, not a sync gap.
+The Settings line currently reports the ASIN count.
+
 ### 3.2 Daily grain (used by the log view)
 
 `activity_day`
@@ -409,6 +418,11 @@ royalty types `35%`, `70%`.
 - A `WebViewClient` watches for the post-login URL and captures
   `CookieManager.getInstance().getCookie("https://kdpreports.amazon.com")`, which
   includes the parent-domain `.amazon.com` cookies.
+- Detection is the same check the desktop Chrome probes used: the page has landed on
+  `/reports` **and** the cookie string contains `at-main=` or `sess-at-main=` plus
+  `session-id=`. The app reads the WebView's own cookie jar, so there is deliberately
+  no "paste cookies" screen: a bearer session in the clipboard would add a leak path
+  for no benefit.
 - If the page lands on `/reports` with a usable cookie, capture and close. The top-bar
   tick is a manual fallback; tapping it before sign-in shows a short hint.
 - The WebView is destroyed when the screen leaves composition. Cookies are left in
@@ -604,7 +618,7 @@ JVM:
 
 - `KdpWorkbookParserTest` — real captured workbooks: grain detection, totals,
   KENP `-01` normalisation, no placeholder values, plus a full 90-day DAY window.
-  Skips when seed data is absent.
+  Reads `app/src/test/resources/seed/` and skips when it is absent.
 - `SyncPlannerTest` — 90-day forward windows, 90-vs-91 edge, single day,
   backwards windows clamped at the 2007 safety stop, incremental overlap and
   long-gap resume.
@@ -619,17 +633,19 @@ Planned:
 - Synthetic XLSX fixtures (no real sales data) for parser edge cases.
 - More ingestion merge cases (orders + KENP into one activity row).
 
-### 10.2 Local-only integration test (not committed)
+### 10.2 Local-only workbook fixtures (not committed)
 
-If `seed/` contains the real exports, a test tagged `@SeedData` parses them and asserts:
+`app/src/test/resources/seed/` holds copies of the real exports and is git-ignored;
+those files are never packaged in any APK. When present, the parser test asserts:
 
 - 2026-12 KENP == 1441; units == 48 (10 paid + 38 free).
 - 2025-12 KENP == 6775; net units == 99.
 - 12 marketplaces, 8 currencies, 0 refunds, 28 titles / 29 ASINs.
 - Lifetime `Orders` and `KENP Read` workbooks differ only in `docProps/core.xml`.
 
-The test is skipped automatically when the files are absent, so CI/other machines are
-clean.
+Delete the folder and the tests skip, so CI/other machines are clean. The old
+top-level `seed/` folder and the debug `SeedData` import were removed: live sync
+is the only data path, and no build variant seeds the database.
 
 ### 10.3 Manual acceptance for milestone 1
 
@@ -654,11 +670,12 @@ sign-in page itself was exercised up to Amazon's credential prompt).
 | # | Deliverable | Done when | State |
 |---|---|---|---|
 | 1 | Project skeleton + theme + empty Log screen | Builds and runs on both phones | ✅ builds and runs on the emulator |
-| 2 | XLSX parser + Room schema + import from file picker | Seed files import; checksums pass | ✅ parser/schema/import; picker replaced by debug seed import |
-| 3 | WebView login + cookie storage + `KdpClient` | Live report downloads; S3 fetch works | ✅ live-verified 2026-12-14 (report POST, poll, S3 workbook) |
-| 4 | Sync engine + backfill + progress UI | Backwards walk finds the first sale on any account; full history here | ✅ live-verified: 11 windows, 614 days, 2 Aug 2024 – 13 Dec 2026 (walk later changed to backwards for general distribution) |
+| 2 | XLSX parser + Room schema + import from file picker | Seed files import; checksums pass | ✅ parser/schema verified; picker and debug seed import were removed, live sync is the only data path |
+| 3 | WebView login + cookie storage + `KdpClient` | Live report downloads; S3 fetch works | ✅ live-verified 2026-12-14 (report POST, poll, S3 workbook); WebView sign-in tested to Amazon's credential prompt |
+| 4 | Sync engine + backfill + progress UI | Backwards walk finds the first sale on any account; full history here | ✅ live-verified: 11 windows, 614 days, 2 Aug 2024 – 13 Dec 2026; backwards walk re-verified by tests (session expired before a live rerun) |
 | 5 | Polished Log view | Matches design; large type; both themes | ◐ day cards, chips, month selector, both themes done; pull-to-refresh pending |
 | 6 | Hardening | Retries, expiry, empty states, sign-out, release APK | ◐ expiry, sign-out, empty/error states done; retries and release APK pending |
+| 7 | Distribution readiness | Sideloadable signed release; no personal data in the package; works for unknown start dates | ◐ no seed in any build ✓, backwards backfill ✓; signing and Play/business account pending |
 
 ---
 
@@ -679,6 +696,13 @@ sign-in page itself was exercised up to Amazon's credential prompt).
 5. **Repo/package** — `eu.logophilia.embers`, app name **Embers**.
 6. **Dynamic colour** — off. The brand palette is the identity; M3 roles are derived
    from it, not from the wallpaper.
+7. **Distribution** — the app may later be offered to other publishers, so nothing
+   personal ships in the package: no seed data in any build, sync is the only data
+   path, and the backfill discovers each account's own start date. Release signing
+   and the Play/business account are external steps, not code.
+8. **Book counts** — internal identity is the **ASIN**, because orders and KENP are
+   reported per ASIN. One book with two ASINs counts twice: this account has 28
+   distinct titles / 29 ASINs. The Settings line reports the ASIN count.
 
 ---
 
@@ -706,3 +730,49 @@ The capture scripts live in `/tmp/opencode/pw/` (throwaway):
 - `ninety-day.xlsx`, `lifetime-month.xlsx`, `jan-apr-2025.xlsx` — validation workbooks.
 
 None of this is needed at runtime and none of it is committed.
+
+The Playwright profile under `/tmp/opencode/pw/profile` was useful for discovery but
+its Amazon session has since expired. Do not build on it: the supported path is the
+in-app WebView login.
+
+---
+
+## Appendix B — session log
+
+Chronological notes from the discovery and live-verification sessions, so a fresh
+context does not have to rediscover them.
+
+**Desktop Chrome / Playwright (2026-12-13–14)**
+
+- The reports flow is a plain authenticated JSON POST, a short poll, then a presigned
+  S3 GET. No browser is needed at runtime.
+- The `orders` endpoint returns the same 10-sheet workbook for orders and KENP; the
+  filename is misleading.
+- `DAY` requests are capped at **90 days inclusive**; `MONTH` accepted a 2.5-year span
+  and returns the same Summary rows.
+- The S3 GET must be sent **without** the Amazon cookies; it is signed for its host.
+- Authentication shows up as `at-main` / `sess-at-main` plus `session-id` in the
+  `kdpreports.amazon.com` cookie string. That is exactly what the WebView checks.
+- A DAY workbook's `Summary` sheet is scoped to the requested range, so its edge
+  months are partial. Comparing it with the month report exposed the October 2025
+  mismatch (1,464 vs 5,548 KENP) and led to writing `summary_month` only from MONTH
+  workbooks.
+- The browser profile expired before it could fetch pre-2010 range probes; don't rely
+  on it for future live checks.
+
+**Live app backfill (2026-12-14)**
+
+- 11 DAY windows filled 614 active days, 2 Aug 2024 – 13 Dec 2026, 29 ASINs.
+- Progress, cooldown ("Next sync after HH:mm") and sign-out were verified; sign-out
+  cleared the encrypted cookie and WebView cookies but kept the log.
+- The dataset lives in the emulator and was restored from a copy after an
+  instrumentation run wiped app data.
+
+**Distribution pass (2026-12-14)**
+
+- First sync changed to walk backwards until a window has no activity; monthly seed
+  now follows the discovered start in 12-month chunks.
+- Removed the debug seed import and all seed assets; no build variant seeds the
+  database. Only git-ignored parser fixtures remain for tests.
+- Confirmed 29 ASINs vs Publisher Champ's 28 books: *Snow on a Summer Night* has two
+  ASINs, both active.
