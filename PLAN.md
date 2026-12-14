@@ -1,0 +1,673 @@
+# Embers — build plan
+
+A small, personal Android app that replaces Publisher Champ for reading KDP sales
+data. No Play Store, no accounts, no cloud. One phone, one user, local data only.
+
+Status: **Milestone 1 — data layer + daily log view.**
+
+---
+
+## 1. Scope
+
+### In scope (milestone 1)
+
+- Sign in to KDP Reports in an in-app WebView; never see or store the Amazon password.
+- Capture the resulting Amazon session cookies and keep them encrypted on-device.
+- Download KDP report workbooks directly (no browser automation at runtime).
+- Parse and store **all** data locally: daily activity, monthly activity, royalties,
+  per-title/marketplace detail, and the monthly summary.
+- Show one screen: a newest-first daily log of orders and KENP pages per title.
+
+### Explicitly out of scope (for now)
+
+- Royalty dashboards, charts, comparisons, forecasts.
+- Publishing data from other retailers.
+- Notifications, background sync, widgets.
+- Any server, account, telemetry, or analytics.
+- Play Store distribution.
+
+### Non-goals that are actually design constraints
+
+- **Never** store the Amazon password. Only the post-login cookies.
+- **Never** show a missing day as an error. KDP sheets are sparse; absent = zero.
+- **Never** sum royalties across currencies.
+- **Never** use local time to decide what "day" a row belongs to. Trust the dates
+  printed in the workbook (KDP uses Pacific time).
+- **Never** store deltas. Store absolute daily values and upsert when KDP revises them.
+- **Never** commit sales data, session cookies, keystores, or HAR files.
+
+---
+
+## 2. Verified KDP protocol
+
+All of this was confirmed against the live account on 2026-12-14, using a throwaway
+Chromium profile. Every step below was then repeated with a plain HTTP client and a
+single `Cookie` header, so it does not depend on a browser at runtime.
+
+### 2.1 Sign-in
+
+WebView opens:
+
+```
+https://kdpreports.amazon.com/reports/orders
+```
+
+which redirects through `www.amazon.com/ap/signin` (and possibly `/ax/claim`) and lands
+on `https://kdpreports.amazon.com/reports/...` when the session is valid. The app treats
+"URL host is `kdpreports.amazon.com`, path starts with `/reports`, and we have a non-empty
+cookie for that host" as signed in.
+
+### 2.2 Request a report
+
+```
+POST https://kdpreports.amazon.com/download/report/orders/en_US/ordersReport.xslx
+Content-Type: application/json
+Accept: application/json, text/plain, */*
+Cookie: <captured Amazon cookies>
+```
+
+Body:
+
+```json
+{
+  "reportStartDate": "2026-12-01T00:00:00Z",
+  "reportEndDate": "2026-12-13T23:59:59Z",
+  "reportGranularity": "DAY",
+  "reportType": "sales",
+  "authors": null,
+  "asins": null,
+  "formats": null,
+  "marketplaces": null,
+  "pricing": null,
+  "distribution": null
+}
+```
+
+Response (HTTP 200):
+
+```json
+{
+  "requested": "Mon Dec 14 03:29:42 UTC 2026",
+  "available": false,
+  "url": "https://kars-generated-reports-prod-...s3.amazonaws.com/KDP_Orders-<uuid>.xlsx?X-Amz-...",
+  "status": "COMPLETED"
+}
+```
+
+### 2.3 Async generation
+
+A cold range returns:
+
+```json
+{ "available": false, "status": "SCHEDULED" }
+```
+
+Poll by **re-posting the identical body** every ~5 s until `url` is present (observed
+~20 s for a fresh 90-day range). `status` values seen: `COMPLETED`, `SCHEDULED`, `ERROR`.
+**`available` is always `false` and is not a signal** — presence of `url` is.
+
+- HTTP 400 / `status: "ERROR"` means the request is invalid (see limits below).
+- Give up after ~4 minutes and surface a retry.
+
+### 2.4 Download the workbook
+
+`GET` the pre-signed `url` **with no cookies and no extra headers**. It is signed for
+`host` only and expires after 48 h (`X-Amz-Expires=172800`). S3 deletes the object after
+roughly 3 days, so download immediately after the URL appears.
+
+Redirect handling: OkHttp may follow from `kdpreports.amazon.com`; the cookie jar must be
+**host-scoped** so Amazon cookies are never sent to `*.s3.amazonaws.com`.
+
+### 2.5 The one weird trick
+
+The `orders` and `kenpRead` endpoints return the **same 10-sheet workbook**. Verified two
+ways:
+
+- The lifetime `Orders` and `KENP Read` exports are byte-identical except
+  `docProps/core.xml` (the generation timestamp).
+- A `reportType: "sales"` API download of "this month" is byte-identical to the seed
+  `KDP_Orders` file across **all 18 ZIP parts**, and identical to the seed `KDP_KENP_Read`
+  file except `core.xml`.
+
+So the app makes **one request per window**, not two. The workbook always contains the
+`KENP` sheet even when requested via the `orders` endpoint.
+
+### 2.6 Limits
+
+| Granularity | Max span | Notes |
+|---|---|---|
+| `DAY`   | **90 days inclusive** | 91 days → HTTP 400 / `ERROR`. |
+| `MONTH` | at least 2.5 years   | Tested 2024-01-01 → now; 36 monthly rows. |
+
+- Daily data exists far beyond 90 days: a `DAY` request for 2025-01-15 → 2025-04-14
+  returned real daily rows. So daily history is reconstructable window by window.
+- A `MONTH` request from **2024-01-01** returns 36 Summary rows: January–July 2024 are
+  present but **zero**, and the first month with any activity is **2024-08**.
+- The user recalls the first data point as **May 2024**, so the backfill floor is set to
+  **2024-05-01**. That is deliberately earlier than the first non-zero month; the extra
+  window returns zero rows and costs one request, which is cheaper than being wrong.
+- Report generation is per-account; don't hammer it. Pace requests and retry with backoff.
+
+### 2.7 Workbook shape (Apache POI output)
+
+XLSX = ZIP of XML. 10 sheets, fixed names:
+
+1. `Report Definitions`
+2. `Summary` — one row per month
+3. `Combined Sales`
+4. `eBook Royalty`
+5. `Paperback Royalty`
+6. `Hardcover Royalty`
+7. `Audiobook Retail Royalty`
+8. `Orders Processed`
+9. `eBook Orders Placed`
+10. `KENP`
+
+Parsing facts:
+
+- `xl/sharedStrings.xml` is empty; all text is inline strings (`<is><t>`).
+- Dates are plain text (`YYYY-MM` or `YYYY-MM-DD`), not Excel serials.
+- `numFmts count=0`.
+- Read columns **by header text**, never by position.
+- Some numeric cells contain the text `N/A` (e.g. `KOLL Borrows`, audiobook ASIN).
+- `Summary` reconciles exactly with the detail sheets — use it as a checksum.
+
+**Grain follows the request, not the string shape.** In a `MONTH` report:
+
+- `Orders Processed.Date` and `eBook Royalty.Royalty Date` are `YYYY-MM`.
+- **`KENP.Date` is the first of the month (`YYYY-MM-01`) but represents the whole month.**
+  Never load a monthly KENP row into the daily table, or day 1 will be wildly wrong.
+- In a `DAY` report every date is `YYYY-MM-DD` and is genuinely that day.
+
+Grain detection for imported files: if any `Orders Processed.Date` matches `^\d{4}-\d{2}$`
+→ monthly; if it matches `^\d{4}-\d{2}-\d{2}$` → daily. Fall back to the royalty sheets,
+then to `Summary` row count.
+
+**Canonical orders = `Orders Processed`** (`Paid Units` + `Free Units`). Ignore
+`eBook Orders Placed` for the log; keep both if we ever want the distinction.
+
+---
+
+## 3. Data model
+
+Room (SQLite), two grains. Every table is upsert-only; a re-sync replaces values for a
+key rather than accumulating.
+
+### 3.1 Dimensions
+
+`title`
+
+| column | type | notes |
+|---|---|---|
+| `asin` | TEXT PK | eBook ASIN, else audiobook ASIN |
+| `title` | TEXT | latest seen |
+| `author` | TEXT | |
+| `updatedAt` | INTEGER | epoch ms |
+
+`marketplace` — kept as plain text; no lookup table needed yet.
+
+### 3.2 Daily grain (used by the log view)
+
+`activity_day`
+
+| column | type | notes |
+|---|---|---|
+| `date` | TEXT | `YYYY-MM-DD` as printed |
+| `asin` | TEXT | |
+| `title` | TEXT | denormalised for fast display |
+| `marketplace` | TEXT | |
+| `paidUnits` | REAL | |
+| `freeUnits` | REAL | |
+| `pagesRead` | REAL | `Kindle+ Pages Read` |
+| `pagesListened` | REAL | `Kindle+ Pages Listened` |
+| **PK** | | `(date, asin, marketplace)` |
+
+`royalty_day` (for future views; populated now so history is complete)
+
+| column | type | notes |
+|---|---|---|
+| `date` | TEXT | |
+| `asin` | TEXT | |
+| `marketplace` | TEXT | |
+| `royaltyType` | TEXT | `35%`, `70%` |
+| `transactionType` | TEXT | `Standard`, `Free - Promotion`, … |
+| `currency` | TEXT | one of 8 |
+| `unitsSold` | REAL | |
+| `unitsRefunded` | REAL | |
+| `netUnits` | REAL | |
+| `royalty` | REAL | **never summed across currencies** |
+| **PK** | | `(date, asin, marketplace, royaltyType, transactionType, currency)` |
+
+### 3.3 Monthly grain (seed / totals / revisions)
+
+`activity_month` — same columns as `activity_day` but keyed on `YYYY-MM`.
+`royalty_month` — same columns as `royalty_day` but keyed on `YYYY-MM`.
+
+Keeping the grains separate is what prevents the monthly `KENP` "first of month" row from
+colliding with a real day-1 row.
+
+`summary_month` — one row per month, mirroring the `Summary` sheet:
+
+| column | type |
+|---|---|
+| `month` | TEXT PK |
+| `paidUnitsEbook`, `freeUnitsEbook` | REAL |
+| `netUnitsPaperback`, `netUnitsHardcover`, `netUnitsAudiobook` | REAL |
+| `kollBorrows` | REAL (nullable) |
+| `kenp` | REAL |
+| `royaltyJson` | TEXT — `{ "USD": 6.88, "GBP": 0.27, … }` |
+
+Used for checksums and for a future "month at a glance" header.
+
+### 3.4 Sync state
+
+`sync_state` (single row)
+
+| column | type | notes |
+|---|---|---|
+| `id` | INTEGER PK = 1 | |
+| `lastSyncAt` | INTEGER | epoch ms; enforces the 1-hour minimum |
+| `oldestDayFetched` | TEXT | `YYYY-MM-DD` or null |
+| `newestDayFetched` | TEXT | `YYYY-MM-DD` or null |
+| `backfillComplete` | INTEGER | 0/1 |
+| `lastMonthlySyncAt` | INTEGER | |
+| `sessionCookieCount` | INTEGER | diagnostics only |
+| `schemaVersion` | INTEGER | |
+
+---
+
+## 4. Parsing rules
+
+A single `KdpWorkbookParser` reads a `File`/`InputStream` and emits typed rows.
+
+1. Open the ZIP; read `xl/workbook.xml` + `xl/_rels/workbook.xml.rels` to map sheet
+   **name → worksheet XML path**. Do not assume `sheet1.xml`…`sheet10.xml` order.
+2. Stream each sheet with `XmlPullParser` (platform, no Apache POI).
+3. Build a column-letter → index map from the first non-empty row.
+4. For every data row, map values by **cell reference** (`r="C7"`), because empty cells
+   are omitted. A sequential parser will silently shift columns.
+5. Decode: `t="inlineStr"` → concatenated `<t>` text; `t="s"` → shared-string lookup
+   (defensive; currently unused); otherwise numeric `<v>`.
+6. Trim; treat `""`, `N/A`, `-` as null.
+7. Normalise ASINs; keep the raw title string.
+8. Detect grain once per workbook (see §2.7) and route rows to the day or month tables.
+9. Import is transactional per workbook. On any parse exception, roll back the whole file
+   so a corrupt download cannot half-update the database.
+
+Everything is idempotent: importing the same workbook twice changes nothing except
+`updatedAt`.
+
+---
+
+## 5. Sync and backfill
+
+Manual only. No scheduler, no background worker.
+
+### 5.1 UI states
+
+`NotSignedIn → Idle → Fetching(report N of M) → Downloading → Parsing → Done | Failed`
+
+Show: last successful sync time, next eligible sync time, backfill progress
+("June 2025 → now, 4 of 9 windows"), and a retry button on failure.
+
+### 5.2 Eligibility
+
+- Sync runs automatically **once** when the log screen opens iff:
+  - signed in, and
+  - `now - lastSyncAt >= 1 hour`.
+- A visible "Sync now" button is disabled until eligible, with a countdown.
+- First-ever sync is always eligible.
+
+### 5.3 A sync run
+
+**Step A — refresh the recent window (every run).**
+
+```
+end   = today at 23:59:59Z
+start = end - 89 days at 00:00:00Z
+granularity = DAY
+```
+
+This catches new days and Amazon's revisions to recent KENP/orders.
+
+**Step B — backfill (one run may do many windows).**
+
+- `earliestNeeded` = **2024-05-01** (user-confirmed floor). If `summary_month` shows a
+  genuinely earlier month with activity, use that instead. Data before 2024-08 is zero.
+- If `oldestDayFetched` is null, set the cursor to the recent window's start.
+- While `cursorStart > earliestNeeded`:
+  - `windowEnd = cursorStart - 1 day`
+  - `windowStart = max(windowEnd - 89 days, earliestNeeded)`
+  - fetch, parse, advance cursor, repeat.
+- On first launch, run the **whole backfill in one session** with a progress bar
+  (~9–10 windows, ~3–5 minutes including generation). It is resumable: if interrupted,
+  `oldestDayFetched` persists and the next run continues.
+- Later runs only need Step A plus at most one backfill window if the initial run was
+  interrupted.
+
+**Step C — monthly lifetime (occasionally).**
+
+Once at first seed, and at most weekly: `MONTH` request from 2024-01-01 to now. This
+populates `activity_month`, `royalty_month`, and `summary_month`, and gives the earliest
+month + a checksum. It is fast because the lifetime workbook is likely cached.
+
+### 5.4 Pacing and retries
+
+- 2 s between report requests; exponential backoff (5 s → 10 s → 20 s, cap 60 s) on
+  network errors or HTTP 5xx.
+- Poll every 5 s for `SCHEDULED`, cap ~4 minutes.
+- If the session redirects to sign-in at any point: stop, mark signed out, open login.
+
+### 5.5 Checksums after each parse
+
+Comparing parsed detail to `Summary` catches grain mistakes immediately:
+
+- `sum(activity_day.units)` for a month == `summary_month.paidUnitsEbook + freeUnitsEbook`
+  (plus paperback/hardcover/audiobook where present).
+- `sum(activity_day.pagesRead)` for a month == `summary_month.kenp`.
+- Log mismatches to a local diagnostics table; never show data that fails the check
+  without a quiet warning.
+
+Known-good seed values for tests:
+
+| Month | KENP | Net units |
+|---|---|---|
+| 2026-12 | 1441 | 48 (10 paid + 38 free) |
+| 2025-12 | 6775 | 99 |
+
+Seed dataset shape: 28 titles / 29 ASINs, 12 marketplaces (8 currencies), 0 refunds;
+transaction types `Standard`, `Free - Promotion`, `Kindle Countdown Deals`, `Pre Order`;
+royalty types `35%`, `70%`.
+
+---
+
+## 6. Login and cookies
+
+### 6.1 WebView
+
+- Separate `LoginActivity` (or Compose screen) hosting a `WebView`.
+- `javaScriptEnabled`, `domStorageEnabled`, `databaseEnabled` on.
+- `saveFormData = false`, `savePassword = false`, autofill disabled.
+- `clearFormData()` + `clearHistory()` after capture; **do not** clear cookies.
+- A `WebViewClient` watches for the post-login URL and captures
+  `CookieManager.getInstance().getCookie("https://kdpreports.amazon.com")`.
+- Show a "You are signed in" confirmation, then finish.
+
+### 6.2 Storage
+
+- Cookies are sensitive bearer credentials: store the cookie string in
+  `EncryptedSharedPreferences` (AES-256-GCM, key in Android Keystore).
+- If `security-crypto` proves problematic, fall back to a Keystore-wrapped AES-GCM blob
+  in a private file.
+- No password, no username, no email is ever read or stored.
+- "Sign out" wipes the cookie blob and clears WebView cookies.
+
+### 6.3 HTTP client
+
+- OkHttp, one `CookieJar` that parses the captured cookie string into `Cookie` objects
+  with **host-only domain `kdpreports.amazon.com`**.
+- No raw `Cookie:` header, no global interceptor that could leak cookies to S3.
+- Redirects allowed; the jar simply has no cookies for the S3 host.
+- User-Agent: a normal Android WebView UA string; no spoofing needed (plain fetch worked).
+- Timeouts: 30 s connect/read, 60 s call.
+
+### 6.4 Expiry
+
+- Any 3xx to `amazon.com/ap/signin`, or a 200 that is HTML instead of JSON, means signed
+  out.
+- Keep the last-good data; show "Sign in to sync" without deleting anything.
+
+---
+
+## 7. UI / UX
+
+### 7.1 Navigation
+
+Two destinations, minimal:
+
+- **Log** (default) — the daily document.
+- **Settings** — account state, sync status, re-login, sign out, theme, "clear local data".
+
+Sync is a modal sheet over the Log, not a separate tab.
+
+### 7.2 The Log screen (milestone deliverable)
+
+- Top bar: "Embers" wordmark, sync status dot, sync icon.
+- A horizontal **month selector** (current month, plus months present in the DB) — a
+  future-proofing affordance even if milestone 1 shows the latest month only.
+- A scrolling **document**: one section per day, **newest first**.
+  - Sticky date header, e.g. `Friday 13 December` + a small `2026` / weekday.
+  - Under it, one row per title that had activity that day.
+  - Row: title (2 lines max, ellipsis), then badges.
+  - **Orders badge**: copper chip, dark ink text: `4 orders`.
+  - **KENP badge**: cobalt chip, white text: `327 pages`.
+  - If a title had both, show both chips side by side.
+  - Row value aligned right in a tabular-figure font (or `FontFeatureSetting("tnum")`).
+  - Titles sorted by combined activity desc, then alphabetically.
+- Days with no activity are simply absent (never a "no data" error row).
+- Empty state (no data yet): a single card explaining "Sign in to KDP and sync".
+- Pull-to-refresh triggers the same eligibility check.
+- One screen, no charts, no totals clutter. A subtle footer: "Updated 14:05 · next sync
+  after 15:05".
+
+Typography is deliberately large: day header 24–28 sp, title 18–20 sp, badge 14–15 sp,
+minimum touch target 48 dp.
+
+### 7.3 Sync sheet
+
+- Progress: "Generating report 2 of 5…", "Downloading…", "Reading 1,441 pages of data…".
+- Honest copy about what is happening; cancellable between windows.
+- On failure: plain-language cause (session expired / Amazon busy / bad range) + Retry.
+
+---
+
+## 8. Design system
+
+Brand-derived, not a copy of the website. Both light and dark themes. Contrast checked
+numerically against WCAG 2.1.
+
+### 8.1 Palette
+
+Use Material 3 **colour roles** everywhere (no raw hex in composables), so light/dark
+switch automatically and components stay semantically correct. Roles are derived from the
+brand palette but adjusted to pass WCAG AA. Verified ratios in the last column.
+
+| M3 role | Light | Dark | Checked |
+|---|---|---|---|
+| `primary` | Deep PMS265 `#6F43A8` | Light PMS265 `#C3ABE6` | on background **5.50** / **4.85** |
+| `onPrimary` | `#FFFFFF` | `#2A0A4A` | on primary **6.90** / **8.29** |
+| `primaryContainer` | `#E9DDFF` | `#4B2A73` | |
+| `onPrimaryContainer` | `#2A0A4A` | `#E9DDFF` | **13.10** / **8.65** |
+| `secondary` (KENP) | Cobalt `#416392` | Light cobalt `#9DBBE4` | on background **4.89** / **5.02** |
+| `onSecondary` | `#FFFFFF` | `#0B2440` | on secondary **6.13** |
+| `secondaryContainer` | `#D7E3F7` | `#1F3C5C` | |
+| `onSecondaryContainer` | `#0B2440` | `#D7E3F7` | **12.10** / **8.72** |
+| `tertiary` (orders text) | Deep copper `#7A4A2E` | Light copper `#E0B49B` | on background **5.88** / **5.26** |
+| `onTertiary` | `#FFFFFF` | `#3A1B0C` | **7.38** / **8.32** |
+| `tertiaryContainer` | `#F6D9C8` | `#4A2A1A` | |
+| `onTertiaryContainer` | `#2E1406` | `#F6D9C8` | **12.86** |
+| `error` | Deep rhodamine `#A81F5E` | `#FFB1CE` | on background **5.54** / **5.86** |
+| `onError` | `#FFFFFF` | `#4A0025` | **6.95** / **9.43** |
+| `background` | Pearled Ivory `#F0E4D2` | Douglas Fir `#36482E` | |
+| `onBackground` | Ink `#1C1B1F` | Ivory `#F0E4D2` | **13.65** / **7.88** |
+| `surface` | `#FAF4EA` | `#2C3B26` | |
+| `onSurface` | `#1C1B1F` | `#F0E4D2` | **15.66** / **9.50** |
+| `surfaceVariant` | `#E7DCCB` | `#465841` | |
+| `onSurfaceVariant` | `#5F5A53` | `#C9C5BD` | **6.24** / **6.93** |
+| `outline` | `#8A8075` | `#9A948A` | 3.54 / 3.29 (UI only) |
+| `outlineVariant` | `#D6C8B4` | `#5A6B54` | |
+
+Metric chips encode data, so they keep fixed colours in both themes rather than swapping
+roles:
+
+- **KENP chip** — fill `secondary` (`#416392`), text `#FFFFFF` (**6.13**). In dark mode
+  the chip is low-contrast against the background, so add a 1 dp `secondary`-tinted border
+  or use `secondaryContainer` with `onSecondaryContainer` for the chip.
+- **Orders chip** — fill Orders Copper `#C47E5A`, text `#24211C` (**4.95**). This is a
+  custom token, not `tertiary` (which is the darker text colour).
+- **Free-units marker** — Rich Gold `#C8B273` fill with `#24211C` text (**7.69**), used
+  only when a title has free units and we need to distinguish them.
+
+Rules that fall out of the numbers:
+
+- Brand PMS265 `#9063CD` stays a **fill** (logo/hero/large heading). White on it is 4.33,
+  so never small text.
+- `tertiary` is the dark copper for **text**; `#C47E5A` is the chip fill. Don't swap them.
+- `#E44C9A` (bright rhodamine) is a dark-theme accent only and never carries small text.
+- Gold is a fill, never text on ivory (1.66).
+
+Material 3 component conventions to follow throughout:
+
+- Standard M3 top app bar, filled/tonal buttons, `FilterChip`-style chips, `ListItem`-like
+  rows, `ModalBottomSheet` for sync, `FloatingActionButton` only if it earns its place.
+- Dynamic colour **off** (keep the brand identity), `dynamicColor = false`.
+- Use `MaterialTheme.colorScheme` and `MaterialTheme.typography`; no hard-coded colours
+  or font sizes outside the theme.
+- Respect `WindowInsets`, predictive-back where available, and system dark mode.
+
+### 8.2 Shape and feel
+
+- 12 dp card radius, 999 dp chips, 1 dp hairline dividers.
+- Generous vertical rhythm (16–24 dp between day sections).
+- No shadows in dark mode; use surface tint + divider instead.
+- Badges are small but high-contrast, colour-coded by metric, never by title.
+- Motion: simple fade/slide for day sections; no bouncing.
+
+### 8.3 Type
+
+- System font (Roboto / device default) for reliability and sideloading simplicity.
+- Display 28 sp / Title 22 sp / Row title 18 sp / Badge 14 sp / Caption 13 sp.
+- Numeric values use tabular figures.
+
+---
+
+## 9. Architecture
+
+```
+app/
+  data/
+    db/            Room entities, DAOs, migrations
+    kdp/           KdpClient (OkHttp), KdpReportApi, CookieStore
+    xlsx/          KdpWorkbookParser, SheetReader, ColumnMap
+    sync/          SyncEngine, BackfillPlanner, ChecksumVerifier
+    repo/          ActivityRepository, SyncStateRepository
+  ui/
+    theme/         Color, Type, Theme (light/dark)
+    log/           LogScreen, LogViewModel, DaySection, ActivityRow
+    login/         LoginScreen (WebView), LoginViewModel
+    sync/          SyncSheet, SyncViewModel
+    settings/      SettingsScreen
+  MainActivity.kt
+```
+
+Stack:
+
+- Kotlin, Jetpack Compose (Material 3), single activity.
+- Room for persistence; KSP for the compiler.
+- OkHttp for HTTP; no Retrofit needed (two endpoints).
+- Kotlin coroutines + `StateFlow`; no DI framework — a small manual container.
+- DataStore (or a single SharedPreferences) for non-secret settings.
+- `EncryptedSharedPreferences` for the cookie blob.
+- `minSdk 33` (the older backup phone is Android 13), `targetSdk` current.
+- Version catalog (`gradle/libs.versions.toml`); Gradle wrapper pinned.
+- Package `eu.logophilia.embers`.
+
+The parser and sync engine are pure Kotlin/JVM wherever possible so they can be unit
+tested without an emulator.
+
+---
+
+## 10. Testing
+
+### 10.1 Unit tests (JVM)
+
+- `ColumnMapTest` — sparse rows, omitted empty cells, header lookup by text.
+- `GrainDetectionTest` — monthly `YYYY-MM` vs daily `YYYY-MM-DD`, including the KENP
+  `-01` trap.
+- `ParserTest` — synthetic minimal XLSX fixtures committed to `app/src/test/resources`
+  (built by hand as ZIPs; **no real sales data**).
+- `ChecksumTest` — monthly detail vs `Summary`.
+- `BackfillPlannerTest` — 90-day windows, month boundaries, 90-vs-91 day edge, resumability.
+
+### 10.2 Local-only integration test (not committed)
+
+If `seed/` contains the real exports, a test tagged `@SeedData` parses them and asserts:
+
+- 2026-12 KENP == 1441; units == 48 (10 paid + 38 free).
+- 2025-12 KENP == 6775; net units == 99.
+- 12 marketplaces, 8 currencies, 0 refunds, 28 titles / 29 ASINs.
+- Lifetime `Orders` and `KENP Read` workbooks differ only in `docProps/core.xml`.
+
+The test is skipped automatically when the files are absent, so CI/other machines are
+clean.
+
+### 10.3 Manual acceptance for milestone 1
+
+1. Fresh install → login screen → sign in with 2FA → cookie captured, password not
+   stored anywhere.
+2. First sync backfills 2024-05 → today (data begins 2024-08); progress is visible;
+   app survives process death
+   and resumes.
+3. Log shows today's (and prior days') titles with the right badges and values.
+4. Compare 3 random days against the KDP website; values match.
+5. Airplane mode → sync fails gracefully; existing data still visible.
+6. Wait <1 h → sync disabled; wait ≥1 h → sync enabled.
+7. Sign out → cookie wiped, WebView cookies cleared, data retained.
+
+---
+
+## 11. Milestones
+
+| # | Deliverable | Done when |
+|---|---|---|
+| 1 | Project skeleton + theme + empty Log screen | Builds and runs on both phones |
+| 2 | XLSX parser + Room schema + import from file picker | Seed files import; checksums pass |
+| 3 | WebView login + cookie storage + `KdpClient` | Live report downloads; S3 fetch works |
+| 4 | Sync engine + backfill + progress UI | Full history from 2024-05 (data starts 2024-08) |
+| 5 | Polished Log view | Matches design; large type; both themes |
+| 6 | Hardening | Retries, expiry, empty states, sign-out, release APK |
+
+---
+
+## 12. Decisions
+
+1. **Stack** — **Kotlin + Jetpack Compose + Room**, following **Material 3**
+   guidelines for components, colour roles, type scale, insets and motion.
+   Android-only; the WebView/cookie integration is native.
+2. **"Orders" meaning** — show **`Paid Units + Free Units`** as "N orders", matching
+   KDP's canonical Orders Processed total. (Dec 2026 = 48: 10 paid + 38 free.)
+3. **Initial backfill** — do the **whole floor → today walk in the first sync**
+   (~10 windows, a few minutes), with a progress bar and resumability.
+   Floor = **2024-05-01** (user-confirmed). Actual non-zero data begins 2024-08.
+4. **Day labels** — trust the workbook date and render it as-is (no timezone
+   conversion). Weekday is computed from the printed date at noon UTC to avoid off-by-one.
+5. **Repo/package** — `eu.logophilia.embers`, app name **Embers**.
+6. **Dynamic colour** — off. The brand palette is the identity; M3 roles are derived
+   from it, not from the wallpaper.
+
+---
+
+## 13. Security and privacy checklist
+
+- [ ] No Amazon password ever read, logged, or persisted.
+- [ ] Cookie blob encrypted; excluded from backups where possible
+      (`android:allowBackup="false"` or a backup rule that excludes it).
+- [ ] `*.xlsx`, `*.csv`, `*.har`, `.kdp-session/` stay git-ignored.
+- [ ] No analytics, crash reporting, or network calls except Amazon + S3.
+- [ ] OkHttp logging disabled in release; redact `Cookie` and `Set-Cookie` if enabled.
+- [ ] S3 URLs (which embed temporary credentials) never logged or stored.
+- [ ] Release build signed with a local keystore; keystore git-ignored.
+- [ ] "Sign out" and "Clear local data" both wipe the right things and nothing more.
+
+---
+
+## Appendix A — discovery artifacts (local only)
+
+The capture scripts live in `/tmp/opencode/pw/` (throwaway):
+
+- `capture.js`, `capture2.js`, `kenp3.js` — Playwright network captures.
+- `plainfetch.js` — proves the whole flow with a single `Cookie` header.
+- `rangetest.js`, `polltest.js` — 90-day/day and lifetime/month behaviour.
+- `ninety-day.xlsx`, `lifetime-month.xlsx`, `jan-apr-2025.xlsx` — validation workbooks.
+
+None of this is needed at runtime and none of it is committed.

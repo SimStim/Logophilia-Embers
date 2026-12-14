@@ -1,0 +1,113 @@
+package eu.logophilia.embers.data.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+/** Aggregated row used by the daily log: one title on one day, across marketplaces. */
+data class DayTitleRow(
+    val date: String,
+    val asin: String,
+    val title: String,
+    val units: Double,
+    val pages: Double,
+)
+
+@Dao
+interface ActivityDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDays(rows: List<ActivityDayEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertMonths(rows: List<ActivityMonthEntity>)
+
+    @Query("SELECT MIN(date) FROM activity_day")
+    suspend fun oldestDay(): String?
+
+    @Query("SELECT MAX(date) FROM activity_day")
+    suspend fun newestDay(): String?
+
+    @Query("SELECT COUNT(*) FROM activity_day")
+    suspend fun countDays(): Int
+
+    @Query("SELECT COUNT(DISTINCT date) FROM activity_day")
+    suspend fun countDistinctDays(): Int
+
+    @Query(
+        """
+        SELECT date, asin, MAX(title) AS title,
+               SUM(paidUnits + freeUnits) AS units,
+               SUM(pagesRead) AS pages
+        FROM activity_day
+        GROUP BY date, asin
+        HAVING SUM(paidUnits + freeUnits) > 0 OR SUM(pagesRead) > 0
+        ORDER BY date DESC, units DESC, pages DESC
+        """,
+    )
+    fun observeDayTitles(): Flow<List<DayTitleRow>>
+
+    @Query(
+        """
+        SELECT DISTINCT substr(date, 1, 7) AS month
+        FROM activity_day
+        ORDER BY month DESC
+        """,
+    )
+    fun observeMonths(): Flow<List<String>>
+
+    @Query("SELECT SUM(paidUnits + freeUnits) FROM activity_day WHERE substr(date, 1, 7) = :month")
+    suspend fun unitsForMonth(month: String): Double?
+
+    @Query("SELECT SUM(pagesRead) FROM activity_day WHERE substr(date, 1, 7) = :month")
+    suspend fun pagesForMonth(month: String): Double?
+}
+
+@Dao
+interface RoyaltyDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDays(rows: List<RoyaltyDayEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertMonths(rows: List<RoyaltyMonthEntity>)
+}
+
+@Dao
+interface SummaryDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertMonths(rows: List<SummaryMonthEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCurrencies(rows: List<SummaryCurrencyEntity>)
+
+    @Query("SELECT * FROM summary_month ORDER BY month DESC")
+    suspend fun allMonths(): List<SummaryMonthEntity>
+
+    @Query("SELECT MIN(month) FROM summary_month")
+    suspend fun earliestMonth(): String?
+
+    @Query("SELECT * FROM summary_currency WHERE month = :month")
+    suspend fun currenciesFor(month: String): List<SummaryCurrencyEntity>
+}
+
+@Dao
+interface TitleDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(rows: List<TitleEntity>)
+
+    @Query("SELECT COUNT(*) FROM title")
+    suspend fun count(): Int
+}
+
+@Dao
+interface SyncStateDao {
+    @Query("SELECT * FROM sync_state WHERE id = 1")
+    suspend fun get(): SyncStateEntity?
+
+    @Query("SELECT * FROM sync_state WHERE id = 1")
+    fun observe(): Flow<SyncStateEntity?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun save(state: SyncStateEntity)
+}

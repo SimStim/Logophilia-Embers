@@ -1,0 +1,249 @@
+package eu.logophilia.embers.data
+
+import eu.logophilia.embers.data.db.ActivityDayEntity
+import eu.logophilia.embers.data.db.ActivityMonthEntity
+import eu.logophilia.embers.data.db.EmbersDatabase
+import eu.logophilia.embers.data.db.RoyaltyDayEntity
+import eu.logophilia.embers.data.db.RoyaltyMonthEntity
+import eu.logophilia.embers.data.db.SummaryCurrencyEntity
+import eu.logophilia.embers.data.db.SummaryMonthEntity
+import eu.logophilia.embers.data.db.TitleEntity
+import eu.logophilia.embers.data.kdp.Grain
+import eu.logophilia.embers.data.kdp.KdpWorkbookParser
+import eu.logophilia.embers.data.kdp.ParsedReport
+import java.io.InputStream
+
+/**
+ * Routes one parsed workbook into the correct grain tables.
+ *
+ * Orders and KENP share a key, so they are merged into a single activity row
+ * before upsert. Absolute values only: a re-sync replaces the same rows rather
+ * than adding deltas, which makes the whole import idempotent.
+ */
+class ReportIngestor(private val db: EmbersDatabase) {
+
+    private val parser = KdpWorkbookParser()
+
+    suspend fun ingest(input: InputStream, grainHint: Grain? = null): ParsedReport {
+        val report = parser.parse(input, grainHint)
+        ingest(report)
+        return report
+    }
+
+    suspend fun ingest(report: ParsedReport) {
+        val now = System.currentTimeMillis()
+
+        when (report.grain) {
+            Grain.DAY -> ingestDays(report, now)
+            Grain.MONTH -> ingestMonths(report, now)
+        }
+
+        db.summaryDao().upsertMonths(
+            report.summary.map { summary ->
+                SummaryMonthEntity(
+                    month = summary.month,
+                    paidUnitsEbook = summary.paidUnitsEbook,
+                    freeUnitsEbook = summary.freeUnitsEbook,
+                    netUnitsPaperback = summary.netUnitsPaperback,
+                    netUnitsHardcover = summary.netUnitsHardcover,
+                    netUnitsAudiobook = summary.netUnitsAudiobook,
+                    kollBorrows = summary.kollBorrows,
+                    kenp = summary.kenp,
+                    updatedAt = now,
+                )
+            },
+        )
+
+        val currencies = report.summary.flatMap { summary ->
+            summary.royalties.map { (currency, value) ->
+                SummaryCurrencyEntity(month = summary.month, currency = currency, royalty = value)
+            }
+        }
+        if (currencies.isNotEmpty()) db.summaryDao().upsertCurrencies(currencies)
+
+        val titleRows = buildList {
+            report.orders.forEach { add(it.asin to (it.title to it.author)) }
+            report.kenp.forEach { add(it.asin to (it.title to it.author)) }
+            report.royalties.forEach { add(it.asin to (it.title to it.author)) }
+        }.filter { (asin, meta) -> asin.isNotBlank() && meta.first.isNotBlank() }
+
+        val titles = titleRows
+            .groupBy { it.first }
+            .map { (asin, rows) ->
+                val meta = rows.first().second
+                TitleEntity(
+                    asin = asin,
+                    title = meta.first,
+                    author = meta.second,
+                    updatedAt = now,
+                )
+            }
+        if (titles.isNotEmpty()) db.titleDao().upsert(titles)
+    }
+
+    private suspend fun ingestDays(report: ParsedReport, now: Long) {
+        data class Key(val date: String, val asin: String, val marketplace: String)
+
+        val activity = HashMap<Key, ActivityDayEntity>()
+
+        fun accumulate(
+            date: String,
+            asin: String,
+            title: String,
+            marketplace: String,
+            paid: Double = 0.0,
+            free: Double = 0.0,
+            pages: Double = 0.0,
+            listened: Double = 0.0,
+        ) {
+            val key = Key(date, asin, marketplace)
+            val existing = activity[key]
+            activity[key] = if (existing == null) {
+                ActivityDayEntity(
+                    date = date,
+                    asin = asin,
+                    title = title,
+                    marketplace = marketplace,
+                    paidUnits = paid,
+                    freeUnits = free,
+                    pagesRead = pages,
+                    pagesListened = listened,
+                    updatedAt = now,
+                )
+            } else {
+                existing.copy(
+                    paidUnits = existing.paidUnits + paid,
+                    freeUnits = existing.freeUnits + free,
+                    pagesRead = existing.pagesRead + pages,
+                    pagesListened = existing.pagesListened + listened,
+                    updatedAt = now,
+                )
+            }
+        }
+
+        for (order in report.orders) {
+            accumulate(
+                date = order.date,
+                asin = order.asin,
+                title = order.title,
+                marketplace = order.marketplace,
+                paid = order.paidUnits,
+                free = order.freeUnits,
+            )
+        }
+        for (kenp in report.kenp) {
+            accumulate(
+                date = kenp.date,
+                asin = kenp.asin,
+                title = kenp.title,
+                marketplace = kenp.marketplace,
+                pages = kenp.pagesRead,
+                listened = kenp.pagesListened,
+            )
+        }
+
+        if (activity.isNotEmpty()) db.activityDao().upsertDays(activity.values.toList())
+
+        val royalties = report.royalties.map { row ->
+            RoyaltyDayEntity(
+                date = row.date,
+                asin = row.asin,
+                title = row.title,
+                marketplace = row.marketplace,
+                format = row.format,
+                royaltyType = row.royaltyType,
+                transactionType = row.transactionType,
+                currency = row.currency,
+                unitsSold = row.unitsSold,
+                unitsRefunded = row.unitsRefunded,
+                netUnits = row.netUnits,
+                royalty = row.royalty,
+                updatedAt = now,
+            )
+        }
+        if (royalties.isNotEmpty()) db.royaltyDao().upsertDays(royalties)
+    }
+
+    private suspend fun ingestMonths(report: ParsedReport, now: Long) {
+        data class Key(val month: String, val asin: String, val marketplace: String)
+
+        val activity = HashMap<Key, ActivityMonthEntity>()
+
+        fun accumulate(
+            month: String,
+            asin: String,
+            title: String,
+            marketplace: String,
+            paid: Double = 0.0,
+            free: Double = 0.0,
+            pages: Double = 0.0,
+            listened: Double = 0.0,
+        ) {
+            val key = Key(month, asin, marketplace)
+            val existing = activity[key]
+            activity[key] = if (existing == null) {
+                ActivityMonthEntity(
+                    month = month,
+                    asin = asin,
+                    title = title,
+                    marketplace = marketplace,
+                    paidUnits = paid,
+                    freeUnits = free,
+                    pagesRead = pages,
+                    pagesListened = listened,
+                    updatedAt = now,
+                )
+            } else {
+                existing.copy(
+                    paidUnits = existing.paidUnits + paid,
+                    freeUnits = existing.freeUnits + free,
+                    pagesRead = existing.pagesRead + pages,
+                    pagesListened = existing.pagesListened + listened,
+                    updatedAt = now,
+                )
+            }
+        }
+
+        for (order in report.orders) {
+            accumulate(
+                month = order.date,
+                asin = order.asin,
+                title = order.title,
+                marketplace = order.marketplace,
+                paid = order.paidUnits,
+                free = order.freeUnits,
+            )
+        }
+        for (kenp in report.kenp) {
+            accumulate(
+                month = kenp.date,
+                asin = kenp.asin,
+                title = kenp.title,
+                marketplace = kenp.marketplace,
+                pages = kenp.pagesRead,
+                listened = kenp.pagesListened,
+            )
+        }
+
+        if (activity.isNotEmpty()) db.activityDao().upsertMonths(activity.values.toList())
+
+        val royalties = report.royalties.map { row ->
+            RoyaltyMonthEntity(
+                month = row.date,
+                asin = row.asin,
+                title = row.title,
+                marketplace = row.marketplace,
+                format = row.format,
+                royaltyType = row.royaltyType,
+                transactionType = row.transactionType,
+                currency = row.currency,
+                unitsSold = row.unitsSold,
+                unitsRefunded = row.unitsRefunded,
+                netUnits = row.netUnits,
+                royalty = row.royalty,
+                updatedAt = now,
+            )
+        }
+        if (royalties.isNotEmpty()) db.royaltyDao().upsertMonths(royalties)
+    }
+}

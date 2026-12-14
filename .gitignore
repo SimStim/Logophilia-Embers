@@ -1,0 +1,31 @@
+# JetBrains / Android Studio
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+
+# Build output
+build/
+.gradle/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Keystores and secrets (never commit these)
+*.jks
+*.keystore
+keystore.properties
+secrets.properties
+
+# Captured KDP data / session cookies - must stay local
+*.har
+*.csv
+*.xlsx
+.kdp-session/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.swp

@@ -1,0 +1,42 @@
+<resources>
+    <string name="app_name">Embers</string>
+    <string name="app_tagline">Your KDP log, quietly.</string>
+
+    <string name="log_title">Log</string>
+    <string name="settings_title">Settings</string>
+
+    <string name="empty_title">Your log starts here</string>
+    <string name="empty_body">Connect your KDP account to pull daily orders and KENP pages. Everything stays on this device.</string>
+    <string name="empty_action">Connect KDP</string>
+    <string name="empty_note">Sign-in is wired up in the next build.</string>
+
+    <string name="legend_title">How entries read</string>
+    <string name="legend_orders">4 orders</string>
+    <string name="legend_kenp">327 pages</string>
+    <string name="legend_body">One row per title, per day. Orders are paid and free units together; KENP is pages read.</string>
+
+    <plurals name="orders_count">
+        <item quantity="one">%s order</item>
+        <item quantity="other">%s orders</item>
+    </plurals>
+    <plurals name="pages_count">
+        <item quantity="one">%s page</item>
+        <item quantity="other">%s pages</item>
+    </plurals>
+
+    <string name="privacy_note">No account. No cloud. No analytics.</string>
+
+    <string name="settings_connection">Connection</string>
+    <string name="settings_not_connected">Not connected</string>
+    <string name="settings_data">Local data</string>
+    <string name="settings_no_data">No data stored yet</string>
+    <string name="settings_data_range">%1$s – %2$s</string>
+
+    <plurals name="settings_days_titles">
+        <item quantity="one">%1$d day · %2$d title</item>
+        <item quantity="other">%1$d days · %2$d titles</item>
+    </plurals>
+    <string name="settings_about">About</string>
+    <string name="settings_version">Version %1$s</string>
+    <string name="settings_privacy">Data stays on this device. Sales figures are never uploaded.</string>
+</resources>
