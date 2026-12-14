@@ -31,11 +31,14 @@ sealed interface SyncOutcome {
 }
 
 /**
- * Walks KDP day windows from [FLOOR] to today, persisting the cursor after each
- * successful window so a killed process resumes instead of restarting.
+ * First sync walks KDP day windows *backwards* from today until a window has
+ * no activity, because the first sale date of an unknown user is not known.
+ * The cursor is persisted after each window so a killed process resumes where
+ * it stopped instead of restarting.
  *
- * The monthly report is seeded once for history, then refreshed daily. Daily
- * reports overlap the last week so KDP revisions replace stale rows.
+ * Later syncs walk forward from the newest stored day (re-reading the last
+ * week so revisions land). The monthly report is seeded for the same history
+ * in calendar-year chunks, then refreshed daily.
  */
 class SyncEngine(
     private val repository: EmbersRepository,
@@ -59,9 +62,12 @@ class SyncEngine(
         }
 
         try {
-            state = seedMonthlyIfNeeded(state, now)
+            // Days first: on a fresh account this finds the first sale and
+            // fills the log newest-first, and the monthly seed can then use the
+            // discovered start instead of a hard-coded floor.
             val (walked, windows) = walkDays(state)
-            state = walked.copy(lastSyncAt = now)
+            state = seedMonthlyIfNeeded(walked, now)
+            state = state.copy(lastSyncAt = now)
             stateDao.save(state)
             _progress.value = SyncProgress(SyncPhase.FINISHING)
             return SyncOutcome.Success(windows)
@@ -78,15 +84,33 @@ class SyncEngine(
         currentCoroutineContext().ensureActive()
 
         val today = today()
-        val start = if (state.monthlySeedDone) {
-            today.withDayOfMonth(1).minusMonths(1)
-        } else {
-            SUMMARY_FLOOR
-        }
 
-        val bytes = client.downloadMonth(start, today)
-        _progress.value = SyncProgress(SyncPhase.READING, start = start, end = today)
-        repository.ingest(bytes.inputStream())
+        if (state.monthlySeedDone) {
+            // Routine refresh: the previous month is the only one KDP can still
+            // revise, and one request covers it.
+            val start = today.withDayOfMonth(1).minusMonths(1)
+            _progress.value = SyncProgress(SyncPhase.READING, start = start, end = today)
+            repository.ingest(client.downloadMonth(start, today).inputStream())
+        } else {
+            // First seed: cover exactly the history the backwards day walk
+            // found, in 12-month chunks, so an old account never asks for a
+            // decade-long range in one request and a new account asks for one
+            // month.
+            val oldest = state.oldestDayFetched
+                ?.let { LocalDate.parse(it).withDayOfMonth(1) }
+                ?: today.withDayOfMonth(1)
+            var chunkEnd = today
+            while (!chunkEnd.withDayOfMonth(1).isBefore(oldest)) {
+                currentCoroutineContext().ensureActive()
+                val chunkStart = maxOf(
+                    oldest,
+                    chunkEnd.withDayOfMonth(1).minusMonths(MONTH_CHUNK_MONTHS - 1),
+                )
+                _progress.value = SyncProgress(SyncPhase.READING, start = chunkStart, end = chunkEnd)
+                repository.ingest(client.downloadMonth(chunkStart, chunkEnd).inputStream())
+                chunkEnd = chunkStart.minusDays(1)
+            }
+        }
 
         return state.copy(
             monthlySeedDone = true,
@@ -95,15 +119,20 @@ class SyncEngine(
     }
 
     private suspend fun walkDays(initial: SyncStateEntity): Pair<SyncStateEntity, Int> {
-        var state = initial
         val today = today()
-        val cursor = when {
-            !state.backfillComplete -> state.backfillNext?.let(LocalDate::parse) ?: FLOOR
-            else -> SyncPlanner.incrementalStart(
-                newest = state.newestDayFetched?.let(LocalDate::parse),
-                today = today,
-            )
+        return if (initial.backfillComplete) {
+            walkForward(initial, today)
+        } else {
+            walkBackward(initial, today)
         }
+    }
+
+    private suspend fun walkForward(initial: SyncStateEntity, today: LocalDate): Pair<SyncStateEntity, Int> {
+        var state = initial
+        val cursor = SyncPlanner.incrementalStart(
+            newest = state.newestDayFetched?.let(LocalDate::parse),
+            today = today,
+        )
 
         val ranges = SyncPlanner.windows(cursor, today)
 
@@ -145,6 +174,68 @@ class SyncEngine(
         return state to ranges.size
     }
 
+    /**
+     * Walks backwards from [today] until a 90-day window has no activity. That
+     * window is older than the account's first sale, so it is the end of
+     * history; [SyncPlanner.EARLIEST] is only a safety stop.
+     */
+    private suspend fun walkBackward(initial: SyncStateEntity, today: LocalDate): Pair<SyncStateEntity, Int> {
+        var state = initial
+        var end = state.backfillNext?.let(LocalDate::parse) ?: today
+        var windows = 0
+
+        while (!end.isBefore(SyncPlanner.EARLIEST)) {
+            currentCoroutineContext().ensureActive()
+            val range = SyncPlanner.windowEndingAt(end, SyncPlanner.EARLIEST)
+            val start = range.start
+            windows += 1
+
+            _progress.value = SyncProgress(
+                phase = SyncPhase.DOWNLOADING,
+                step = windows,
+                start = start,
+                end = end,
+            )
+            val bytes = client.downloadDay(start, end)
+
+            _progress.value = SyncProgress(
+                phase = SyncPhase.READING,
+                step = windows,
+                start = start,
+                end = end,
+            )
+            val report = repository.ingest(bytes.inputStream())
+
+            if (!report.hasActivity) {
+                // Nothing in this whole window: it predates the first sale.
+                // The empty window adds no rows, so it must not move the bounds.
+                state = state.copy(backfillComplete = true, backfillNext = null)
+                stateDao.save(state)
+                return state to windows
+            }
+
+            state = state.copy(
+                oldestDayFetched = earliest(state.oldestDayFetched, start.toString()),
+                newestDayFetched = latest(state.newestDayFetched, end.toString()),
+            )
+
+            val previousEnd = start.minusDays(1)
+            if (previousEnd.isBefore(SyncPlanner.EARLIEST)) {
+                state = state.copy(backfillComplete = true, backfillNext = null)
+                stateDao.save(state)
+                return state to windows
+            }
+
+            state = state.copy(backfillNext = previousEnd.toString())
+            stateDao.save(state)
+            end = previousEnd
+        }
+
+        state = state.copy(backfillComplete = true, backfillNext = null)
+        stateDao.save(state)
+        return state to windows
+    }
+
     private fun today(): LocalDate = LocalDate.now(clock.withZone(ZONE))
 
     private fun earliest(current: String?, candidate: String): String =
@@ -154,10 +245,9 @@ class SyncEngine(
         if (current == null || candidate > current) candidate else current
 
     companion object {
-        val FLOOR: LocalDate = LocalDate.of(2024, 5, 1)
-        private val SUMMARY_FLOOR: LocalDate = LocalDate.of(2024, 1, 1)
         private val ZONE: ZoneId = ZoneId.of("America/Los_Angeles")
         private const val MIN_INTERVAL_MS = 60L * 60L * 1000L
         private const val DAY_MS = 24L * 60L * 60L * 1000L
+        private const val MONTH_CHUNK_MONTHS = 12L
     }
 }

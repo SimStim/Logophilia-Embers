@@ -2,6 +2,7 @@ package eu.logophilia.embers.data
 
 import eu.logophilia.embers.data.db.DayTitleRow
 import eu.logophilia.embers.data.db.EmbersDatabase
+import eu.logophilia.embers.data.kdp.ParsedReport
 import java.io.InputStream
 import kotlinx.coroutines.flow.Flow
 
@@ -33,7 +34,5 @@ class EmbersRepository(val database: EmbersDatabase) {
         titles = database.titleDao().count(),
     )
 
-    suspend fun ingest(input: InputStream) {
-        ingestor.ingest(input)
-    }
+    suspend fun ingest(input: InputStream): ParsedReport = ingestor.ingest(input)
 }

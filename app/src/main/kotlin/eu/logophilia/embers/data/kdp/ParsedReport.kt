@@ -60,4 +60,12 @@ data class ParsedReport(
 ) {
     val isEmpty: Boolean
         get() = orders.isEmpty() && kenp.isEmpty() && royalties.isEmpty() && summary.isEmpty()
+
+    /**
+     * The Summary sheet is range-scoped and may contain no rows at all for a
+     * quiet range, so it cannot decide whether a range had activity. Detail
+     * rows can. Used by the backwards backfill to find the first sale.
+     */
+    val hasActivity: Boolean
+        get() = orders.isNotEmpty() || kenp.isNotEmpty() || royalties.isNotEmpty()
 }

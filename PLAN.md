@@ -1,7 +1,8 @@
 # Embers — build plan
 
-A small, personal Android app that replaces Publisher Champ for reading KDP sales
-data. No Play Store, no accounts, no cloud. One phone, one user, local data only.
+A small Android app that replaces Publisher Champ for reading KDP sales data.
+No accounts, no cloud, no telemetry. Local data only, with each publisher's own
+KDP session; the app ships no personal or sales data.
 
 Status: **Milestones 1–4 complete and live-verified; polish and hardening ongoing.**
 
@@ -24,7 +25,8 @@ Status: **Milestones 1–4 complete and live-verified; polish and hardening ongo
 - Publishing data from other retailers.
 - Notifications, background sync, widgets.
 - Any server, account, telemetry, or analytics.
-- Play Store distribution.
+- Play Store distribution **for now** (release signing and the business account are
+  not in place; the backfill and packaging already assume other publishers).
 
 ### Non-goals that are actually design constraints
 
@@ -143,9 +145,9 @@ So the app makes **one request per window**, not two. The workbook always contai
   returned real daily rows. So daily history is reconstructable window by window.
 - A `MONTH` request from **2024-01-01** returns 36 Summary rows: January–July 2024 are
   present but **zero**, and the first month with any activity is **2024-08**.
-- The user recalls the first data point as **May 2024**, so the backfill floor is set to
-  **2024-05-01**. That is deliberately earlier than the first non-zero month; the extra
-  window returns zero rows and costs one request, which is cheaper than being wrong.
+- This account's data begins in **August 2024**. The app does not hard-code that date:
+  the first sync walks backwards from today and stops at the first 90-day window with
+  no activity, which is how it must work for other publishers with unknown start dates.
 - Report generation is per-account; don't hammer it. Pace requests and retry with backoff.
 
 ### 2.7 Workbook shape (Apache POI output)
@@ -308,7 +310,8 @@ Manual only. No scheduler, no background worker.
 `NotSignedIn → Idle → Fetching(report N of M) → Downloading → Parsing → Done | Failed`
 
 Show: last successful sync time, next eligible sync time, backfill progress
-("June 2025 → now, 4 of 9 windows"), and a retry button on failure.
+("June 2025 → now, 4 of 9 windows" when the total is known, or just the current
+range during the first backwards walk), and a retry button on failure.
 
 ### 5.2 Eligibility
 
@@ -320,23 +323,36 @@ Show: last successful sync time, next eligible sync time, backfill progress
 
 ### 5.3 A sync run
 
-**Step A — monthly seed (once, then refreshed when older than a day).**
+**Step A — day walk (backwards on the first sync, resumable).**
 
-`MONTH` request from 2024-01-01 to today. This populates `activity_month`,
-`royalty_month`, and `summary_month`, and gives the earliest month. It is fast
-because the lifetime workbook is cached.
+- A new user's first sale date is unknown, so the first sync starts with a 90-day
+  window **ending today** and walks backwards.
+- Each window is fetched, parsed, ingested, and its cursor persisted as
+  `backfillNext = window.start - 1 day`. A killed process resumes at that cursor.
+- The walk stops at the **first 90-day window with no detail rows** (orders, KENP
+  or royalties). That window is older than the first sale; it adds no rows and
+  does not move the stored bounds. `backfillComplete` flips there.
+- `2007-01-01` is a safety stop only, so a malformed response can never loop
+  forever.
+- The log fills **newest-first**; the first window alone makes the current month
+  usable. Measured on this account: 11 windows, about two minutes.
+- Caveat: a publication gap longer than 90 days before the first sale would end
+  the walk early. That is the accepted "until no data found" heuristic; it can be
+  revisited if a real account ever hits it.
 
-**Step B — day walk (forward, resumable).**
+Once the backfill is complete, later syncs walk **forward** from
+`min(newestDayFetched + 1 day, today - 7 days)`: a seven-day overlap picks up
+Amazon's revisions and any gap longer than the overlap is filled window by window.
+Both directions split at **90 days inclusive**, the API limit.
 
-- `cursor` = persisted `backfillNext`, else **2024-05-01** (user-confirmed floor).
-- Once the backfill is complete, `cursor` = `min(newestDayFetched + 1 day,
-  today - 7 days)`: a seven-day overlap picks up Amazon's revisions.
-- Split `cursor → today` into windows of at most **90 days inclusive** (the API
-  limit), fetch, parse, ingest, and persist `backfillNext = end + 1 day` after
-  every window. A killed process resumes at the cursor.
-- `backfillComplete` flips when the final window ends on today.
-- The first sync does the whole floor → today walk in one session; measured 11
-  windows in roughly two minutes including report generation.
+**Step B — monthly seed (once, then refreshed when older than a day).**
+
+Runs after the day walk so it can use the discovered start rather than a
+hard-coded floor. Backwards **12-month chunks** of the `MONTH` report, from today
+to the month of the oldest active day, populate `activity_month`,
+`royalty_month` and `summary_month`. Chunking keeps the request span bounded for
+old accounts; a brand-new account asks for one month. The daily refresh re-reads
+the previous month.
 
 **Step C — ingest.**
 
@@ -589,8 +605,9 @@ JVM:
 - `KdpWorkbookParserTest` — real captured workbooks: grain detection, totals,
   KENP `-01` normalisation, no placeholder values, plus a full 90-day DAY window.
   Skips when seed data is absent.
-- `SyncPlannerTest` — 90-day windows, 90-vs-91 edge, single day, incremental
-  overlap and long-gap resume.
+- `SyncPlannerTest` — 90-day forward windows, 90-vs-91 edge, single day,
+  backwards windows clamped at the 2007 safety stop, incremental overlap and
+  long-gap resume.
 
 Instrumented (in-memory Room):
 
@@ -618,9 +635,8 @@ clean.
 
 1. Fresh install → login screen → sign in with 2FA → cookie captured, password not
    stored anywhere.
-2. First sync backfills 2024-05 → today (data begins 2024-08); progress is visible;
-   app survives process death
-   and resumes.
+2. First sync walks backwards from today until a window has no data (this account:
+   2 Aug 2024); progress is visible; app survives process death and resumes.
 3. Log shows today's (and prior days') titles with the right badges and values.
 4. Compare 3 random days against the KDP website; values match.
 5. Airplane mode → sync fails gracefully; existing data still visible.
@@ -640,7 +656,7 @@ sign-in page itself was exercised up to Amazon's credential prompt).
 | 1 | Project skeleton + theme + empty Log screen | Builds and runs on both phones | ✅ builds and runs on the emulator |
 | 2 | XLSX parser + Room schema + import from file picker | Seed files import; checksums pass | ✅ parser/schema/import; picker replaced by debug seed import |
 | 3 | WebView login + cookie storage + `KdpClient` | Live report downloads; S3 fetch works | ✅ live-verified 2026-12-14 (report POST, poll, S3 workbook) |
-| 4 | Sync engine + backfill + progress UI | Full history from 2024-05 (data starts 2024-08) | ✅ live-verified: 11 windows, 614 days, 2 Aug 2024 – 13 Dec 2026 |
+| 4 | Sync engine + backfill + progress UI | Backwards walk finds the first sale on any account; full history here | ✅ live-verified: 11 windows, 614 days, 2 Aug 2024 – 13 Dec 2026 (walk later changed to backwards for general distribution) |
 | 5 | Polished Log view | Matches design; large type; both themes | ◐ day cards, chips, month selector, both themes done; pull-to-refresh pending |
 | 6 | Hardening | Retries, expiry, empty states, sign-out, release APK | ◐ expiry, sign-out, empty/error states done; retries and release APK pending |
 
@@ -653,9 +669,11 @@ sign-in page itself was exercised up to Amazon's credential prompt).
    Android-only; the WebView/cookie integration is native.
 2. **"Orders" meaning** — show **`Paid Units + Free Units`** as "N orders", matching
    KDP's canonical Orders Processed total. (Dec 2026 = 48: 10 paid + 38 free.)
-3. **Initial backfill** — do the **whole floor → today walk in the first sync**
-   (~10 windows, a few minutes), with a progress bar and resumability.
-   Floor = **2024-05-01** (user-confirmed). Actual non-zero data begins 2024-08.
+3. **Initial backfill** — walk **backwards from today in 90-day windows until a
+   window has no data**, because a new user's first sale date is unknown (this
+   account's data starts 2024-08). Resumable cursor; safety stop at 2007-01-01.
+   If the app is ever offered to other publishers, no personal data ships in the
+   package: release builds contain no seed sales data.
 4. **Day labels** — trust the workbook date and render it as-is (no timezone
    conversion). Weekday is computed from the printed date at noon UTC to avoid off-by-one.
 5. **Repo/package** — `eu.logophilia.embers`, app name **Embers**.

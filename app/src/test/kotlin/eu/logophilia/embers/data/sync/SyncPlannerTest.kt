@@ -98,4 +98,39 @@ class SyncPlannerTest {
         val start = SyncPlanner.incrementalStart(today.plusDays(5), today)
         assertFalse(start.isAfter(today))
     }
+
+    @Test
+    fun `backwards window ends at the requested day and caps at ninety days`() {
+        val end = LocalDate.of(2026, 12, 13)
+        val window = SyncPlanner.windowEndingAt(end)
+
+        assertEquals(end, window.endInclusive)
+        assertEquals(end.minusDays(89), window.start)
+        assertEquals(90L, window.endInclusive.toEpochDay() - window.start.toEpochDay() + 1)
+    }
+
+    @Test
+    fun `backwards window is clamped at the safety floor`() {
+        val window = SyncPlanner.windowEndingAt(LocalDate.of(2007, 2, 1))
+
+        assertEquals(SyncPlanner.EARLIEST, window.start)
+        assertEquals(LocalDate.of(2007, 2, 1), window.endInclusive)
+    }
+
+    @Test
+    fun `backwards walk always terminates at the safety floor`() {
+        var end = LocalDate.of(2026, 12, 13)
+        var windows = 0
+        while (!end.isBefore(SyncPlanner.EARLIEST)) {
+            val window = SyncPlanner.windowEndingAt(end)
+            windows++
+            val days = window.endInclusive.toEpochDay() - window.start.toEpochDay() + 1
+            assertTrue("window $window has $days days", days in 1..90)
+            end = window.start.minusDays(1)
+            assertTrue("walk did not terminate", windows < 200)
+        }
+
+        assertTrue(end.isBefore(SyncPlanner.EARLIEST))
+        assertTrue("a 20-year history should need many windows", windows > 80)
+    }
 }

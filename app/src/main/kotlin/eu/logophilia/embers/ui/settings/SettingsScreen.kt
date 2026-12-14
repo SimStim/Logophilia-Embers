@@ -202,6 +202,16 @@ private fun progressText(progress: SyncProgress): String = when (progress.phase)
 private fun windowText(progress: SyncProgress, stringId: Int): String {
     val start = progress.start?.format(dayFormat()).orEmpty()
     val end = progress.end?.format(dayFormat()).orEmpty()
+    // The backwards walk does not know how many windows are left until it
+    // finds the first sale, so it reports no total.
+    if (progress.steps <= 0) {
+        val openId = if (stringId == R.string.sync_progress_download) {
+            R.string.sync_progress_download_open
+        } else {
+            R.string.sync_progress_read_open
+        }
+        return stringResource(openId, start, end)
+    }
     return stringResource(stringId, start, end, progress.step, progress.steps)
 }
 

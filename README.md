@@ -27,8 +27,9 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ## First run
 
 1. Tap **Connect KDP** and sign in on Amazon inside the app.
-2. The first sync seeds monthly history and walks 90-day daily windows from
-   1 May 2024 to today (about two minutes; data begins in August 2024).
+2. The first sync walks **backwards** from today in 90-day daily windows until a
+   window has no data, then seeds the monthly history (about two minutes here;
+   this account's data begins in August 2024).
 3. Later syncs re-read the last week and can run once an hour.
 
 The first tap on the tick before Amazon finishes signing in shows a short hint;
@@ -43,7 +44,8 @@ the capture also happens automatically when the reports page loads.
 
 Parser tests read the real workbooks in `app/src/test/resources/seed/` when they
 are present and skip otherwise. Those files, and the debug seed assets, are
-git-ignored sales data.
+git-ignored sales data and are only packaged in debug builds. Release builds
+contain no personal or sales data.
 
 ## Layout
 

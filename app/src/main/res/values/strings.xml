@@ -45,6 +45,8 @@
     <string name="sync_progress_monthly">Building your monthly history…</string>
     <string name="sync_progress_download">Asking KDP for %1$s – %2$s (%3$d of %4$d)…</string>
     <string name="sync_progress_read">Reading %1$s – %2$s (%3$d of %4$d)…</string>
+    <string name="sync_progress_download_open">Asking KDP for %1$s – %2$s…</string>
+    <string name="sync_progress_read_open">Reading %1$s – %2$s…</string>
     <string name="sync_progress_finishing">Almost there…</string>
 
     <string name="sync_complete">Sync complete</string>
