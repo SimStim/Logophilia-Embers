@@ -15,8 +15,8 @@ month's totals with last month's, plus a linear full-month projection.
 - No settings screen; the theme follows the system.
 - Book covers come from Amazon's image CDN by ASIN. They download during sync and
   are read from disk afterwards, so they work offline and never spend mobile data.
-  They are revalidated monthly with `If-Modified-Since`, so changed art arrives
-  without re-downloading unchanged covers.
+  Each sync compares the CDN's `Last-Modified` with the cached file's timestamp and
+  downloads only a missing or strictly newer cover.
 
 ## Build
 

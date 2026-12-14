@@ -36,12 +36,30 @@ class CoverStoreTest {
     }
 
     @Test
-    fun `a cover is rechecked only once it is thirty days old`() {
-        val day = 24L * 60L * 60L * 1000L
-        val now = 1_800_000_000_000L
-        assertFalse(CoverStore.recheckDue(now - 29 * day, now))
-        assertTrue(CoverStore.recheckDue(now - 30 * day, now))
-        assertFalse(CoverStore.recheckDue(now + day, now))
+    fun `a missing cover is always downloaded`() {
+        assertTrue(CoverStore.needsDownload(localModified = null, remoteModified = null))
+        assertTrue(CoverStore.needsDownload(localModified = null, remoteModified = 100L))
+    }
+
+    @Test
+    fun `only a strictly newer cdn cover replaces the local file`() {
+        assertTrue(CoverStore.needsDownload(localModified = 100L, remoteModified = 101L))
+        assertFalse(CoverStore.needsDownload(localModified = 100L, remoteModified = 100L))
+        assertFalse(CoverStore.needsDownload(localModified = 100L, remoteModified = 99L))
+    }
+
+    @Test
+    fun `an absent cdn timestamp does not trigger a download`() {
+        assertFalse(CoverStore.needsDownload(localModified = 100L, remoteModified = null))
+    }
+
+    @Test
+    fun `the cdn last-modified header is parsed`() {
+        assertEquals(
+            1_780_725_738_000L,
+            CoverStore.parseLastModified("Sat, 06 Jun 2026 06:02:18 GMT"),
+        )
+        assertEquals(null, CoverStore.parseLastModified("not a date"))
     }
 
     @Test

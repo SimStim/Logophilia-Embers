@@ -207,20 +207,22 @@ lookup: `https://m.media-amazon.com/images/P/<ASIN>.01.LZZZZZZZ.jpg` (313×500 J
 25–50 KB). Nothing needs to be searched or scraped.
 
 - An ASIN with no cover still answers `200`, but with a 43-byte transparent GIF.
-  Anything that is not a JPEG over 1 KB is rejected and remembered with a `.miss`
-  marker, so a coverless ASIN is asked once, not on every sync.
-- Covers are fetched during the finishing phase of a sync, four at a time, and only
-  for ASINs with neither a cached file nor a marker. A sync runs only unmetered, so
-  covers never spend mobile data and the UI never touches the network.
-- The CDN sends `Last-Modified` (there is no `ETag`) and honours
-  `If-Modified-Since` with a bodyless `304`. A cached cover is revalidated after 30
-  days: unchanged art costs one 304, changed art is replaced. The server's timestamp
-  is stored in a `.lastmod` sidecar so device clock skew never enters the comparison.
-- Covers cached before revalidation existed fall back to the local download time for
-  one check, which the server still answers correctly (the file cannot have changed
-  before it was fetched).
-- A coverless ASIN's `.miss` marker is retried after 30 days too, in case the book
-  gains a cover later.
+  The HEAD response exposes that size, so it is skipped without downloading a body
+  and without needing a marker file.
+- Publishers replace covers, so a cached cover is not final. Every sync sends a HEAD
+  request per ASIN and reads the CDN's `Last-Modified` header (there is no `ETag`).
+  That timestamp is compared with the local file's timestamp:
+  - no local file and a usable JPEG on the CDN → download;
+  - CDN timestamp strictly newer than the local file → download;
+  - anything else → leave the file alone.
+- The local timestamp is when the cover was written, which is later than the
+  `Last-Modified` of the version it holds. An unchanged cover therefore never
+  downloads twice; a newly uploaded cover gets a newer CDN timestamp and replaces it.
+- Checking costs one bodyless HEAD per ASIN per sync (a few hundred bytes each);
+  only a missing or genuinely newer cover transfers image data.
+- Covers are checked in the finishing phase of a sync, four at a time. A sync runs
+  only unmetered, so covers never spend mobile data and the UI never touches the
+  network.
 
 ---
 
@@ -764,8 +766,9 @@ JVM:
   long-gap resume.
 
 - `CoverStoreTest` — the ASIN-derived cover URL, acceptance of a real JPEG,
-  rejection of the 43-byte transparent GIF and other non-covers, and the 30-day
-  revalidation boundary.
+  rejection of the 43-byte transparent GIF and other non-covers, parsing the CDN
+  `Last-Modified`, and the timestamp comparison (missing, newer, equal, older,
+  absent).
 
 - `HomeMathTest` — change ratios (zero previous, first month, missing data), the
   100% growth boundary, royalty-currency union, covered days, the full-month
@@ -897,8 +900,9 @@ during daily use.
     search or scrape is involved. Covers are downloaded during the unmetered sync
     and cached on disk; the Log view only ever reads the cache and falls back to a
     monogram. No cover request is made from the UI, so scrolling can never spend
-    mobile data or add a loading state. Covers are revalidated monthly with
-    `If-Modified-Since`, so a changed cover arrives without re-downloading the rest.
+    mobile data or add a loading state. Each sync compares the CDN's `Last-Modified`
+    with the local file timestamp and re-downloads only when the cover is missing or
+    strictly newer, so a publisher's new art arrives without re-fetching the rest.
 
 ---
 
@@ -1009,8 +1013,9 @@ context does not have to rediscover them.
 - Verified the Log row layout in both themes and the monogram fallback with a cover
   removed.
 - Found that the CDN exposes `Last-Modified` (no `ETag`) and answers
-  `If-Modified-Since` with `304`, so covers are revalidated monthly instead of being
-  cached forever; unchanged art costs one bodyless request.
+  `If-Modified-Since` with `304`. The chosen design is simpler: a HEAD per ASIN on
+  every sync, compare `Last-Modified` with the local file timestamp, and download
+  only when the cover is missing or strictly newer. No sidecar and no schedule.
 
 **Scope trim and network gate (2026-12-14)**
 
