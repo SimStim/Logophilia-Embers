@@ -3,7 +3,7 @@
 A small, personal Android app that replaces Publisher Champ for reading KDP sales
 data. No Play Store, no accounts, no cloud. One phone, one user, local data only.
 
-Status: **Milestones 1–3 built; sync engine awaiting a live-session run.**
+Status: **Milestones 1–4 complete and live-verified; polish and hardening ongoing.**
 
 ---
 
@@ -312,61 +312,62 @@ Show: last successful sync time, next eligible sync time, backfill progress
 
 ### 5.2 Eligibility
 
-- Sync runs automatically **once** when the log screen opens iff:
-  - signed in, and
-  - `now - lastSyncAt >= 1 hour`.
-- A visible "Sync now" button is disabled until eligible, with a countdown.
-- First-ever sync is always eligible.
+- Sync runs automatically **once per app open** iff:
+  - a session is stored, and
+  - either the backfill is unfinished or `now - lastSyncAt >= 1 hour`.
+- "Sync now" stays enabled; a tap inside the cooldown answers "Next sync after
+  HH:mm" instead of issuing a request. A partial backfill may always resume.
 
 ### 5.3 A sync run
 
-**Step A — refresh the recent window (every run).**
+**Step A — monthly seed (once, then refreshed when older than a day).**
 
-```
-end   = today at 23:59:59Z
-start = end - 89 days at 00:00:00Z
-granularity = DAY
-```
+`MONTH` request from 2024-01-01 to today. This populates `activity_month`,
+`royalty_month`, and `summary_month`, and gives the earliest month. It is fast
+because the lifetime workbook is cached.
 
-This catches new days and Amazon's revisions to recent KENP/orders.
+**Step B — day walk (forward, resumable).**
 
-**Step B — backfill (one run may do many windows).**
+- `cursor` = persisted `backfillNext`, else **2024-05-01** (user-confirmed floor).
+- Once the backfill is complete, `cursor` = `min(newestDayFetched + 1 day,
+  today - 7 days)`: a seven-day overlap picks up Amazon's revisions.
+- Split `cursor → today` into windows of at most **90 days inclusive** (the API
+  limit), fetch, parse, ingest, and persist `backfillNext = end + 1 day` after
+  every window. A killed process resumes at the cursor.
+- `backfillComplete` flips when the final window ends on today.
+- The first sync does the whole floor → today walk in one session; measured 11
+  windows in roughly two minutes including report generation.
 
-- `earliestNeeded` = **2024-05-01** (user-confirmed floor). If `summary_month` shows a
-  genuinely earlier month with activity, use that instead. Data before 2024-08 is zero.
-- If `oldestDayFetched` is null, set the cursor to the recent window's start.
-- While `cursorStart > earliestNeeded`:
-  - `windowEnd = cursorStart - 1 day`
-  - `windowStart = max(windowEnd - 89 days, earliestNeeded)`
-  - fetch, parse, advance cursor, repeat.
-- On first launch, run the **whole backfill in one session** with a progress bar
-  (~9–10 windows, ~3–5 minutes including generation). It is resumable: if interrupted,
-  `oldestDayFetched` persists and the next run continues.
-- Later runs only need Step A plus at most one backfill window if the initial run was
-  interrupted.
+**Step C — ingest.**
 
-**Step C — monthly lifetime (occasionally).**
+Each workbook is parsed and merged on `Dispatchers.IO`. Orders and KENP share a
+key and are combined into one `activity_day` row (absolute values, upsert), so
+re-syncing a window is idempotent.
 
-Once at first seed, and at most weekly: `MONTH` request from 2024-01-01 to now. This
-populates `activity_month`, `royalty_month`, and `summary_month`, and gives the earliest
-month + a checksum. It is fast because the lifetime workbook is likely cached.
+A DAY workbook's `Summary` sheet is scoped to the requested range: its edge
+months are partial (e.g. 1–17 October). Only the MONTH report writes
+`summary_month`; the day walk would otherwise replace whole-month totals with
+fragments. This is guarded by an instrumented test.
 
 ### 5.4 Pacing and retries
 
-- 2 s between report requests; exponential backoff (5 s → 10 s → 20 s, cap 60 s) on
-  network errors or HTTP 5xx.
-- Poll every 5 s for `SCHEDULED`, cap ~4 minutes.
-- If the session redirects to sign-in at any point: stop, mark signed out, open login.
+- Poll every 5 s for `SCHEDULED`, up to 72 polls (~6 minutes).
+- A missing network or malformed response fails the run without touching stored
+  rows; the next run resumes from the last saved cursor.
+- Deferred hardening: inter-window pause, exponential backoff on 5xx, automatic
+  retry.
 
-### 5.5 Checksums after each parse
+### 5.5 Checksums
 
 Comparing parsed detail to `Summary` catches grain mistakes immediately:
 
 - `sum(activity_day.units)` for a month == `summary_month.paidUnitsEbook + freeUnitsEbook`
   (plus paperback/hardcover/audiobook where present).
 - `sum(activity_day.pagesRead)` for a month == `summary_month.kenp`.
-- Log mismatches to a local diagnostics table; never show data that fails the check
-  without a quiet warning.
+
+These are enforced in `KdpWorkbookParserTest` against real workbooks (including a
+full 90-day window). Runtime diagnostics are deferred; the parser already fails
+closed on a missing sheet or unrecognised grain.
 
 Known-good seed values for tests:
 
@@ -385,37 +386,39 @@ royalty types `35%`, `70%`.
 
 ### 6.1 WebView
 
-- Separate `LoginActivity` (or Compose screen) hosting a `WebView`.
-- `javaScriptEnabled`, `domStorageEnabled`, `databaseEnabled` on.
-- `saveFormData = false`, `savePassword = false`, autofill disabled.
-- `clearFormData()` + `clearHistory()` after capture; **do not** clear cookies.
+- Compose `LoginScreen` hosting a `WebView`, opened from Settings or the empty log.
+- `javaScriptEnabled`, `domStorageEnabled` on; file and content access off; mixed
+  content never allowed; popups disabled.
+- No password/form autofill touching: the app never reads the fields.
 - A `WebViewClient` watches for the post-login URL and captures
-  `CookieManager.getInstance().getCookie("https://kdpreports.amazon.com")`.
-- Show a "You are signed in" confirmation, then finish.
+  `CookieManager.getInstance().getCookie("https://kdpreports.amazon.com")`, which
+  includes the parent-domain `.amazon.com` cookies.
+- If the page lands on `/reports` with a usable cookie, capture and close. The top-bar
+  tick is a manual fallback; tapping it before sign-in shows a short hint.
+- The WebView is destroyed when the screen leaves composition. Cookies are left in
+  place so a later connect is instant; sign-out clears them.
 
 ### 6.2 Storage
 
-- Cookies are sensitive bearer credentials: store the cookie string in
-  `EncryptedSharedPreferences` (AES-256-GCM, key in Android Keystore).
-- If `security-crypto` proves problematic, fall back to a Keystore-wrapped AES-GCM blob
-  in a private file.
+- Cookies are sensitive bearer credentials: an AES-GCM blob (random IV) in private
+  `SharedPreferences`, encrypted with a device-bound Android Keystore key.
+  `security-crypto` is not used.
 - No password, no username, no email is ever read or stored.
-- "Sign out" wipes the cookie blob and clears WebView cookies.
+- "Sign out" wipes the cookie blob and clears WebView cookies; local log data stays.
 
 ### 6.3 HTTP client
 
-- OkHttp, one `CookieJar` that parses the captured cookie string into `Cookie` objects
-  with **host-only domain `kdpreports.amazon.com`**.
-- No raw `Cookie:` header, no global interceptor that could leak cookies to S3.
-- Redirects allowed; the jar simply has no cookies for the S3 host.
-- User-Agent: a normal Android WebView UA string; no spoofing needed (plain fetch worked).
-- Timeouts: 30 s connect/read, 60 s call.
+- OkHttp. The captured cookie string is sent as a raw `Cookie` header **only** on the
+  report POST; there is no global interceptor and no shared jar.
+- The presigned S3 GET is built as a separate request with no headers, so the session
+  can never leak there.
+- Redirects allowed; timeouts 30 s connect / 60 s read / 30 s write.
+- Verified with a plain HTTP client: no browser UA or special headers are required.
 
 ### 6.4 Expiry
 
-- Any 3xx to `amazon.com/ap/signin`, or a 200 that is HTML instead of JSON, means signed
-  out.
-- Keep the last-good data; show "Sign in to sync" without deleting anything.
+- A 200 that is HTML instead of JSON (Amazon's sign-in page) means signed out.
+- The session is cleared and the UI asks to reconnect; the last-good data stays.
 
 ---
 
@@ -579,16 +582,25 @@ tested without an emulator.
 
 ## 10. Testing
 
-### 10.1 Unit tests (JVM)
+### 10.1 Tests
+
+JVM:
 
 - `KdpWorkbookParserTest` — real captured workbooks: grain detection, totals,
-  KENP `-01` normalisation, no placeholder values. Skips when seed data is absent.
+  KENP `-01` normalisation, no placeholder values, plus a full 90-day DAY window.
+  Skips when seed data is absent.
 - `SyncPlannerTest` — 90-day windows, 90-vs-91 edge, single day, incremental
   overlap and long-gap resume.
 
+Instrumented (in-memory Room):
+
+- `ReportIngestorTest` — a DAY workbook must never write `summary_month` (its
+  Summary sheet is range-scoped and would store a partial month); a MONTH
+  workbook must. Run with `connectedDebugAndroidTest`.
+
 Planned:
 - Synthetic XLSX fixtures (no real sales data) for parser edge cases.
-- Ingestion merge tests (orders + KENP into one activity row).
+- More ingestion merge cases (orders + KENP into one activity row).
 
 ### 10.2 Local-only integration test (not committed)
 
@@ -612,8 +624,12 @@ clean.
 3. Log shows today's (and prior days') titles with the right badges and values.
 4. Compare 3 random days against the KDP website; values match.
 5. Airplane mode → sync fails gracefully; existing data still visible.
-6. Wait <1 h → sync disabled; wait ≥1 h → sync enabled.
+6. Wait <1 h → sync reports the next eligible time; wait ≥1 h → sync runs.
 7. Sign out → cookie wiped, WebView cookies cleared, data retained.
+
+Verified on the emulator on 2026-12-14: items 2–4 and 6–7, except process-death
+resume (the live run used a real captured session imported for testing; the WebView
+sign-in page itself was exercised up to Amazon's credential prompt).
 
 ---
 
@@ -623,10 +639,10 @@ clean.
 |---|---|---|---|
 | 1 | Project skeleton + theme + empty Log screen | Builds and runs on both phones | ✅ builds and runs on the emulator |
 | 2 | XLSX parser + Room schema + import from file picker | Seed files import; checksums pass | ✅ parser/schema/import; picker replaced by debug seed import |
-| 3 | WebView login + cookie storage + `KdpClient` | Live report downloads; S3 fetch works | ✅ built; needs a live session run |
-| 4 | Sync engine + backfill + progress UI | Full history from 2024-05 (data starts 2024-08) | ◐ engine + progress built; needs a live session run |
-| 5 | Polished Log view | Matches design; large type; both themes | ◐ day cards, chips, both themes done; month selector/pull-to-refresh pending |
-| 6 | Hardening | Retries, expiry, empty states, sign-out, release APK | — |
+| 3 | WebView login + cookie storage + `KdpClient` | Live report downloads; S3 fetch works | ✅ live-verified 2026-12-14 (report POST, poll, S3 workbook) |
+| 4 | Sync engine + backfill + progress UI | Full history from 2024-05 (data starts 2024-08) | ✅ live-verified: 11 windows, 614 days, 2 Aug 2024 – 13 Dec 2026 |
+| 5 | Polished Log view | Matches design; large type; both themes | ◐ day cards, chips, month selector, both themes done; pull-to-refresh pending |
+| 6 | Hardening | Retries, expiry, empty states, sign-out, release APK | ◐ expiry, sign-out, empty/error states done; retries and release APK pending |
 
 ---
 

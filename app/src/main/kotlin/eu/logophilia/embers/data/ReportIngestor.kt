@@ -12,6 +12,8 @@ import eu.logophilia.embers.data.kdp.Grain
 import eu.logophilia.embers.data.kdp.KdpWorkbookParser
 import eu.logophilia.embers.data.kdp.ParsedReport
 import java.io.InputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Routes one parsed workbook into the correct grain tables.
@@ -24,11 +26,12 @@ class ReportIngestor(private val db: EmbersDatabase) {
 
     private val parser = KdpWorkbookParser()
 
-    suspend fun ingest(input: InputStream, grainHint: Grain? = null): ParsedReport {
-        val report = parser.parse(input, grainHint)
-        ingest(report)
-        return report
-    }
+    suspend fun ingest(input: InputStream, grainHint: Grain? = null): ParsedReport =
+        withContext(Dispatchers.IO) {
+            val report = parser.parse(input, grainHint)
+            ingest(report)
+            report
+        }
 
     suspend fun ingest(report: ParsedReport) {
         val now = System.currentTimeMillis()
@@ -38,28 +41,34 @@ class ReportIngestor(private val db: EmbersDatabase) {
             Grain.MONTH -> ingestMonths(report, now)
         }
 
-        db.summaryDao().upsertMonths(
-            report.summary.map { summary ->
-                SummaryMonthEntity(
-                    month = summary.month,
-                    paidUnitsEbook = summary.paidUnitsEbook,
-                    freeUnitsEbook = summary.freeUnitsEbook,
-                    netUnitsPaperback = summary.netUnitsPaperback,
-                    netUnitsHardcover = summary.netUnitsHardcover,
-                    netUnitsAudiobook = summary.netUnitsAudiobook,
-                    kollBorrows = summary.kollBorrows,
-                    kenp = summary.kenp,
-                    updatedAt = now,
-                )
-            },
-        )
+        // A DAY workbook's Summary sheet only covers the requested range, so its
+        // month rows are partial at the edges. Writing them would overwrite the
+        // authoritative monthly totals with, say, a two-week October. Only the
+        // MONTH report carries whole-month summaries.
+        if (report.grain == Grain.MONTH) {
+            db.summaryDao().upsertMonths(
+                report.summary.map { summary ->
+                    SummaryMonthEntity(
+                        month = summary.month,
+                        paidUnitsEbook = summary.paidUnitsEbook,
+                        freeUnitsEbook = summary.freeUnitsEbook,
+                        netUnitsPaperback = summary.netUnitsPaperback,
+                        netUnitsHardcover = summary.netUnitsHardcover,
+                        netUnitsAudiobook = summary.netUnitsAudiobook,
+                        kollBorrows = summary.kollBorrows,
+                        kenp = summary.kenp,
+                        updatedAt = now,
+                    )
+                },
+            )
 
-        val currencies = report.summary.flatMap { summary ->
-            summary.royalties.map { (currency, value) ->
-                SummaryCurrencyEntity(month = summary.month, currency = currency, royalty = value)
+            val currencies = report.summary.flatMap { summary ->
+                summary.royalties.map { (currency, value) ->
+                    SummaryCurrencyEntity(month = summary.month, currency = currency, royalty = value)
+                }
             }
+            if (currencies.isNotEmpty()) db.summaryDao().upsertCurrencies(currencies)
         }
-        if (currencies.isNotEmpty()) db.summaryDao().upsertCurrencies(currencies)
 
         val titleRows = buildList {
             report.orders.forEach { add(it.asin to (it.title to it.author)) }

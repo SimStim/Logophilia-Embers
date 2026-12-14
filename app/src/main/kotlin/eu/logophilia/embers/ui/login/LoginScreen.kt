@@ -45,6 +45,7 @@ fun LoginScreen(
     val context = androidx.compose.ui.platform.LocalContext.current
     var loading by remember { mutableStateOf(true) }
     var captured by rememberSaveable { mutableStateOf(false) }
+    var hint by remember { mutableStateOf<String?>(null) }
 
     val webView = remember {
         WebView(context).apply {
@@ -55,13 +56,17 @@ fun LoginScreen(
             settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
             settings.setSupportMultipleWindows(false)
             CookieManager.getInstance().setAcceptCookie(true)
-            CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
+            // Amazon's sign-in hop goes through several of its own hosts; all
+            // cookies here still belong to Amazon, and blocking the third-party
+            // case can stall the SSO redirect chain.
+            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
 
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) {
                     loading = false
                     if (!captured && isReportsPage(url)) {
                         cookieHeader()?.let { cookie ->
+                            hint = null
                             captured = true
                             onCaptured(cookie)
                         }
@@ -97,9 +102,12 @@ fun LoginScreen(
                 actions = {
                     IconButton(
                         onClick = {
-                            cookieHeader()?.let {
+                            val cookie = cookieHeader()
+                            if (cookie == null) {
+                                hint = context.getString(R.string.login_waiting)
+                            } else {
                                 captured = true
-                                onCaptured(it)
+                                onCaptured(cookie)
                             }
                         },
                         enabled = !captured,
@@ -130,6 +138,16 @@ fun LoginScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 8.dp),
             )
+            hint?.let { note ->
+                Text(
+                    text = note,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 4.dp),
+                )
+            }
             if (loading) {
                 LinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth(),
