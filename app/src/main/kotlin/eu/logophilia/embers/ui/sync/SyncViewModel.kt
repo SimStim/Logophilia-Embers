@@ -22,7 +22,6 @@ import kotlinx.coroutines.launch
 
 sealed interface SyncMessage {
     data class Complete(val windows: Int) : SyncMessage
-    data class TooSoon(val eligibleAt: Long) : SyncMessage
     data class Failed(val error: KdpException?) : SyncMessage
 }
 
@@ -61,7 +60,8 @@ class SyncViewModel(
             try {
                 when (val outcome = engine.sync()) {
                     is SyncOutcome.Success -> _message.value = SyncMessage.Complete(outcome.windows)
-                    is SyncOutcome.TooSoon -> _message.value = SyncMessage.TooSoon(outcome.eligibleAt)
+                    // The countdown on the Sync screen already explains the wait.
+                    is SyncOutcome.TooSoon -> Unit
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled

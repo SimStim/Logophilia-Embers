@@ -76,7 +76,7 @@
 
     <string name="sync_complete">Sync complete</string>
     <string name="sync_complete_windows">Imported %1$d window(s).</string>
-    <string name="sync_too_soon">Next sync after %1$s.</string>
+    <string name="sync_available_in">Next sync available in %1$s</string>
     <string name="sync_last">Last sync %1$s</string>
     <string name="sync_never">Not synced yet</string>
 

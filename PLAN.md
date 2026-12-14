@@ -327,8 +327,10 @@ range during the first backwards walk), and a retry button on failure.
 - Sync runs automatically **once per app open** iff:
   - a session is stored, and
   - either the backfill is unfinished or `now - lastSyncAt >= 1 hour`.
-- "Sync now" stays enabled; a tap inside the cooldown answers "Next sync after
-  HH:mm" instead of issuing a request. A partial backfill may always resume.
+- While the cooldown runs, "Sync now" is **disabled** and the screen counts down:
+  "Next sync available in MM:SS" (H:MM:SS if ever needed), updated once a second.
+  The button re-enables when the countdown reaches zero, without a reload.
+  A partial backfill may always resume.
 
 ### 5.3 A sync run
 
@@ -674,7 +676,8 @@ is the only data path, and no build variant seeds the database.
 3. Log shows today's (and prior days') titles with the right badges and values.
 4. Compare 3 random days against the KDP website; values match.
 5. Airplane mode → sync fails gracefully; existing data still visible.
-6. Wait <1 h → sync reports the next eligible time; wait ≥1 h → sync runs.
+6. Wait <1 h → Sync now is disabled and a live countdown shows time remaining;
+   wait ≥1 h → the button enables and the sync runs.
 7. Sign out → cookie wiped, WebView cookies cleared, data retained.
 8. Month pager: Oldest/Newest jump to the ends, arrows step one month, the label
    opens the year/month grid, and months without data are disabled.
@@ -791,8 +794,9 @@ context does not have to rediscover them.
 **Live app backfill (2026-12-14)**
 
 - 11 DAY windows filled 614 active days, 2 Aug 2024 – 13 Dec 2026, 29 ASINs.
-- Progress, cooldown ("Next sync after HH:mm") and sign-out were verified; sign-out
-  cleared the encrypted cookie and WebView cookies but kept the log.
+- Progress, the disabled-button cooldown countdown ("Next sync available in MM:SS")
+  and sign-out were verified; sign-out cleared the encrypted cookie and WebView
+  cookies but kept the log.
 - The dataset lives in the emulator and was restored from a copy after an
   instrumentation run wiped app data.
 

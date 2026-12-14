@@ -18,6 +18,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
@@ -33,6 +38,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 @Composable
 fun SyncScreen(
@@ -40,10 +46,14 @@ fun SyncScreen(
     progress: SyncProgress?,
     message: SyncMessage?,
     lastSyncAt: Long?,
+    nextSyncAt: Long?,
     onConnect: () -> Unit,
     onSync: () -> Unit,
     onSignOut: () -> Unit,
 ) {
+    val remaining = cooldownRemaining(nextSyncAt)
+    val coolingDown = remaining > 0L
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -75,12 +85,25 @@ fun SyncScreen(
 
             if (state.connected) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onSync, enabled = progress == null) {
+                    Button(
+                        onClick = onSync,
+                        enabled = progress == null && !coolingDown,
+                    ) {
                         Text(stringResource(R.string.sync_now))
                     }
                     TextButton(onClick = onSignOut, enabled = progress == null) {
                         Text(stringResource(R.string.sync_disconnect))
                     }
+                }
+                if (coolingDown) {
+                    Text(
+                        text = stringResource(
+                            R.string.sync_available_in,
+                            formatRemaining(remaining),
+                        ),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             } else {
                 Button(onClick = onConnect) {
@@ -172,11 +195,6 @@ private fun messageText(message: SyncMessage): Pair<String, Color> = when (messa
         message.windows,
     ) to MaterialTheme.colorScheme.secondary
 
-    is SyncMessage.TooSoon -> stringResource(
-        R.string.sync_too_soon,
-        formatTime(message.eligibleAt, stringResource(R.string.format_time)),
-    ) to MaterialTheme.colorScheme.onSurfaceVariant
-
     is SyncMessage.Failed -> errorText(message.error) to MaterialTheme.colorScheme.error
 }
 
@@ -199,6 +217,37 @@ private fun formatTime(epochMillis: Long, pattern: String): String =
     DateTimeFormatter.ofPattern(pattern, Locale.getDefault())
         .withZone(ZoneId.systemDefault())
         .format(Instant.ofEpochMilli(epochMillis))
+
+/**
+ * Milliseconds until the next sync, recomputed once a second while the
+ * cooldown runs. Returns 0 when no cooldown is active.
+ */
+@Composable
+private fun cooldownRemaining(nextSyncAt: Long?): Long {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(nextSyncAt) {
+        if (nextSyncAt == null) return@LaunchedEffect
+        while (true) {
+            now = System.currentTimeMillis()
+            if (now >= nextSyncAt) break
+            delay(1_000)
+        }
+    }
+    return nextSyncAt?.let { (it - now).coerceAtLeast(0L) } ?: 0L
+}
+
+private fun formatRemaining(millis: Long): String {
+    // Round up: the last second should read 00:01, not 00:00.
+    val seconds = (millis + 999) / 1000
+    val hours = seconds / 3600
+    val minutes = (seconds % 3600) / 60
+    val remainder = seconds % 60
+    return if (hours > 0) {
+        String.format(Locale.getDefault(), "%d:%02d:%02d", hours, minutes, remainder)
+    } else {
+        String.format(Locale.getDefault(), "%02d:%02d", minutes, remainder)
+    }
+}
 
 @Composable
 private fun SyncCard(content: @Composable () -> Unit) {
@@ -261,6 +310,7 @@ private fun SyncLightPreview() {
             progress = null,
             message = null,
             lastSyncAt = null,
+            nextSyncAt = null,
             onConnect = {},
             onSync = {},
             onSignOut = {},
@@ -277,6 +327,7 @@ private fun SyncDarkPreview() {
             progress = null,
             message = null,
             lastSyncAt = null,
+            nextSyncAt = null,
             onConnect = {},
             onSync = {},
             onSignOut = {},

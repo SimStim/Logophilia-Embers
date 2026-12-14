@@ -245,8 +245,8 @@ class SyncEngine(
         if (current == null || candidate > current) candidate else current
 
     companion object {
-        private val ZONE: ZoneId = ZoneId.of("America/Los_Angeles")
-        private const val MIN_INTERVAL_MS = 60L * 60L * 1000L
+        val ZONE: ZoneId = ZoneId.of("America/Los_Angeles")
+        const val MIN_INTERVAL_MS = 60L * 60L * 1000L
         private const val DAY_MS = 24L * 60L * 60L * 1000L
         private const val MONTH_CHUNK_MONTHS = 12L
     }

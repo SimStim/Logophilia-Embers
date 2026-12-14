@@ -112,6 +112,10 @@ fun EmbersApp(
                         progress = progress,
                         message = message,
                         lastSyncAt = syncState?.lastSyncAt,
+                        nextSyncAt = syncState
+                            ?.takeIf { it.backfillComplete }
+                            ?.lastSyncAt
+                            ?.plus(SyncEngine.MIN_INTERVAL_MS),
                         onConnect = { showLogin = true },
                         onSync = syncViewModel::sync,
                         onSignOut = syncViewModel::signOut,
