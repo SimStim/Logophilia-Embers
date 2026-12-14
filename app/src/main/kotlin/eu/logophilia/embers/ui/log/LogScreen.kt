@@ -228,24 +228,24 @@ private fun TitleRow(row: LogTitleRow) {
     ) {
         BookCover(asin = row.asin, title = row.title)
 
-        Column(
+        Row(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = row.title,
+                modifier = Modifier.weight(1f, fill = false),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (row.units > 0.0) {
-                    OrdersChip(orderLabel(row.paidUnits, row.freeUnits))
-                }
-                if (row.pages > 0.0) {
-                    KenpChip(formatCount(row.pages))
-                }
+            if (row.units > 0.0) {
+                OrdersChip(orderLabel(row.paidUnits, row.freeUnits))
+            }
+            if (row.pages > 0.0) {
+                KenpChip(formatCount(row.pages))
             }
         }
     }

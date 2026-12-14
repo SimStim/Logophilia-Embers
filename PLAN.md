@@ -530,8 +530,9 @@ About lives in a modal opened by tapping the wordmark/name in the top bar.
   - Rows are separated by the same soft rule as the Home tables (the theme outline at
     60% alpha), including a rule under the date header.
   - Row: a 44×66 cover thumbnail on the left, then the title (up to 3 lines,
-    ellipsis) with the badges on the line below. The cover is cached from the ASIN
-    during sync; until then a quiet monogram holds the place.
+    ellipsis) with the badges inline at the right, vertically centred against a
+    wrapped title. The cover is cached from the ASIN during sync; until then a
+    quiet monogram holds the place.
   - **Orders badge**: copper chip, dark ink text, paid+free units: `0+5`.
   - **KENP badge**: cobalt chip, white text, pages only: `327`.
   - If a title had both, show both chips side by side.
