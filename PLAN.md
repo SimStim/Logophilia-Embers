@@ -512,6 +512,8 @@ About lives in a modal opened by tapping the wordmark/name in the top bar.
   - Header: the weekday in the label tier (`SUNDAY`) above `13 December 2026` in
     `titleMedium` (18 sp).
   - Under it, one row per title that had activity that day.
+  - Rows are separated by the same soft rule as the Home tables (the theme outline at
+    60% alpha), including a rule under the date header.
   - Row: title (up to 3 lines, ellipsis), then the badges inline.
   - **Orders badge**: copper chip, dark ink text, paid+free units: `0+5`.
   - **KENP badge**: cobalt chip, white text, pages only: `327`.

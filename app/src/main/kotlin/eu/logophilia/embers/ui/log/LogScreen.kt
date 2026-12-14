@@ -22,7 +22,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import eu.logophilia.embers.R
 import eu.logophilia.embers.ui.components.KenpChip
 import eu.logophilia.embers.ui.components.OrdersChip
+import eu.logophilia.embers.ui.components.RowDivider
 import eu.logophilia.embers.ui.components.formatCount
 import eu.logophilia.embers.ui.theme.EmbersTheme
 import java.time.LocalDate
@@ -201,11 +201,16 @@ private fun DayCard(day: LogDaySection) {
             )
 
             Spacer(Modifier.height(14.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            RowDivider()
             Spacer(Modifier.height(14.dp))
 
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                for (row in day.rows) {
+            Column {
+                day.rows.forEachIndexed { index, row ->
+                    if (index > 0) {
+                        Spacer(Modifier.height(12.dp))
+                        RowDivider()
+                        Spacer(Modifier.height(12.dp))
+                    }
                     TitleRow(row)
                 }
             }

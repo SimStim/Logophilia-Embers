@@ -14,7 +14,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,6 +30,7 @@ import eu.logophilia.embers.R
 import eu.logophilia.embers.data.MonthlyOverview
 import eu.logophilia.embers.data.MonthlyTotals
 import eu.logophilia.embers.data.projectedTo
+import eu.logophilia.embers.ui.components.RowDivider
 import eu.logophilia.embers.ui.components.formatCount
 import eu.logophilia.embers.ui.components.formatPercent
 import eu.logophilia.embers.ui.theme.DarkPositive
@@ -138,28 +138,28 @@ private fun OverviewCard(
                 previous = previousMonth.format(monthFormatter).uppercase(locale),
                 current = currentMonth.format(monthFormatter).uppercase(locale),
             )
-            TableDivider()
+            RowDivider()
 
             StatRow(
                 label = stringResource(R.string.home_row_kenp),
                 previous = previous?.kenp,
                 current = current?.kenp,
             )
-            TableDivider()
+            RowDivider()
 
             StatRow(
                 label = stringResource(R.string.home_row_ebooks_paid),
                 previous = previous?.paidEbooks,
                 current = current?.paidEbooks,
             )
-            TableDivider()
+            RowDivider()
 
             StatRow(
                 label = stringResource(R.string.home_row_ebooks_free),
                 previous = previous?.freeEbooks,
                 current = current?.freeEbooks,
             )
-            TableDivider()
+            RowDivider()
 
             RoyaltySection(previous = previous, current = current)
 
@@ -315,11 +315,6 @@ private fun AmountValue(value: Double?, modifier: Modifier) {
         textAlign = TextAlign.End,
         maxLines = 1,
     )
-}
-
-@Composable
-private fun TableDivider() {
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 }
 
 @Composable
