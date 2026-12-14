@@ -1,6 +1,7 @@
 package eu.logophilia.embers.data.sync
 
 import eu.logophilia.embers.data.EmbersRepository
+import eu.logophilia.embers.data.cover.CoverStore
 import eu.logophilia.embers.data.db.SyncStateEntity
 import eu.logophilia.embers.data.db.SyncStateDao
 import eu.logophilia.embers.data.kdp.KdpClient
@@ -16,7 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-enum class SyncPhase { MONTHLY, DOWNLOADING, READING, FINISHING }
+enum class SyncPhase { MONTHLY, DOWNLOADING, READING, FINISHING, COVERS }
 
 data class SyncProgress(
     val phase: SyncPhase,
@@ -46,6 +47,7 @@ class SyncEngine(
     private val repository: EmbersRepository,
     private val client: KdpClient,
     private val stateDao: SyncStateDao,
+    private val coverStore: CoverStore? = null,
     private val networkGate: () -> Boolean = { true },
     private val clock: Clock = Clock.systemDefaultZone(),
 ) {
@@ -77,6 +79,13 @@ class SyncEngine(
             state = state.copy(lastSyncAt = now)
             stateDao.save(state)
             _progress.value = SyncProgress(SyncPhase.FINISHING)
+
+            // Covers are best-effort: they are already deterministic by ASIN,
+            // and a failure here must never fail a successful report sync.
+            coverStore?.fetchMissing(repository.trackedAsins()) { done, total ->
+                _progress.value = SyncProgress(SyncPhase.COVERS, step = done, steps = total)
+            }
+
             return SyncOutcome.Success(windows)
         } catch (_: KdpException.NotUnmetered) {
             // The link turned metered mid-run. The cursor is already saved, so

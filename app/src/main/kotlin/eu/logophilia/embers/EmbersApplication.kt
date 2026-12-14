@@ -3,6 +3,7 @@ package eu.logophilia.embers
 import android.app.Application
 import eu.logophilia.embers.data.EmbersRepository
 import eu.logophilia.embers.data.auth.CookieStore
+import eu.logophilia.embers.data.cover.CoverStore
 import eu.logophilia.embers.data.db.EmbersDatabase
 import eu.logophilia.embers.data.kdp.KdpClient
 import eu.logophilia.embers.data.net.ConnectivityManagerGate
@@ -18,6 +19,10 @@ class EmbersApplication : Application() {
 
     val networkGate: ConnectivityManagerGate by lazy { ConnectivityManagerGate(this) }
 
+    val coverStore: CoverStore by lazy {
+        CoverStore(this, networkGate = networkGate::isUnmetered)
+    }
+
     private val kdpClient: KdpClient by lazy {
         KdpClient(cookieStore, networkGate::isUnmetered)
     }
@@ -27,6 +32,7 @@ class EmbersApplication : Application() {
             repository = repository,
             client = kdpClient,
             stateDao = database.syncStateDao(),
+            coverStore = coverStore,
             networkGate = networkGate::isUnmetered,
         )
     }

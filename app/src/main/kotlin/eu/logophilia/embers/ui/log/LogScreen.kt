@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import eu.logophilia.embers.R
+import eu.logophilia.embers.ui.components.BookCover
 import eu.logophilia.embers.ui.components.KenpChip
 import eu.logophilia.embers.ui.components.OrdersChip
 import eu.logophilia.embers.ui.components.RowDivider
@@ -222,22 +223,30 @@ private fun DayCard(day: LogDaySection) {
 private fun TitleRow(row: LogTitleRow) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.Top,
     ) {
-        Text(
-            text = row.title,
-            modifier = Modifier.weight(1f, fill = false),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (row.units > 0.0) {
-            OrdersChip(orderLabel(row.paidUnits, row.freeUnits))
-        }
-        if (row.pages > 0.0) {
-            KenpChip(formatCount(row.pages))
+        BookCover(asin = row.asin, title = row.title)
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = row.title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (row.units > 0.0) {
+                    OrdersChip(orderLabel(row.paidUnits, row.freeUnits))
+                }
+                if (row.pages > 0.0) {
+                    KenpChip(formatCount(row.pages))
+                }
+            }
         }
     }
 }

@@ -106,6 +106,9 @@ interface TitleDao {
 
     @Query("SELECT COUNT(*) FROM title")
     suspend fun count(): Int
+
+    @Query("SELECT asin FROM title")
+    suspend fun allAsins(): List<String>
 }
 
 @Dao

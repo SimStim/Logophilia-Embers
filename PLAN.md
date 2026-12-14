@@ -200,6 +200,21 @@ then to `Summary` row count.
 **Canonical orders = `Orders Processed`** (`Paid Units` + `Free Units`). Ignore
 `eBook Orders Placed` for the log; keep both if we ever want the distinction.
 
+### 2.8 Covers
+
+Amazon's image CDN serves a cover for any ASIN without a session or a product-page
+lookup: `https://m.media-amazon.com/images/P/<ASIN>.01.LZZZZZZZ.jpg` (313×500 JPEG,
+25–50 KB). Nothing needs to be searched or scraped.
+
+- An ASIN with no cover still answers `200`, but with a 43-byte transparent GIF.
+  Anything that is not a JPEG over 1 KB is rejected and remembered with a `.miss`
+  marker, so a coverless ASIN is asked once, not on every sync.
+- Covers are fetched during the finishing phase of a sync, four at a time, and only
+  for ASINs with neither a cached file nor a marker. A sync runs only unmetered, so
+  covers never spend mobile data and the UI never touches the network.
+- A cover is kept once fetched. Re-downloading every cover to chase a rare artwork
+  change is not worth the data; a future explicit refresh can be added if wanted.
+
 ---
 
 ## 3. Data model
@@ -514,7 +529,9 @@ About lives in a modal opened by tapping the wordmark/name in the top bar.
   - Under it, one row per title that had activity that day.
   - Rows are separated by the same soft rule as the Home tables (the theme outline at
     60% alpha), including a rule under the date header.
-  - Row: title (up to 3 lines, ellipsis), then the badges inline.
+  - Row: a 44×66 cover thumbnail on the left, then the title (up to 3 lines,
+    ellipsis) with the badges on the line below. The cover is cached from the ASIN
+    during sync; until then a quiet monogram holds the place.
   - **Orders badge**: copper chip, dark ink text, paid+free units: `0+5`.
   - **KENP badge**: cobalt chip, white text, pages only: `327`.
   - If a title had both, show both chips side by side.
@@ -685,6 +702,7 @@ Material 3 component conventions to follow throughout:
 app/
   data/
     auth/          CookieStore, CookieCrypto (AES-GCM, Android Keystore)
+    cover/         CoverStore (ASIN-derived CDN covers, cached on disk)
     db/            Room entities, DAOs, database
     kdp/           KdpClient (OkHttp), workbook parser, ParsedReport
     net/           ConnectivityManagerGate, NetworkStatus
@@ -697,7 +715,7 @@ app/
     log/           LogScreen, LogViewModel, MonthPicker, LogUiState
     login/         LoginScreen (WebView)
     sync/          SyncScreen, SyncViewModel, SyncScreenViewModel
-    components/    MetricChips, Formats
+    components/    MetricChips, Formats, Dividers, BookCover
     AboutDialog.kt
     EmbersApp.kt
   EmbersApplication.kt (manual container)
@@ -735,6 +753,9 @@ JVM:
 - `SyncPlannerTest` — 90-day forward windows, 90-vs-91 edge, single day,
   backwards windows clamped at the 2007 safety stop, incremental overlap and
   long-gap resume.
+
+- `CoverStoreTest` — the ASIN-derived cover URL, acceptance of a real JPEG, and
+  rejection of the 43-byte transparent GIF and other non-covers.
 
 - `HomeMathTest` — change ratios (zero previous, first month, missing data), the
   100% growth boundary, royalty-currency union, covered days, the full-month
@@ -804,6 +825,7 @@ during daily use.
 | 7 | Distribution readiness | Sideloadable signed release; no personal data in the package; works for unknown start dates | ◐ no seed in any build ✓, backwards backfill ✓, release signing ✓; Play/business account pending |
 | 8 | Home dashboard (added after the original plan) | Monthly stats compare the previous and current months; royalties stay per currency | ✅ current and projected tables, per-currency royalties, projection, light/dark verified |
 | 9 | Unmetered-only sync (added after the original plan) | No report download on a metered connection; the button explains why it is disabled | ✅ validated/unmetered gate before every request, live status updates, verified on the emulator |
+| 10 | Book covers (added after the original plan) | Each logged title shows its cover; covers load offline and never spend mobile data | ✅ ASIN-derived CDN URLs, fetched during unmetered sync, cached on disk, monogram fallback, shown in both themes |
 
 ---
 
@@ -861,6 +883,11 @@ during daily use.
     gap. No base-currency total is planned without an authoritative rate source.
 17. **Forecast** — the linear full-month projection is the only forecast. Charts and
     per-title dashboards stay out; Amazon Ads, if ever added, is a separate plan.
+18. **Covers by ASIN** — Amazon's image CDN is deterministic by ASIN, so no product
+    search or scrape is involved. Covers are downloaded during the unmetered sync
+    and cached on disk; the Log view only ever reads the cache and falls back to a
+    monogram. No cover request is made from the UI, so scrolling can never spend
+    mobile data or add a loading state.
 
 ---
 
@@ -885,6 +912,9 @@ during daily use.
       data is not part of disconnect.
 - [x] Report downloads require a validated, unmetered network (`ACCESS_NETWORK_STATE`);
       nothing is fetched over mobile data.
+- [x] Cover requests go only to `m.media-amazon.com`, carry no cookies, and happen
+      only during an unmetered sync. The ASIN is already Amazon's own identifier, and
+      nothing is sent anywhere else.
 
 ---
 
@@ -958,6 +988,15 @@ context does not have to rediscover them.
   sampling rendered pixels in both themes.
 - Projection coverage comes from `sync_state.newestDayFetched`, falling back to the
   newest stored day; a zero previous month yields `—`, never a division.
+
+**Covers (2026-12-14)**
+
+- Confirmed the CDN path by ASIN: all 29 tracked ASINs returned real 313×500 JPEGs,
+  and an unknown ASIN returned the 43-byte transparent GIF. No search or scrape.
+- Covers are fetched in the sync's finishing phase, four at a time, for ASINs with no
+  cache and no `.miss` marker; the Log view reads only the disk cache.
+- Verified the Log row layout in both themes and the monogram fallback with a cover
+  removed.
 
 **Scope trim and network gate (2026-12-14)**
 

@@ -13,6 +13,8 @@ month's totals with last month's, plus a linear full-month projection.
   open when due). Downloads happen only over an unmetered connection, so a sync never
   spends mobile data.
 - No settings screen; the theme follows the system.
+- Book covers come from Amazon's image CDN by ASIN. They download during sync and
+  are read from disk afterwards, so they work offline and never spend mobile data.
 
 ## Build
 
@@ -67,7 +69,7 @@ the capture also happens automatically when the reports page loads.
 ## Tests
 
 ```sh
-./gradlew :app:testDebugUnitTest          # parser, sync planner, home maths
+./gradlew :app:testDebugUnitTest          # parser, sync planner, home maths, covers
 ./gradlew :app:connectedDebugAndroidTest  # ingestion grain split (needs a device)
 ```
 
@@ -82,6 +84,7 @@ local database. Back up any emulator data you want to keep before running it.
 
 - `data/auth` — encrypted cookie store
 - `data/kdp` — report client and workbook parser
+- `data/cover` — ASIN-derived cover downloads, cached on disk
 - `data/net` — unmetered-connection gate for downloads
 - `data/sync` — resumable backfill engine and date planner
 - `data/db` — Room entities and DAOs

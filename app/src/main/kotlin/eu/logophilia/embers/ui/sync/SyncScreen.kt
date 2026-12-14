@@ -179,6 +179,11 @@ private fun progressText(progress: SyncProgress): String = when (progress.phase)
     SyncPhase.DOWNLOADING -> windowText(progress, R.string.sync_progress_download)
     SyncPhase.READING -> windowText(progress, R.string.sync_progress_read)
     SyncPhase.FINISHING -> stringResource(R.string.sync_progress_finishing)
+    SyncPhase.COVERS -> stringResource(
+        R.string.sync_progress_covers,
+        progress.step,
+        progress.steps,
+    )
 }
 
 @Composable

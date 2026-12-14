@@ -29,6 +29,9 @@ class EmbersRepository(val database: EmbersDatabase) {
 
     suspend fun countDays(): Int = database.activityDao().countDays()
 
+    /** ASINs seen in any report, used to fetch the matching covers after a sync. */
+    suspend fun trackedAsins(): List<String> = database.titleDao().allAsins()
+
     suspend fun librarySummary(): LibrarySummary = LibrarySummary(
         days = database.activityDao().countDistinctDays(),
         oldestDay = database.activityDao().oldestDay(),
