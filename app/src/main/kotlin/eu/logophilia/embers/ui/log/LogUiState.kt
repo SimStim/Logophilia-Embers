@@ -24,6 +24,8 @@ data class LogUiState(
     val months: List<java.time.YearMonth> = emptyList(),
     val selectedMonth: java.time.YearMonth? = null,
     val days: List<LogDaySection> = emptyList(),
+    val hasMoreOlder: Boolean = false,
+    val loadedMonthCount: Int = 1,
 ) {
     val isEmpty: Boolean get() = !loading && days.isEmpty()
 }

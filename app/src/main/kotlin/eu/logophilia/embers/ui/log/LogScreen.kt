@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -25,7 +26,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -49,10 +56,43 @@ fun LogScreen(
     state: LogUiState,
     onConnect: () -> Unit,
     onSelectMonth: (YearMonth) -> Unit,
+    onLoadOlder: () -> Unit,
 ) {
     val monthPattern = stringResource(R.string.format_month)
     val monthFormatter = remember(monthPattern) {
         DateTimeFormatter.ofPattern(monthPattern, Locale.getDefault())
+    }
+    val listState = rememberLazyListState()
+
+    // A pager jump should start at the newest day of that month, not keep the
+    // scroll offset from the month the user was reading. Appending older months
+    // leaves the count above one, so only a reset scrolls.
+    LaunchedEffect(state.selectedMonth, state.loadedMonthCount) {
+        if (state.loadedMonthCount <= 1) listState.scrollToItem(0)
+    }
+
+    // Only auto-append after the user has actually moved the list: the first
+    // layout briefly reports a short list, which would otherwise preload months
+    // before anyone scrolled.
+    var userScrolled by remember { mutableStateOf(false) }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }
+            .collect { scrolling -> if (scrolling) userScrolled = true }
+    }
+
+    // The "older month" footer sits just above the privacy note; when it comes
+    // into view, pull in the next older month. Appending moves the footer down,
+    // so this settles after one month unless the list is still too short to
+    // scroll.
+    val reachedEnd by remember {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf false
+            last >= info.totalItemsCount - 2
+        }
+    }
+    LaunchedEffect(reachedEnd, state.hasMoreOlder, state.days.size, userScrolled) {
+        if (reachedEnd && state.hasMoreOlder && userScrolled) onLoadOlder()
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -61,6 +101,7 @@ fun LogScreen(
                 months = state.months,
                 selected = state.selectedMonth,
                 monthFormatter = monthFormatter,
+                canReturnToNewest = state.loadedMonthCount > 1,
                 onSelectMonth = onSelectMonth,
             )
             Spacer(Modifier.height(4.dp))
@@ -81,6 +122,7 @@ fun LogScreen(
 
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize(),
+                state = listState,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
                     start = 20.dp,
                     end = 20.dp,
@@ -91,6 +133,22 @@ fun LogScreen(
             ) {
                 items(state.days) { day ->
                     DayCard(day)
+                }
+                if (state.hasMoreOlder) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(22.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
                 }
                 item {
                     Text(
@@ -317,6 +375,7 @@ private fun LogScreenLightPreview() {
             state = previewState(),
             onConnect = {},
             onSelectMonth = {},
+            onLoadOlder = {},
         )
     }
 }
@@ -329,6 +388,7 @@ private fun LogScreenDarkPreview() {
             state = previewState(),
             onConnect = {},
             onSelectMonth = {},
+            onLoadOlder = {},
         )
     }
 }
@@ -341,6 +401,7 @@ private fun LogScreenEmptyPreview() {
             state = LogUiState(loading = false),
             onConnect = {},
             onSelectMonth = {},
+            onLoadOlder = {},
         )
     }
 }

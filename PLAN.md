@@ -480,6 +480,10 @@ About lives in a modal opened by tapping the wordmark/name in the top bar.
   months with no activity are disabled in the grid. This replaces the old
   horizontal chip row, which needed a lot of swiping and would not scale to accounts
   with years of history.
+- **Continuous history**: reaching the bottom of the list appends the next older month
+  in place, and repeats until the first stored month. A small spinner marks the
+  boundary; the pager stays anchored to the month that was selected, and **Newest**
+  (enabled once older months are loaded) returns to the top.
 - A scrolling **document**: one section per day, **newest first**.
   - Sticky date header, e.g. `Friday 13 December` + a small `2026` / weekday.
   - Under it, one row per title that had activity that day.
@@ -500,6 +504,8 @@ paragraphs) 18 sp, badge 14–15 sp, minimum touch target 48 dp.
 
 ### 7.3 Sync sheet
 
+- The connection status ("Connected" / "Not connected") is a heading in Comfortaa;
+  the supporting line stays body copy.
 - Progress: "Generating report 2 of 5…", "Downloading…", "Reading 1,441 pages of data…".
 - Honest copy about what is happening; cancellable between windows.
 - On failure: plain-language cause (session expired / Amazon busy / bad range) + Retry.
@@ -681,7 +687,9 @@ is the only data path, and no build variant seeds the database.
 7. Sign out → cookie wiped, WebView cookies cleared, data retained.
 8. Month pager: Oldest/Newest jump to the ends, arrows step one month, the label
    opens the year/month grid, and months without data are disabled.
-9. App opens on Home; About shows the wordmark with **Embers** beneath it.
+9. Scroll to the bottom of the log: the previous month appends, again at each new
+   bottom, until 2 Aug 2024; Newest then returns to the top of December 2026.
+10. App opens on Home; About shows the wordmark with **Embers** beneath it.
 
 Verified on the emulator on 2026-12-14: items 2–4 and 6–7, except process-death
 resume (the live run used a real captured session imported for testing; the WebView

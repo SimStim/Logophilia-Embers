@@ -105,6 +105,7 @@ fun EmbersApp(
                         state = logState,
                         onConnect = { showLogin = true },
                         onSelectMonth = logViewModel::selectMonth,
+                        onLoadOlder = logViewModel::loadOlder,
                     )
 
                     EmbersSection.Sync -> SyncScreen(

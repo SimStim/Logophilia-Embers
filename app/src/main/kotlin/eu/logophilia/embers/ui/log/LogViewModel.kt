@@ -31,26 +31,46 @@ class LogViewModel(
     /** Null means "follow the newest month"; a tap pins a month. */
     private val selectedMonth = MutableStateFlow<YearMonth?>(null)
 
+    /**
+     * How many older months, beyond the selected one, have been appended by
+     * scrolling to the bottom. Reset whenever the pager picks another month.
+     */
+    private val olderMonthsLoaded = MutableStateFlow(0)
+
     val state: StateFlow<LogUiState> = combine(
         repository.observeDayTitles(),
         repository.observeMonths(),
         selectedMonth,
-    ) { rows, rawMonths, pinned ->
+        olderMonthsLoaded,
+    ) { rows, rawMonths, pinned, extra ->
         val months = rawMonths.mapNotNull { raw ->
             runCatching { YearMonth.parse(raw) }.getOrNull()
         }
         val active = pinned?.takeIf { it in months } ?: months.firstOrNull()
+        val anchorIndex = active?.let { months.indexOf(it) }?.coerceAtLeast(0) ?: 0
+        val loadedCount = if (active == null) {
+            0
+        } else {
+            (extra + 1).coerceAtMost(months.size - anchorIndex)
+        }
+        val loadedMonths = if (active == null) {
+            emptyList()
+        } else {
+            months.subList(anchorIndex, anchorIndex + loadedCount)
+        }
+        val prefixes = loadedMonths.map { it.toString() }
         val visible = if (active == null) {
             rows
         } else {
-            val prefix = active.toString()
-            rows.filter { it.date.startsWith(prefix) }
+            rows.filter { row -> prefixes.any { row.date.startsWith(it) } }
         }
         LogUiState(
             loading = false,
             months = months,
             selectedMonth = active,
             days = visible.toSections(),
+            hasMoreOlder = active != null && anchorIndex + loadedCount < months.size,
+            loadedMonthCount = loadedCount,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -60,6 +80,13 @@ class LogViewModel(
 
     fun selectMonth(month: YearMonth) {
         selectedMonth.value = month
+        olderMonthsLoaded.value = 0
+    }
+
+    /** Appends the next older month; no-op when history is exhausted. */
+    fun loadOlder() {
+        if (!state.value.hasMoreOlder) return
+        olderMonthsLoaded.value += 1
     }
 
     private fun List<DayTitleRow>.toSections(): List<LogDaySection> =

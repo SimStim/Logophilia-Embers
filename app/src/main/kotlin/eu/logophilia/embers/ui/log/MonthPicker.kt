@@ -45,6 +45,7 @@ fun MonthNavigator(
     months: List<YearMonth>,
     selected: YearMonth?,
     monthFormatter: DateTimeFormatter,
+    canReturnToNewest: Boolean,
     onSelectMonth: (YearMonth) -> Unit,
 ) {
     if (months.isEmpty() || selected == null) return
@@ -115,7 +116,7 @@ fun MonthNavigator(
             Spacer(Modifier.width(4.dp))
             EdgeJump(
                 label = stringResource(R.string.log_month_newest),
-                enabled = index > 0,
+                enabled = index > 0 || canReturnToNewest,
                 onClick = { newest?.let(onSelectMonth) },
             )
         }

@@ -67,6 +67,7 @@ fun SyncScreen(
                 SettingRow(
                     title = stringResource(R.string.sync_connected),
                     detail = stringResource(R.string.sync_connected_detail),
+                    heading = true,
                 )
                 val timePattern = stringResource(R.string.format_time)
                 Text(
@@ -80,6 +81,7 @@ fun SyncScreen(
                 SettingRow(
                     title = stringResource(R.string.settings_not_connected),
                     detail = stringResource(R.string.sync_connect_detail),
+                    heading = true,
                 )
             }
 
@@ -278,11 +280,15 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-private fun SettingRow(title: String, detail: String) {
+private fun SettingRow(title: String, detail: String, heading: Boolean = false) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             text = title,
-            style = MaterialTheme.typography.bodyLarge,
+            style = if (heading) {
+                MaterialTheme.typography.titleMedium
+            } else {
+                MaterialTheme.typography.bodyLarge
+            },
             color = MaterialTheme.colorScheme.onSurface,
         )
         Text(

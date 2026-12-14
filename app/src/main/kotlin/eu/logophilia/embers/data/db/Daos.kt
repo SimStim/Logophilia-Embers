@@ -56,6 +56,7 @@ interface ActivityDao {
         """
         SELECT DISTINCT substr(date, 1, 7) AS month
         FROM activity_day
+        WHERE paidUnits + freeUnits > 0 OR pagesRead > 0
         ORDER BY month DESC
         """,
     )
