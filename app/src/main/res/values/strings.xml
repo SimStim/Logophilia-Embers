@@ -52,6 +52,7 @@
     <!-- ========================================================== Months ===== -->
     <string name="log_month_previous">Previous month</string>
     <string name="log_month_next">Next month</string>
+    <string name="log_month_oldest">Oldest</string>
     <string name="log_month_pick">Choose month</string>
     <string name="log_month_newest">Newest</string>
     <string name="log_month_title">Jump to month</string>

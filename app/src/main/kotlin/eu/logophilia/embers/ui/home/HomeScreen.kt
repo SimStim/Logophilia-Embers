@@ -33,12 +33,6 @@ fun HomeScreen(modifier: Modifier = Modifier) {
             .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(
-            text = stringResource(R.string.tab_home),
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-
         Card(
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(

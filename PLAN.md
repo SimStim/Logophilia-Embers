@@ -468,11 +468,15 @@ About lives in a modal opened by tapping the wordmark/name in the top bar.
 
 - Top bar: "Logophilia Embers" (the long name, since the logo does not fit there) and
   the tagline; tapping it opens About.
-- A **month pager**: one month label between back and forward arrows. Tapping the
-  label opens a year selector plus a 3×4 month grid for direct jumps; a **Newest**
-  shortcut appears when an older month is pinned, and months with no activity are
-  disabled. This replaces the old horizontal chip row, which needed a lot of swiping
-  and would not scale to accounts with years of history.
+- Each tab is titled by its own bottom-bar label, so the page body has no repeated
+  heading: content starts directly under the top bar.
+- A **month pager**: the selected month is centred, with **Oldest** flush left and
+  **Newest** flush right. One chevron sits just inside each edge label, so the month
+  in the middle stays uncluttered. Tapping the month opens a year selector plus a
+  3×4 month grid for direct jumps; the edge labels jump to the first and last stored
+  month, and months with no activity are disabled in the grid. This replaces the old
+  horizontal chip row, which needed a lot of swiping and would not scale to accounts
+  with years of history.
 - A scrolling **document**: one section per day, **newest first**.
   - Sticky date header, e.g. `Friday 13 December` + a small `2026` / weekday.
   - Under it, one row per title that had activity that day.
@@ -665,8 +669,8 @@ is the only data path, and no build variant seeds the database.
 5. Airplane mode → sync fails gracefully; existing data still visible.
 6. Wait <1 h → sync reports the next eligible time; wait ≥1 h → sync runs.
 7. Sign out → cookie wiped, WebView cookies cleared, data retained.
-8. Month pager: arrows step one month, the label opens the year/month grid, Newest
-   returns to the latest month, and months without data are disabled.
+8. Month pager: Oldest/Newest jump to the ends, arrows step one month, the label
+   opens the year/month grid, and months without data are disabled.
 9. App opens on Home; About shows the wordmark with **Embers** beneath it.
 
 Verified on the emulator on 2026-12-14: items 2–4 and 6–7, except process-death

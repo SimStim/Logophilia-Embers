@@ -51,12 +51,6 @@ fun SyncScreen(
             .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(
-            text = stringResource(R.string.tab_sync),
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-
         SyncCard {
             SectionLabel(stringResource(R.string.settings_connection))
             if (state.connected) {

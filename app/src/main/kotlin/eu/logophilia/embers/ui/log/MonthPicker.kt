@@ -1,10 +1,14 @@
 package eu.logophilia.embers.ui.log
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -48,26 +52,45 @@ fun MonthNavigator(
 
     val older = months.getOrNull(index + 1)
     val newer = months.getOrNull(index - 1)
+    val oldest = months.lastOrNull()
+    val newest = months.firstOrNull()
     var pickerOpen by rememberSaveable { mutableStateOf(false) }
 
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
+            .padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
-        IconButton(
-            onClick = { older?.let(onSelectMonth) },
-            enabled = older != null,
+        Row(
+            modifier = Modifier.align(Alignment.CenterStart),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_chevron_left),
-                contentDescription = stringResource(R.string.log_month_previous),
-            )
+            TextButton(
+                onClick = { oldest?.let(onSelectMonth) },
+                enabled = index < months.lastIndex,
+                contentPadding = PaddingValues(horizontal = 8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.log_month_oldest),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+            Spacer(Modifier.width(4.dp))
+            IconButton(
+                onClick = { older?.let(onSelectMonth) },
+                enabled = older != null,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_chevron_left),
+                    contentDescription = stringResource(R.string.log_month_previous),
+                )
+            }
         }
 
-        TextButton(onClick = { pickerOpen = true }) {
+        TextButton(
+            onClick = { pickerOpen = true },
+            modifier = Modifier.align(Alignment.Center),
+        ) {
             Text(
                 text = selected.format(monthFormatter),
                 style = MaterialTheme.typography.titleMedium,
@@ -78,18 +101,25 @@ fun MonthNavigator(
             )
         }
 
-        IconButton(
-            onClick = { newer?.let(onSelectMonth) },
-            enabled = newer != null,
+        Row(
+            modifier = Modifier.align(Alignment.CenterEnd),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_chevron_right),
-                contentDescription = stringResource(R.string.log_month_next),
-            )
-        }
-
-        if (index > 0) {
-            TextButton(onClick = { onSelectMonth(months.first()) }) {
+            IconButton(
+                onClick = { newer?.let(onSelectMonth) },
+                enabled = newer != null,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_chevron_right),
+                    contentDescription = stringResource(R.string.log_month_next),
+                )
+            }
+            Spacer(Modifier.width(4.dp))
+            TextButton(
+                onClick = { newest?.let(onSelectMonth) },
+                enabled = index > 0,
+                contentPadding = PaddingValues(horizontal = 8.dp),
+            ) {
                 Text(
                     text = stringResource(R.string.log_month_newest),
                     style = MaterialTheme.typography.labelLarge,

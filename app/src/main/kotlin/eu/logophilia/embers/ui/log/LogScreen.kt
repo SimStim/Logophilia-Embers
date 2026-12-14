@@ -56,13 +56,6 @@ fun LogScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Text(
-            text = stringResource(R.string.tab_logs),
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-        )
-
         if (state.months.isNotEmpty()) {
             MonthNavigator(
                 months = state.months,
