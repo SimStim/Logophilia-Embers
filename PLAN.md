@@ -529,9 +529,10 @@ About lives in a modal opened by tapping the wordmark/name in the top bar.
   - Under it, one row per title that had activity that day.
   - Rows are separated by the same soft rule as the Home tables (the theme outline at
     60% alpha), including a rule under the date header.
-  - Row: a 44×66 cover thumbnail on the left, then the title (up to 3 lines,
-    ellipsis) with the badges inline at the right, vertically centred against a
-    wrapped title. The cover is cached from the ASIN during sync; until then a
+  - Row: three top-aligned columns — a 44×66 cover thumbnail, the title (as many
+    lines as it needs, no ellipsis), and the badges stacked one per line at the
+    right. Badges are not centred against a wrapped title; each column starts at
+    the same top edge. The cover is cached from the ASIN during sync; until then a
     quiet monogram holds the place.
   - **Orders badge**: copper chip, dark ink text, paid+free units: `0+5`.
   - **KENP badge**: cobalt chip, white text, pages only: `327`.
