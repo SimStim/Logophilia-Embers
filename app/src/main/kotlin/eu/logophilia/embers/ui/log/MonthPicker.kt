@@ -1,9 +1,9 @@
 package eu.logophilia.embers.ui.log
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.logophilia.embers.R
@@ -59,22 +60,19 @@ fun MonthNavigator(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            // 20 dp matches the day cards' horizontal inset, so Oldest and
+            // Newest line up with the card borders rather than the screen edge.
+            .padding(horizontal = 20.dp, vertical = 4.dp),
     ) {
         Row(
             modifier = Modifier.align(Alignment.CenterStart),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(
-                onClick = { oldest?.let(onSelectMonth) },
+            EdgeJump(
+                label = stringResource(R.string.log_month_oldest),
                 enabled = index < months.lastIndex,
-                contentPadding = PaddingValues(horizontal = 8.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.log_month_oldest),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            }
+                onClick = { oldest?.let(onSelectMonth) },
+            )
             Spacer(Modifier.width(4.dp))
             IconButton(
                 onClick = { older?.let(onSelectMonth) },
@@ -115,16 +113,11 @@ fun MonthNavigator(
                 )
             }
             Spacer(Modifier.width(4.dp))
-            TextButton(
-                onClick = { newest?.let(onSelectMonth) },
+            EdgeJump(
+                label = stringResource(R.string.log_month_newest),
                 enabled = index > 0,
-                contentPadding = PaddingValues(horizontal = 8.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.log_month_newest),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            }
+                onClick = { newest?.let(onSelectMonth) },
+            )
         }
     }
 
@@ -139,6 +132,32 @@ fun MonthNavigator(
             },
         )
     }
+}
+
+/**
+ * A text-only jump control flush with the month bar's edge. A TextButton would
+ * add its 58 dp minimum width and centre the label, which pushed Oldest and
+ * Newest off the card border; a bare clickable Text keeps the label exactly on
+ * the edge.
+ */
+@Composable
+private fun EdgeJump(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelLarge,
+        color = if (enabled) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+        },
+        modifier = Modifier
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(vertical = 12.dp),
+    )
 }
 
 @Composable

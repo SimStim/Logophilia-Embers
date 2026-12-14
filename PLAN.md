@@ -471,10 +471,11 @@ About lives in a modal opened by tapping the wordmark/name in the top bar.
 - Each tab is titled by its own bottom-bar label, so the page body has no repeated
   heading: content starts directly under the top bar.
 - A **month pager**: the selected month is centred, with **Oldest** flush left and
-  **Newest** flush right. One chevron sits just inside each edge label, so the month
-  in the middle stays uncluttered. Tapping the month opens a year selector plus a
-  3×4 month grid for direct jumps; the edge labels jump to the first and last stored
-  month, and months with no activity are disabled in the grid. This replaces the old
+  **Newest** flush right, both aligned to the day cards' edges rather than the screen
+  edge. One chevron sits just inside each edge label, so the month in the middle
+  stays uncluttered. Tapping the month opens a year selector plus a 3×4 month grid
+  for direct jumps; the edge labels jump to the first and last stored month, and
+  months with no activity are disabled in the grid. This replaces the old
   horizontal chip row, which needed a lot of swiping and would not scale to accounts
   with years of history.
 - A scrolling **document**: one section per day, **newest first**.
