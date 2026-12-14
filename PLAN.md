@@ -1041,6 +1041,11 @@ context does not have to rediscover them.
   Logophilia Embers.
 - Static gate: 37 unit tests, `assembleRelease` and `lintDebug` pass. `apksigner`
   verifies V2 with `CN=Embers Release, OU=Mobile, O=Logophilia, C=DE`.
-- Staged as `Apps/LogophiliaEmbers-0.0.1.apk` (27,864,906 bytes, sha256
-  `e64ebf70f9dad8050560e4c31db13552be1f26ac5dacb72eab5a741d5d751f0c`). The
-  emulator was not touched while cutting the release.
+- R8 minification follows the Hermes release configuration (`isMinifyEnabled = true`,
+  no extra keep rules yet). The APK is one 2.2 MB dex instead of three unshrunk dex
+  files totalling 26.8 MB; its own code was only ~0.25 MB of bytecode, the rest was
+  unused or debug metadata from Compose and AndroidX.
+- Staged as `Apps/LogophiliaEmbers-0.0.1.apk` (3,222,985 bytes, sha256
+  `da69f0ce0a9d2c05d6923dc07588d5383134bb2e43784da91313594f6cee7b25`). The
+  emulator was not touched while cutting the release; the physical device is the
+  runtime check for the minified build.
