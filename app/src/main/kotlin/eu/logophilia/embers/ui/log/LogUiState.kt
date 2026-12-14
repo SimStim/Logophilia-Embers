@@ -18,6 +18,8 @@ data class LogDaySection(
 
 data class LogUiState(
     val loading: Boolean = true,
+    val months: List<java.time.YearMonth> = emptyList(),
+    val selectedMonth: java.time.YearMonth? = null,
     val days: List<LogDaySection> = emptyList(),
 ) {
     val isEmpty: Boolean get() = !loading && days.isEmpty()

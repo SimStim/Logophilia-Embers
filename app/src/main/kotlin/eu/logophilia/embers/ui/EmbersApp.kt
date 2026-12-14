@@ -73,6 +73,7 @@ fun EmbersApp(
             onOpenSettings = { showSettings = true },
             onConnect = { showLogin = true },
             onSync = syncViewModel::sync,
+            onSelectMonth = logViewModel::selectMonth,
         )
     }
 }

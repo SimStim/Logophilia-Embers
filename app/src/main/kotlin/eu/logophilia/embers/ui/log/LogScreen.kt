@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -22,6 +23,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,6 +50,8 @@ import eu.logophilia.embers.ui.components.OrdersChip
 import eu.logophilia.embers.ui.theme.EmbersTheme
 import java.text.NumberFormat
 import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -59,6 +63,7 @@ fun LogScreen(
     onOpenSettings: () -> Unit,
     onConnect: () -> Unit,
     onSync: () -> Unit,
+    onSelectMonth: (YearMonth) -> Unit,
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -122,6 +127,22 @@ fun LogScreen(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.primary,
                 )
+            }
+
+            if (state.months.isNotEmpty()) {
+                LazyRow(
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(state.months) { month ->
+                        FilterChip(
+                            selected = month == state.selectedMonth,
+                            onClick = { onSelectMonth(month) },
+                            label = { Text(month.format(MONTH_FORMAT)) },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
             }
 
             when {
@@ -249,6 +270,9 @@ private fun formatCount(value: Double): String {
     }
 }
 
+private val MONTH_FORMAT: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("MMM yyyy", Locale.getDefault())
+
 @Composable
 private fun EmptyLog(modifier: Modifier = Modifier, onConnect: () -> Unit) {
     Column(
@@ -362,6 +386,8 @@ private fun LegendCard() {
 
 private fun previewState(): LogUiState = LogUiState(
     loading = false,
+    months = listOf(YearMonth.of(2026, 12), YearMonth.of(2025, 12)),
+    selectedMonth = YearMonth.of(2026, 12),
     days = listOf(
         LogDaySection(
             date = LocalDate.of(2026, 12, 13),
@@ -394,6 +420,7 @@ private fun LogScreenLightPreview() {
             onOpenSettings = {},
             onConnect = {},
             onSync = {},
+            onSelectMonth = {},
         )
     }
 }
@@ -409,6 +436,7 @@ private fun LogScreenDarkPreview() {
             onOpenSettings = {},
             onConnect = {},
             onSync = {},
+            onSelectMonth = {},
         )
     }
 }
@@ -424,6 +452,7 @@ private fun LogScreenEmptyPreview() {
             onOpenSettings = {},
             onConnect = {},
             onSync = {},
+            onSelectMonth = {},
         )
     }
 }

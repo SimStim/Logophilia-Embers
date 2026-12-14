@@ -69,6 +69,27 @@ class KdpWorkbookParserTest {
         assertTrue(report.warnings.isEmpty())
     }
 
+    /**
+     * A 90-day DAY request is the largest window the sync engine ever asks for,
+     * and it is the shape every backfill step uses, so it gets its own fence.
+     */
+    @Test
+    fun `ninety day daily workbook totals`() {
+        val report = parse("window-90d.xlsx")
+
+        assertEquals(Grain.DAY, report.grain)
+        assertEquals(176, report.orders.size)
+        assertEquals(40.0, report.orders.sumOf { it.paidUnits }, 0.0)
+        assertEquals(277.0, report.orders.sumOf { it.freeUnits }, 0.0)
+
+        assertEquals(161, report.kenp.size)
+        assertEquals(20174.0, report.kenp.sumOf { it.pagesRead }, 0.0)
+
+        assertTrue(report.orders.all { it.date in "2026-09-15".."2026-12-13" })
+        assertTrue(report.kenp.all { it.date in "2026-09-15".."2026-12-13" })
+        assertTrue(report.warnings.isEmpty())
+    }
+
     @Test
     fun `parser never emits placeholder values`() {
         val report = parse("month-2026-12.xlsx")

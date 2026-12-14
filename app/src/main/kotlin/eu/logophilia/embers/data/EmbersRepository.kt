@@ -22,6 +22,8 @@ class EmbersRepository(val database: EmbersDatabase) {
 
     fun observeDayTitles(): Flow<List<DayTitleRow>> = database.activityDao().observeDayTitles()
 
+    fun observeMonths(): Flow<List<String>> = database.activityDao().observeMonths()
+
     suspend fun countDays(): Int = database.activityDao().countDays()
 
     suspend fun librarySummary(): LibrarySummary = LibrarySummary(
