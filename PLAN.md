@@ -899,6 +899,14 @@ of a converted estimate. Rows are replaced per marketplace on re-sync; one faile
 storefront does not erase the others. Zero rows are kept in the snapshot and
 filtered by the read query.
 
+Each response is written to the database **before** its archive file. The archive
+is therefore a resume marker that never claims a month is complete before the
+commit; a process death between the two causes a harmless refetch, not a gap.
+Replay is per storefront, not per month: a month that already has some stores
+still gets an archived storefront whose ingest never committed. The database row
+count is the test, so an already-committed storefront is not overwritten by an
+older archive.
+
 The converted-estimate tables are **month-grain**. The page's daily endpoints
 (`marketplaceHistogramV2`, `chart/tooltip/titles`) are not stored: no current view
 needs a daily converted royalty. If one ever does, those endpoints return a whole
@@ -2083,6 +2091,12 @@ context does not have to rediscover them.
 - New `TitleMarketplaceEstimateParser` tests cover the native total, an omitted
   zero component, format aggregation, a components-only row and a converted-only
   row that is skipped. Unit tests, lint, debug build and the emulator check pass.
+- Resume is now gap-free: each response is ingested before its archive file is
+  written, and replay is per storefront rather than per month. A process death
+  between download and commit therefore causes a refetch, and an older archive
+  can no longer make a month look complete while one storefront is missing.
+  Instrumentation tests cover the per-storefront replay and independent
+  storefront replacement.
 
 **Royalties page data-source audit (2026-12-15)**
 

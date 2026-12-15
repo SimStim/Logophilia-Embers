@@ -111,6 +111,10 @@ class EmbersRepository(val database: EmbersDatabase) {
     suspend fun hasTitleMarketplaceEstimates(month: String): Boolean =
         database.titleMarketplaceEstimateDao().countForMonth(month) > 0
 
+    /** True when this storefront's rows were already committed for the month. */
+    suspend fun hasTitleMarketplaceEstimate(month: String, marketplace: String): Boolean =
+        database.titleMarketplaceEstimateDao().countForMarketplace(month, marketplace) > 0
+
     /** Storefronts the month's marketplace overview reported, including zero rows. */
     suspend fun marketplaceNamesForMonth(month: String): List<String> =
         database.marketplaceEstimateDao().rowsForMonth(month).map { it.marketplace }

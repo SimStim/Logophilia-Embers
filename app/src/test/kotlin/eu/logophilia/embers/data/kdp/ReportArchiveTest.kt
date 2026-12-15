@@ -48,6 +48,27 @@ class ReportArchiveTest {
     }
 
     @Test
+    fun `title marketplace files round trip per storefront`() = runBlocking {
+        archive.writeTitleMarketplaceEstimate("2026-12", "Amazon.com", """{"store":"us"}""")
+        archive.writeTitleMarketplaceEstimate("2026-12", "Amazon.co.uk", """{"store":"uk"}""")
+
+        assertTrue(archive.hasTitleMarketplaceEstimate("2026-12", "Amazon.com"))
+        assertTrue(archive.hasAnyTitleMarketplaceEstimate("2026-12"))
+        assertEquals(
+            listOf("Amazon.co.uk", "Amazon.com"),
+            archive.archivedTitleMarketplaces("2026-12"),
+        )
+        assertEquals(
+            listOf("2026-12"),
+            archive.archivedTitleMarketplaceMonths(),
+        )
+        assertEquals(
+            """{"store":"uk"}""",
+            archive.readTitleMarketplaceEstimate("2026-12", "Amazon.co.uk"),
+        )
+    }
+
+    @Test
     fun `order files are named by grain and requested range`() = runBlocking {
         val bytes = byteArrayOf(0x50, 0x4B, 0x03, 0x04)
         val start = LocalDate.of(2026, 9, 16)

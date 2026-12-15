@@ -108,10 +108,15 @@ class SyncEngine(
                 // Same tolerance as the title estimates: one bad file is skipped.
             }
         }
+        // Replay per storefront, not per month. A month can already have some
+        // stores while one is missing because its download was archived just
+        // before the process died; skipping the whole month would make that gap
+        // permanent. The database count is the test, so only a storefront whose
+        // ingest never committed is replayed.
         for (month in archive.archivedTitleMarketplaceMonths()) {
             currentCoroutineContext().ensureActive()
-            if (repository.hasTitleMarketplaceEstimates(month)) continue
             for (marketplace in archive.archivedTitleMarketplaces(month)) {
+                if (repository.hasTitleMarketplaceEstimate(month, marketplace)) continue
                 val body = archive.readTitleMarketplaceEstimate(month, marketplace) ?: continue
                 try {
                     repository.ingestTitleMarketplaceEstimate(month, marketplace, body)
@@ -401,6 +406,10 @@ class SyncEngine(
             .distinct()
             .sorted()
 
+        // Every response is ingested before it is archived. The archive file is
+        // the resume marker, so it must not exist until the database write has
+        // committed; a kill between the two then causes only a harmless refetch,
+        // never a month that looks complete while a row is missing.
         for (month in wanted) {
             currentCoroutineContext().ensureActive()
             var sessionExpired = false
@@ -409,13 +418,13 @@ class SyncEngine(
             if (month in titleMonths) {
                 try {
                     val body = client.downloadMonthEstimates(month, session)
-                    archive.writeEstimate(month.toString(), body)
                     repository.ingestEstimate(
                         month = month.toString(),
                         body = body,
                         fallbackCurrency = session.baseCurrency,
                         kenpRate = session.kenpRate,
                     )
+                    archive.writeEstimate(month.toString(), body)
                 } catch (expired: KdpException.SessionExpired) {
                     sessionExpired = true
                 } catch (cancelled: CancellationException) {
@@ -428,12 +437,12 @@ class SyncEngine(
             if (!sessionExpired && month in marketplaceMonths) {
                 try {
                     val body = client.downloadMonthMarketplaceEstimates(month, session)
-                    archive.writeMarketplaceEstimate(month.toString(), body)
                     repository.ingestMarketplaceEstimate(
                         month = month.toString(),
                         body = body,
                         fallbackCurrency = session.baseCurrency,
                     )
+                    archive.writeMarketplaceEstimate(month.toString(), body)
                 } catch (expired: KdpException.SessionExpired) {
                     sessionExpired = true
                 } catch (cancelled: CancellationException) {
@@ -458,16 +467,16 @@ class SyncEngine(
                             marketplace = marketplace,
                             session = session,
                         )
-                        archive.writeTitleMarketplaceEstimate(
-                            month = month.toString(),
-                            marketplace = marketplace,
-                            body = body,
-                        )
                         repository.ingestTitleMarketplaceEstimate(
                             month = month.toString(),
                             marketplace = marketplace,
                             body = body,
                             fallbackCurrency = session.baseCurrency,
+                        )
+                        archive.writeTitleMarketplaceEstimate(
+                            month = month.toString(),
+                            marketplace = marketplace,
+                            body = body,
                         )
                     } catch (expired: KdpException.SessionExpired) {
                         sessionExpired = true

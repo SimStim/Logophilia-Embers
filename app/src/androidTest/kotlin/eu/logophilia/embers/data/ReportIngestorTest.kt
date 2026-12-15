@@ -97,6 +97,50 @@ class ReportIngestorTest {
         assertEquals(5_548.0, months.single().kenp, 0.0)
     }
 
+    @Test
+    fun titleMarketplaceEstimatesReplaceOneStorefrontOnly() = runBlocking {
+        ingestor.ingestTitleMarketplaceEstimate(
+            "2026-12",
+            "Amazon.com",
+            titleMarketplaceBody("B000000001", 2.0),
+        )
+        ingestor.ingestTitleMarketplaceEstimate(
+            "2026-12",
+            "Amazon.co.uk",
+            titleMarketplaceBody("B000000001", 1.0),
+        )
+
+        ingestor.ingestTitleMarketplaceEstimate(
+            "2026-12",
+            "Amazon.com",
+            titleMarketplaceBody("B000000002", 3.0),
+        )
+
+        val dao = db.titleMarketplaceEstimateDao()
+        assertEquals(1, dao.countForMarketplace("2026-12", "Amazon.com"))
+        assertEquals(1, dao.countForMarketplace("2026-12", "Amazon.co.uk"))
+        val rows = dao.titleAmountsForMonth("2026-12")
+        assertTrue(rows.any { it.asin == "B000000002" && it.currency == "USD" })
+        assertTrue(rows.any { it.asin == "B000000001" && it.currency == "GBP" })
+    }
+
+    private fun titleMarketplaceBody(asin: String, amount: Double) = """
+        {
+          "histogram": {
+            "data": [
+              {
+                "bin": "DIGITAL=$asin:::",
+                "values": {
+                  "TotalRoyalties": $amount,
+                  "TotalMarketplaceRoyalties": $amount,
+                  "MarketplaceDigitalRoyalties": $amount
+                }
+              }
+            ]
+          }
+        }
+    """.trimIndent()
+
     private fun partialOctober() = ParsedSummary(
         month = "2025-10",
         paidUnitsEbook = 0.0,

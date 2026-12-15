@@ -256,6 +256,14 @@ interface TitleMarketplaceEstimateDao {
     @Query("SELECT COUNT(*) FROM title_marketplace_estimate_month WHERE month = :month")
     suspend fun countForMonth(month: String): Int
 
+    @Query(
+        """
+        SELECT COUNT(*) FROM title_marketplace_estimate_month
+        WHERE month = :month AND marketplace = :marketplace
+        """,
+    )
+    suspend fun countForMarketplace(month: String, marketplace: String): Int
+
     @Query("SELECT COALESCE(MAX(updatedAt), 0) FROM title_marketplace_estimate_month")
     fun observeLastUpdate(): Flow<Long>
 
