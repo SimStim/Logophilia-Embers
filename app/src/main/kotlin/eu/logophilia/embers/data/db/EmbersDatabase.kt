@@ -14,19 +14,21 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RoyaltyDayEntity::class,
         RoyaltyMonthEntity::class,
         RoyaltyEstimateMonthEntity::class,
+        MarketplaceEstimateMonthEntity::class,
         SummaryMonthEntity::class,
         SummaryCurrencyEntity::class,
         TitleEntity::class,
         TitleBsrEntity::class,
         SyncStateEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class EmbersDatabase : RoomDatabase() {
     abstract fun activityDao(): ActivityDao
     abstract fun royaltyDao(): RoyaltyDao
     abstract fun royaltyEstimateDao(): RoyaltyEstimateDao
+    abstract fun marketplaceEstimateDao(): MarketplaceEstimateDao
     abstract fun summaryDao(): SummaryDao
     abstract fun titleDao(): TitleDao
     abstract fun titleBsrDao(): TitleBsrDao
@@ -88,9 +90,35 @@ abstract class EmbersDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Version 4 adds [MarketplaceEstimateMonthEntity]. It is a new table,
+         * so the existing native order and converted title estimates survive
+         * the update and the next sync fills the marketplace breakdown.
+         */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `marketplace_estimate_month` (
+                        `month` TEXT NOT NULL,
+                        `marketplace` TEXT NOT NULL,
+                        `currency` TEXT NOT NULL,
+                        `amount` REAL NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`month`, `marketplace`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_marketplace_estimate_month_month` " +
+                        "ON `marketplace_estimate_month` (`month`)",
+                )
+            }
+        }
+
         fun build(context: Context): EmbersDatabase =
             Room.databaseBuilder(context.applicationContext, EmbersDatabase::class.java, NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
     }
 }

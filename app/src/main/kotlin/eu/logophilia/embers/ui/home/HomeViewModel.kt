@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import eu.logophilia.embers.data.EmbersRepository
+import eu.logophilia.embers.data.MarketplaceRoyalty
 import eu.logophilia.embers.data.MonthlyOverview
 import eu.logophilia.embers.data.TitleRoyalty
 import eu.logophilia.embers.data.db.EmbersDatabase
@@ -18,6 +19,7 @@ data class HomeUiState(
     val loading: Boolean = true,
     val overview: MonthlyOverview? = null,
     val titleRoyalties: List<TitleRoyalty> = emptyList(),
+    val marketplaceRoyalties: List<MarketplaceRoyalty> = emptyList(),
 ) {
     val isEmpty: Boolean get() = !loading && (overview?.isEmpty != false)
 }
@@ -35,13 +37,15 @@ class HomeViewModel(
     val state: StateFlow<HomeUiState> = combine(
         database.syncStateDao().observe(),
         database.royaltyEstimateDao().observeLastUpdate(),
-    ) { _, _ -> Unit }
+        database.marketplaceEstimateDao().observeLastUpdate(),
+    ) { _, _, _ -> Unit }
         .map {
             val current = YearMonth.now()
             HomeUiState(
                 loading = false,
                 overview = repository.monthlyOverview(current),
                 titleRoyalties = repository.monthlyTitleRoyalties(current),
+                marketplaceRoyalties = repository.monthlyMarketplaceRoyalties(current),
             )
         }
         .stateIn(

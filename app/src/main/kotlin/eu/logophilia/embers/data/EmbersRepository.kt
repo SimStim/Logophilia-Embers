@@ -4,6 +4,7 @@ import eu.logophilia.embers.data.db.DayTitleRow
 import eu.logophilia.embers.data.db.EmbersDatabase
 import eu.logophilia.embers.data.db.TitleBsrEntity
 import eu.logophilia.embers.data.kdp.ParsedEstimateReport
+import eu.logophilia.embers.data.kdp.ParsedMarketplaceEstimateReport
 import eu.logophilia.embers.data.kdp.ParsedReport
 import java.io.InputStream
 import java.time.LocalDate
@@ -73,11 +74,21 @@ class EmbersRepository(val database: EmbersDatabase) {
     ): ParsedEstimateReport =
         ingestor.ingestEstimate(month, body, fallbackCurrency, kenpRate)
 
+    suspend fun ingestMarketplaceEstimate(
+        month: String,
+        body: String,
+        fallbackCurrency: String? = null,
+    ): ParsedMarketplaceEstimateReport =
+        ingestor.ingestMarketplaceEstimate(month, body, fallbackCurrency)
+
     /** Months with orders or reads, newest first; the estimate walk uses these. */
     suspend fun monthsWithActivity(): List<String> = database.activityDao().monthsWithActivity()
 
     suspend fun hasEstimates(month: String): Boolean =
         database.royaltyEstimateDao().countForMonth(month) > 0
+
+    suspend fun hasMarketplaceEstimates(month: String): Boolean =
+        database.marketplaceEstimateDao().countForMonth(month) > 0
 
     /**
      * The current month's per-title royalties.
@@ -95,6 +106,21 @@ class EmbersRepository(val database: EmbersDatabase) {
             estimates = database.royaltyEstimateDao().titleEstimatesForMonth(month),
         )
     }
+
+    /**
+     * The current month's royalties per marketplace, largest first.
+     *
+     * Amounts come from KDP's `marketplaceOverviewV2` estimate, already in the
+     * account's base currency and including KENP. That is deliberately not a
+     * sum of native order rows: doing that would understate read-heavy regions
+     * such as the UK and make the percentages disagree with KDP's dashboard.
+     */
+    suspend fun monthlyMarketplaceRoyalties(
+        current: YearMonth = YearMonth.now(),
+    ): List<MarketplaceRoyalty> =
+        groupMarketplaceRoyalties(
+            database.marketplaceEstimateDao().rowsForMonth(current.toString()),
+        )
 
     /**
      * The current calendar month and the one before it, from the monthly

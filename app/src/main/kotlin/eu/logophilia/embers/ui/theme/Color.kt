@@ -86,3 +86,39 @@ val OnFreeGold = DeepInk
  */
 val LightPositive = DouglasFir
 val DarkPositive = Color(0xFFB9D3A9)
+
+/*
+ * Marketplace pie slices. A region keeps the same palette slot in both themes;
+ * the dark list is lifted so each slice stays distinct on the cobalt surface.
+ * The order is fixed, so the largest region always takes the first colour and
+ * the legend can be matched by index.
+ */
+val MarketplaceChartLight = listOf(
+    Color(0xFF416392), // cobalt
+    Color(0xFFC47E5A), // copper
+    Color(0xFFC8B273), // gold
+    Color(0xFFE44C9A), // rhodamine
+    Color(0xFF9063CD), // purple
+    Color(0xFF4E8C6A), // green
+    Color(0xFF3F7C7A), // teal
+    Color(0xFFB5542E), // rust
+    Color(0xFF8C8C4A), // olive
+    Color(0xFF5B6FA8), // slate blue
+    Color(0xFFA65A6A), // rose
+    Color(0xFF2F6F8F), // deep cyan
+)
+
+val MarketplaceChartDark = listOf(
+    Color(0xFF8FB4E0),
+    Color(0xFFE0A07E),
+    Color(0xFFE6D08F),
+    Color(0xFFF07FB4),
+    Color(0xFFB99AE0),
+    Color(0xFF9CC49A),
+    Color(0xFF7FB8B5),
+    Color(0xFFE08A5E),
+    Color(0xFFC4C47A),
+    Color(0xFFA3B4E0),
+    Color(0xFFD99AA8),
+    Color(0xFF7FB0CC),
+)

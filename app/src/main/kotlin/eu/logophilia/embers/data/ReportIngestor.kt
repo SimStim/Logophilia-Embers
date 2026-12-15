@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import eu.logophilia.embers.data.db.ActivityDayEntity
 import eu.logophilia.embers.data.db.ActivityMonthEntity
 import eu.logophilia.embers.data.db.EmbersDatabase
+import eu.logophilia.embers.data.db.MarketplaceEstimateMonthEntity
 import eu.logophilia.embers.data.db.RoyaltyDayEntity
 import eu.logophilia.embers.data.db.RoyaltyEstimateMonthEntity
 import eu.logophilia.embers.data.db.RoyaltyMonthEntity
@@ -12,7 +13,9 @@ import eu.logophilia.embers.data.db.SummaryMonthEntity
 import eu.logophilia.embers.data.db.TitleEntity
 import eu.logophilia.embers.data.kdp.Grain
 import eu.logophilia.embers.data.kdp.KdpWorkbookParser
+import eu.logophilia.embers.data.kdp.MarketplaceEstimateParser
 import eu.logophilia.embers.data.kdp.ParsedEstimateReport
+import eu.logophilia.embers.data.kdp.ParsedMarketplaceEstimateReport
 import eu.logophilia.embers.data.kdp.ParsedReport
 import eu.logophilia.embers.data.kdp.RoyaltyEstimateParser
 import java.io.InputStream
@@ -30,6 +33,7 @@ class ReportIngestor(private val db: EmbersDatabase) {
 
     private val parser = KdpWorkbookParser()
     private val estimateParser = RoyaltyEstimateParser()
+    private val marketplaceEstimateParser = MarketplaceEstimateParser()
 
     /**
      * Replaces one month's converted estimates with the given raw JSON. Re-sync
@@ -63,6 +67,37 @@ class ReportIngestor(private val db: EmbersDatabase) {
         db.withTransaction {
             db.royaltyEstimateDao().deleteMonth(month)
             if (rows.isNotEmpty()) db.royaltyEstimateDao().upsert(rows)
+        }
+        report
+    }
+
+    /**
+     * Replaces one month's marketplace breakdown. Like the title estimates,
+     * this is a whole-month snapshot: re-sync deletes first so a marketplace
+     * that disappeared from KDP cannot linger at its old amount.
+     */
+    suspend fun ingestMarketplaceEstimate(
+        month: String,
+        body: String,
+        fallbackCurrency: String? = null,
+    ): ParsedMarketplaceEstimateReport = withContext(Dispatchers.IO) {
+        val report = marketplaceEstimateParser.parse(month, body, fallbackCurrency)
+        if (report.currency.isBlank()) return@withContext report
+
+        val now = System.currentTimeMillis()
+        val rows = report.rows.map { row ->
+            MarketplaceEstimateMonthEntity(
+                month = month,
+                marketplace = row.marketplace,
+                currency = report.currency,
+                amount = row.amount,
+                updatedAt = now,
+            )
+        }
+
+        db.withTransaction {
+            db.marketplaceEstimateDao().deleteMonth(month)
+            if (rows.isNotEmpty()) db.marketplaceEstimateDao().upsert(rows)
         }
         report
     }

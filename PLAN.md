@@ -247,6 +247,27 @@ sheet is pages only, and `Summary` carries one KENP-inclusive total per currency
 for the whole month. The per-title split exists only in the JSON behind
 `https://kdpreports.amazon.com/royalties`.
 
+#### Endpoint inventory
+
+All of these are called with the session cookie and `X-Csrf-Token`. They are
+synchronous JSON, not the asynchronous workbook download.
+
+| Endpoint | Body | Response | Grain | Fetched by the app |
+|---|---|---|---|---|
+| `POST /reports/royalties/marketplaceOverviewV2` | `startDate`, `endDate`, `preferredCurrency`, `kenpRate`, `filterBy` | `histogram.data[]`, one row per marketplace | Range aggregate | **Yes** |
+| `POST /reports/royalties/marketplaceHistogramV2` | same as overview | `nestedHistogram.histogramList[]`, one histogram per day, marketplace rows | **Daily** | No |
+| `POST /reports/royalties/table/titles` | overview body + `catalogSize` | `histogram.data[]`, one row per title/format | Range aggregate | **Yes** |
+| `POST /reports/royalties/chart/tooltip/titles` | table body | `nestedHistogram.histogramList[]`, one histogram per day, title rows | **Daily** | No |
+| `POST /reports/royalties/view/compare` | table body | comparison histogram | Range aggregate | No |
+| `POST /download/report/royaltiesestimator/{vendorCode}/royaltiesEstimatorReport.xslx` | report request | async report path, presigned workbook | as requested | No |
+
+The estimator download uses the vendor code from `GET /metadata/customer/accountInfo`
+(`0RAMPNJIQ0WE` on this account) and the same async/presigned path as the orders
+workbook. It is a native-currency report, not the source of the page's converted
+totals.
+
+#### Session and preferences
+
 The page shell embeds a CSRF token in its bootstrap JSON:
 
 ```html
@@ -268,6 +289,8 @@ X-Csrf-Token: <token>
 `currency` is the KDP user's base currency (EUR for this Estonian account). It is
 not assumed to be USD. `GET /metadata/customer/accountInfo` supplies `catalogSize`;
 it is optional because `0` also works.
+
+#### The table endpoint
 
 The table endpoint is synchronous — no poll, no presigned URL:
 
@@ -328,6 +351,91 @@ Response:
 - Amazon rotates `session-token` through `Set-Cookie`. Every Amazon response is
   merged back into the stored cookie header, so a long backfill does not die on a
   rotation.
+
+#### Granularity
+
+`marketplaceOverviewV2` and `table/titles` are **range aggregates**. A request for
+one day returns that day; a request for a month returns the month. The app calls
+them once per calendar month, so the stored rows are monthly. The
+`granularity: "DAY"` property in the response is the page's chart setting and does
+not add a date dimension to these payloads.
+
+`marketplaceHistogramV2` and `chart/tooltip/titles` are the **daily** endpoints. One
+request for a month returns a `histogramList` with one entry per day. They are the
+cheapest way to add daily converted royalties: one request per month, not one per
+day.
+
+Live check (2026-12-15): `table/titles` for 14 December returned one title at
+€0.17; the same title for 1–15 December returned €3.13. `marketplaceOverviewV2`
+behaves the same way. The daily histogram's totals agree with the overview for the
+same range (€14.21).
+
+#### What the app fetches today
+
+`SyncEngine.syncEstimates` walks the months with activity and fetches two endpoints
+per month:
+
+- `marketplaceOverviewV2` → `marketplace_estimate_month` (`month`, `marketplace`,
+  `currency`, `amount`, `updatedAt`). `amount` is
+  `TotalRoyaltiesInPreferredCurrency`: orders plus KENP, in the account base
+  currency.
+- `table/titles` → `royalty_estimate_month` (`month`, `asin`, `format`,
+  `currency`, `orderRoyalty`, `pagesReadRoyalty`, `kenpRate`, `updatedAt`).
+  `orderRoyalty` is `TotalRoyalties - PagesReadRoyalties`.
+
+Both are whole-month snapshots, replaced on re-sync. The current and previous
+months are always refreshed; older months are fetched only when the archive is
+missing. The daily histogram and tooltip endpoints are **not** fetched. The app's
+daily tables (`activity_day`, `royalty_day`) come from the orders workbook and are
+native-currency/order-only; they are not the page's converted estimate.
+
+#### Field semantics
+
+`marketplaceOverviewV2` and `marketplaceHistogramV2` use the same value names:
+
+- `TotalRoyaltiesInPreferredCurrency` — base currency, orders + KENP. This is the
+  page's headline and the pie's slice size.
+- `TotalMarketplaceRoyalties` — native currency, orders + KENP.
+- `MarketplaceDigitalRoyalties` — native order component.
+- `MarketplacePagesReadRoyalties` — native KENP component.
+- `MarketplaceDigitalRoyaltiesInPreferredCurrency` and
+  `MarketplacePagesReadRoyaltiesInPreferredCurrency` — the converted components.
+
+`table/titles` and `chart/tooltip/titles` use:
+
+- `TotalRoyalties` — base currency, orders + KENP.
+- `PagesReadRoyalties` — base-currency KENP share.
+- `TotalMarketplaceRoyalties` — native currency total.
+- `DigitalRoyalties` — native order component.
+
+Do not sum `TotalMarketplaceRoyalties` across marketplaces: it is native and mixes
+currencies. Use the `InPreferredCurrency` value (overview/histogram) or
+`TotalRoyalties` (table/tooltip). Zero bins are present and meaningful: a
+marketplace or title with a tiny page read appears at 0.00.
+
+#### Live verification (2026-12-15)
+
+Session: base currency EUR, `pprAdjustmentRate` 1.0, `catalogSize` 30.
+
+For 1–15 December 2026:
+
+| Source | Value |
+|---|---|
+| `marketplaceOverviewV2` total | €14.21 |
+| US / UK / DE / ES / IN | €12.56 / €1.58 / €0.07 / €0.00 / €0.00 |
+| `marketplaceHistogramV2` total | €14.21 (matches the overview) |
+| `table/titles` sum | €14.13 (cents-level difference from rounding/scope) |
+| Orders workbook (native) | USD 6.88 + GBP 0.27 |
+
+The US overview row is the clearest proof that these are different metrics:
+native `MarketplaceDigitalRoyalties` 6.88 + `MarketplacePagesReadRoyalties` 6.60 =
+`TotalMarketplaceRoyalties` 13.48, converted to €12.56. The Detail row shows only
+the 6.88 order component. The UK is 0.27 orders + 1.04 KENP = 1.31 native, €1.58
+converted; Detail shows only 0.27.
+
+The estimator workbook's `Summary` row is 6.88 / 0.27, the same native order
+figures. The page's €14.21 is not in that workbook; it comes from the JSON
+endpoints, which apply KDP's own exchange rate and KENP estimate.
 
 ### 2.10 Author Central (`author.amazon.com`)
 
@@ -715,7 +823,7 @@ colliding with a real day-1 row.
 
 Used for checksums and the Detail tables.
 
-### 3.4 Converted estimates (Visual ranking)
+### 3.4 Converted estimates (Visual ranking and marketplace pie)
 
 `royalty_estimate_month` — KDP's base-currency snapshot behind the royalties page:
 
@@ -735,6 +843,32 @@ This is deliberately separate from `royalty_month`: those rows are the native or
 detail used for display, while these rows are the converted estimate used for
 ranking. The estimate is replaced per month on re-sync, never merged. A month with
 no rows but an archived JSON is a legitimate zero-royalty month.
+
+`marketplace_estimate_month` — the same royalties page's marketplace pie, also in
+the account base currency:
+
+| column | type | notes |
+|---|---|---|
+| `month` | TEXT | `YYYY-MM`; part of PK |
+| `marketplace` | TEXT | storefront id, e.g. `Amazon.co.uk`; part of PK |
+| `currency` | TEXT | account base currency from the response |
+| `amount` | REAL | `TotalRoyaltiesInPreferredCurrency` (orders + KENP) |
+| `updatedAt` | INTEGER | epoch ms |
+
+Sourced from `POST /reports/royalties/marketplaceOverviewV2`. The value is the one
+the royalties dashboard prints, so the Visual pie agrees with KDP instead of
+understating KENP-heavy regions. Zero bins are stored: a marketplace that only had
+a tiny page read still keeps its row, and the view decides what to draw. Exactly
+zero rows are omitted from the pie and legend; a tiny nonzero estimate is drawn
+even when KDP rounds it to 0.00. Replaced per month on re-sync, like the title
+estimates.
+
+Both converted-estimate tables are **month-grain**. The page's daily endpoints
+(`marketplaceHistogramV2`, `chart/tooltip/titles`) are not stored: no current view
+needs a daily converted royalty. If one ever does, those endpoints return a whole
+month of days in one request (see §2.9), and a day-grain table would sit alongside
+these. The existing `activity_day` and `royalty_day` tables are daily but native
+and order-only; they cannot substitute for the converted daily figures.
 
 ### 3.5 Sync state
 
@@ -857,13 +991,17 @@ to the month of the oldest active day, populate `activity_month`,
 old accounts; a brand-new account asks for one month. The daily refresh re-reads
 the previous month.
 
-The same step then walks **months with activity, newest first**, and fetches the
-royalties-page JSON for each month whose archive is missing. A month older than the
-previous calendar month is an immutable snapshot, so its archive is the "already
-downloaded" marker; the current and previous months are always refreshed because
-Amazon can still revise them. Months without orders or reads are skipped entirely.
-The estimate walk is best-effort: a missing session or an API error leaves the
-already-ingested workbook data alone and the next sync retries.
+The same step then walks **months with activity, newest first** and fetches the
+royalties-page JSON for each month whose archive is missing. Two endpoints are
+requested per month: `table/titles` (per-title converted estimate) and
+`marketplaceOverviewV2` (per-marketplace converted estimate). Both are
+range-aggregated over the calendar month, so the stored rows are monthly; the
+page's daily histogram and tooltip endpoints are not fetched. A month older than
+the previous calendar month is an immutable snapshot, so its archive is the
+"already downloaded" marker; the current and previous months are always refreshed
+because Amazon can still revise them. Months without orders or reads are skipped
+entirely. The estimate walk is best-effort: a missing session or an API error
+leaves the already-ingested workbook data alone and the next sync retries.
 
 **Step C — ingest.**
 
@@ -877,16 +1015,17 @@ months are partial (e.g. 1–17 October). Only the MONTH report writes
 fragments. This is guarded by an instrumented test.
 
 Every workbook is also written byte-for-byte to the app's private archive before
-it is parsed, and the raw estimate JSON is archived next to it. On app start, any
-archived estimate month missing from the database is replayed; this is both the
-local-test seed path and the first step of rebuilding after corruption. Replaying
-is idempotent.
+it is parsed, and the raw estimate and marketplace JSON is archived next to it. On
+app start, any archived estimate month missing from the database is replayed; this
+is both the local-test seed path and the first step of rebuilding after corruption.
+Replaying is idempotent.
 
 ### 5.4 Source archive
 
 ```
 files/kdp/
   estimates/2026-12.json
+  marketplace/2026-12.json
   orders/month-2026-11-01_2026-12-14.xlsx
   orders/day-2026-09-16_2026-12-14.xlsx
 ```
@@ -895,10 +1034,11 @@ files/kdp/
 - Order files are named by grain and requested range. Re-fetching the same range
   overwrites it; historical months are never downloaded again once the backfill
   is complete.
-- Estimate JSON is named by month. Presence is the download marker; a month that
-  legitimately has no royalties archives an empty histogram.
-- A few MB per year covers both families. The point is to allow a future parser or
-  view formula to be re-derived without asking Amazon to rebuild old reports.
+- Estimate and marketplace JSON are named by month. Presence is the download
+  marker; a month that legitimately has no royalties archives an empty histogram.
+- A few MB per year covers all three families. The point is to allow a future
+  parser or view formula to be re-derived without asking Amazon to rebuild old
+  reports.
 
 ### 5.5 Pacing and failure
 
@@ -1131,6 +1271,29 @@ horizontal carousel, one card per title:
 - A month with no royalties shows one line of body copy instead of an empty row.
 - Covers use the same local cache as the log; a missing file falls back to the
   placeholder tile. Nothing is fetched from the network for this view.
+
+Below the carousel, **Top marketplaces** shows the same month's royalty share by
+marketplace as a pie chart, largest region first. The values come from KDP's
+`marketplaceOverviewV2` estimate — `TotalRoyaltiesInPreferredCurrency`, which is
+order royalties plus KENP already converted to the account's base currency. This is
+the figure the royalties dashboard prints, so the pie no longer sums native order
+rows and understates read-heavy regions.
+
+The pie takes the width left over beside the legend, and the legend is a single
+column to its right sized to its widest row. Each row shows the region's percentage
+in body Garamond at the title's size, with the country name (`United Kingdom`,
+`Germany`, `Australia`) in small print beneath it, in the slice's colour. Storefront
+ids are mapped to country names in the data layer.
+
+A marketplace that KDP reports at exactly zero had no activity and is left out of
+both the pie and the legend. A tiny nonzero estimate is real and stays: Germany at
+EUR 0.07 still appears as 0.46% (or similar) even though KDP rounds it to 0.00 in
+some views. The whole Visual side scrolls vertically when the legend grows beyond
+the screen.
+
+The carousel reserves the tallest card's height, based on the largest number of
+currency lines in the month, so a two-currency card entering or leaving the
+viewport never pushes the pie up or down.
 
 ### 7.4 Sync tab
 
@@ -1495,8 +1658,9 @@ during daily use.
     an authoritative per-title converted estimate (base currency, KENP included);
     the Visual carousel uses it for ordering only. No external exchange rates and
     no invented total.
-17. **Forecast** — the linear full-month projection is the only forecast. Charts and
-    per-title dashboards stay out; Amazon Ads, if ever added, is a separate plan.
+17. **Forecast** — the linear full-month projection is the only forecast. Beyond the
+    Visual marketplace pie, charts and per-title dashboards stay out; Amazon Ads, if
+    ever added, is a separate plan.
 18. **Covers by ASIN** — Amazon's image CDN is deterministic by ASIN, so no product
     search or scrape is involved. Covers are downloaded during the unmetered sync
     and cached on disk; the Log view only ever reads the cache and falls back to a
@@ -1774,3 +1938,72 @@ context does not have to rediscover them.
 - Captured Sep–Dec 2026 EUR JSON was pushed into the app's archive and replayed on
   start, exercising the same import path a rebuild uses. Unit tests, lint, build and
   the on-device migration pass.
+
+**Visual marketplace pie (2026-12-15)**
+
+- Added **Top marketplaces** beneath the Visual carousel. The data comes from
+  `POST /reports/royalties/marketplaceOverviewV2`, whose
+  `TotalRoyaltiesInPreferredCurrency` is order royalties plus KENP already
+  converted to the account base currency. That matches the royalties dashboard, so
+  the pie includes read-heavy regions instead of understating them with native
+  order rows.
+- New `MarketplaceEstimateParser` reads the histogram; zero bins are kept so a
+  region with only a tiny page read still shows at 0%. `marketplace_estimate_month`
+  (Room version 4) stores one row per month and marketplace, replaced on re-sync.
+  The archive keeps the raw JSON under `files/kdp/marketplace/` and replays it on
+  start, alongside the title estimates.
+- `groupMarketplaceRoyalties` merges duplicate rows, drops negative totals, and
+  orders largest first with a name tie-break. `marketplaceCountryName` maps
+  storefront ids such as `Amazon.co.uk` to `United Kingdom` for the legend.
+- The pie is a Compose `Canvas` of `drawArc` slices with a thin outline. A fixed
+  twelve-colour palette keeps each region's colour stable across recompositions;
+  the dark variant is lifted for the cobalt surface. The two-column legend shows
+  the percentage in large type with the country name in small print beneath it.
+- Visual now scrolls vertically so a long legend stays reachable. The carousel
+  reserves the tallest card's height (cover, spacing and the month's maximum number
+  of currency lines), so a two-currency card scrolling in and out no longer changes
+  the page height.
+- Added `MarketplaceRoyaltyTest` and `MarketplaceEstimateParserTest` for grouping,
+  ordering, zero retention, currency fallback and country mapping. Unit tests,
+  lint, debug build and the emulator check (light and dark) pass.
+
+**Marketplace pie layout (2026-12-15)**
+
+- Percentages now use body Garamond at the title's 18 sp instead of the larger
+  Comfortaa `titleLarge`; country names keep their small label size.
+- The pie and legend are side by side: the legend is a single column to the right
+  sized to its widest row, and the pie fills the remaining width at a 1:1 ratio.
+- Marketplaces whose estimate is exactly zero are dropped before drawing, so Spain
+  and India disappear while Germany's EUR 0.07 (rounded to 0.00 by KDP in places)
+  remains. The data layer still stores every bin, including zeros.
+
+**Royalties page data-source audit (2026-12-15)**
+
+- Re-opened the live royalties page with the stored session and queried the same
+  endpoints the page's JavaScript calls. Base currency EUR, `pprAdjustmentRate` 1.0,
+  `catalogSize` 30.
+- The page is backed by four JSON endpoints plus the estimator download:
+  `marketplaceOverviewV2` (range aggregate, per marketplace),
+  `marketplaceHistogramV2` (daily, per marketplace), `table/titles` (range
+  aggregate, per title/format), `chart/tooltip/titles` (daily, per title), and
+  `view/compare` (range comparison). The estimator workbook is native order detail,
+  not the converted total.
+- `marketplaceOverviewV2` and `table/titles` are range aggregates, not daily: a
+  one-day request returns that day, a month request returns the month. The
+  `granularity: "DAY"` prop is the page's chart setting. The app fetches both per
+  calendar month and stores them in `marketplace_estimate_month` and
+  `royalty_estimate_month`.
+- The daily endpoints are not fetched. `marketplaceHistogramV2` and
+  `chart/tooltip/titles` return a whole month of days in one request, so adding
+  daily converted royalties later is one extra request per month plus a day-grain
+  table.
+- Live numbers for 1–15 December 2026: overview total €14.21 (US €12.56, UK €1.58,
+  DE €0.07, ES/IN €0.00); histogram total €14.21; table sum €14.13
+  (rounding/scope); orders workbook USD 6.88 + GBP 0.27. The US overview row is
+  6.88 orders + 6.60 KENP = 13.48 native, €12.56 converted; Detail shows only the
+  6.88 order part.
+- Confirmed the live single-day and month calls: `table/titles` for 14 December
+  returned €0.17 for a title; 1–15 December returned €3.13 for the same title.
+- Documented the endpoint inventory, granularity, field semantics and live
+  verification in §2.9; noted the month-grain gap in §3.4 and §5.3, and the daily
+  option in TODO.

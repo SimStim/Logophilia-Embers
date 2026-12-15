@@ -17,12 +17,17 @@
   connected-but-empty state instead. An HTTP 401/403 from the report endpoint is
   treated as an unambiguous refusal (`KdpException.NotAuthorized`).
 
-- [ ] **Full archive rebuild.** Estimate JSON is replayed automatically when the
-  database is missing a month, but the archived order workbooks are not yet
-  re-ingested. Add a rebuild path that replays `files/kdp/orders/*` in range order
-  when the activity tables are empty, then re-runs the estimate import.
+- [ ] **Full archive rebuild.** Estimate and marketplace JSON is replayed
+  automatically when the database is missing a month, but the archived order
+  workbooks are not yet re-ingested. Add a rebuild path that replays
+  `files/kdp/orders/*` in range order when the activity tables are empty, then
+  re-runs the estimate import.
 
-- [ ] **Marketplace-level estimates.** `POST /reports/royalties/marketplaceOverviewV2`
-  returns native and base-currency totals per marketplace. A future Detail
-  breakdown could store that alongside `summary_currency`; the carousel does not
-  need it.
+- [ ] **Daily converted royalties (only if a daily view is added).** The sync
+  fetches the royalties page's monthly aggregates only: `marketplaceOverviewV2`
+  and `table/titles`. The page's daily endpoints (`marketplaceHistogramV2` for
+  per-marketplace, `chart/tooltip/titles` for per-title) return a whole month of
+  days in one request but are not fetched. Adding them would need a day-grain
+  table alongside `marketplace_estimate_month` and `royalty_estimate_month`. No
+  current view needs this; the daily `activity_day` / `royalty_day` tables are
+  native and order-only. See PLAN §2.9 and §3.4.

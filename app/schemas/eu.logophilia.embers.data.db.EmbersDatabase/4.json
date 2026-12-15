@@ -1,0 +1,791 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 4,
+    "identityHash": "ad25b785149d8ad3b65abd6ab30beba9",
+    "entities": [
+      {
+        "tableName": "activity_day",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`date` TEXT NOT NULL, `asin` TEXT NOT NULL, `title` TEXT NOT NULL, `marketplace` TEXT NOT NULL, `paidUnits` REAL NOT NULL, `freeUnits` REAL NOT NULL, `pagesRead` REAL NOT NULL, `pagesListened` REAL NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`date`, `asin`, `marketplace`))",
+        "fields": [
+          {
+            "fieldPath": "date",
+            "columnName": "date",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "asin",
+            "columnName": "asin",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "marketplace",
+            "columnName": "marketplace",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "paidUnits",
+            "columnName": "paidUnits",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "freeUnits",
+            "columnName": "freeUnits",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pagesRead",
+            "columnName": "pagesRead",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pagesListened",
+            "columnName": "pagesListened",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "date",
+            "asin",
+            "marketplace"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_activity_day_date",
+            "unique": false,
+            "columnNames": [
+              "date"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_activity_day_date` ON `${TABLE_NAME}` (`date`)"
+          },
+          {
+            "name": "index_activity_day_asin",
+            "unique": false,
+            "columnNames": [
+              "asin"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_activity_day_asin` ON `${TABLE_NAME}` (`asin`)"
+          }
+        ]
+      },
+      {
+        "tableName": "activity_month",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`month` TEXT NOT NULL, `asin` TEXT NOT NULL, `title` TEXT NOT NULL, `marketplace` TEXT NOT NULL, `paidUnits` REAL NOT NULL, `freeUnits` REAL NOT NULL, `pagesRead` REAL NOT NULL, `pagesListened` REAL NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`month`, `asin`, `marketplace`))",
+        "fields": [
+          {
+            "fieldPath": "month",
+            "columnName": "month",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "asin",
+            "columnName": "asin",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "marketplace",
+            "columnName": "marketplace",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "paidUnits",
+            "columnName": "paidUnits",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "freeUnits",
+            "columnName": "freeUnits",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pagesRead",
+            "columnName": "pagesRead",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pagesListened",
+            "columnName": "pagesListened",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "month",
+            "asin",
+            "marketplace"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_activity_month_month",
+            "unique": false,
+            "columnNames": [
+              "month"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_activity_month_month` ON `${TABLE_NAME}` (`month`)"
+          },
+          {
+            "name": "index_activity_month_asin",
+            "unique": false,
+            "columnNames": [
+              "asin"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_activity_month_asin` ON `${TABLE_NAME}` (`asin`)"
+          }
+        ]
+      },
+      {
+        "tableName": "royalty_day",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`date` TEXT NOT NULL, `asin` TEXT NOT NULL, `title` TEXT NOT NULL, `marketplace` TEXT NOT NULL, `format` TEXT NOT NULL, `royaltyType` TEXT NOT NULL, `transactionType` TEXT NOT NULL, `currency` TEXT NOT NULL, `unitsSold` REAL NOT NULL, `unitsRefunded` REAL NOT NULL, `netUnits` REAL NOT NULL, `royalty` REAL NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`date`, `asin`, `marketplace`, `format`, `royaltyType`, `transactionType`, `currency`))",
+        "fields": [
+          {
+            "fieldPath": "date",
+            "columnName": "date",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "asin",
+            "columnName": "asin",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "marketplace",
+            "columnName": "marketplace",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "format",
+            "columnName": "format",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "royaltyType",
+            "columnName": "royaltyType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "transactionType",
+            "columnName": "transactionType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "currency",
+            "columnName": "currency",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "unitsSold",
+            "columnName": "unitsSold",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "unitsRefunded",
+            "columnName": "unitsRefunded",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "netUnits",
+            "columnName": "netUnits",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "royalty",
+            "columnName": "royalty",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "date",
+            "asin",
+            "marketplace",
+            "format",
+            "royaltyType",
+            "transactionType",
+            "currency"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_royalty_day_date",
+            "unique": false,
+            "columnNames": [
+              "date"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_royalty_day_date` ON `${TABLE_NAME}` (`date`)"
+          },
+          {
+            "name": "index_royalty_day_asin",
+            "unique": false,
+            "columnNames": [
+              "asin"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_royalty_day_asin` ON `${TABLE_NAME}` (`asin`)"
+          }
+        ]
+      },
+      {
+        "tableName": "royalty_month",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`month` TEXT NOT NULL, `asin` TEXT NOT NULL, `title` TEXT NOT NULL, `marketplace` TEXT NOT NULL, `format` TEXT NOT NULL, `royaltyType` TEXT NOT NULL, `transactionType` TEXT NOT NULL, `currency` TEXT NOT NULL, `unitsSold` REAL NOT NULL, `unitsRefunded` REAL NOT NULL, `netUnits` REAL NOT NULL, `royalty` REAL NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`month`, `asin`, `marketplace`, `format`, `royaltyType`, `transactionType`, `currency`))",
+        "fields": [
+          {
+            "fieldPath": "month",
+            "columnName": "month",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "asin",
+            "columnName": "asin",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "marketplace",
+            "columnName": "marketplace",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "format",
+            "columnName": "format",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "royaltyType",
+            "columnName": "royaltyType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "transactionType",
+            "columnName": "transactionType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "currency",
+            "columnName": "currency",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "unitsSold",
+            "columnName": "unitsSold",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "unitsRefunded",
+            "columnName": "unitsRefunded",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "netUnits",
+            "columnName": "netUnits",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "royalty",
+            "columnName": "royalty",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "month",
+            "asin",
+            "marketplace",
+            "format",
+            "royaltyType",
+            "transactionType",
+            "currency"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_royalty_month_month",
+            "unique": false,
+            "columnNames": [
+              "month"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_royalty_month_month` ON `${TABLE_NAME}` (`month`)"
+          },
+          {
+            "name": "index_royalty_month_asin",
+            "unique": false,
+            "columnNames": [
+              "asin"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_royalty_month_asin` ON `${TABLE_NAME}` (`asin`)"
+          }
+        ]
+      },
+      {
+        "tableName": "royalty_estimate_month",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`month` TEXT NOT NULL, `asin` TEXT NOT NULL, `format` TEXT NOT NULL, `currency` TEXT NOT NULL, `orderRoyalty` REAL NOT NULL, `pagesReadRoyalty` REAL NOT NULL, `totalRoyalty` REAL NOT NULL, `kenpRate` REAL NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`month`, `asin`, `format`, `currency`))",
+        "fields": [
+          {
+            "fieldPath": "month",
+            "columnName": "month",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "asin",
+            "columnName": "asin",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "format",
+            "columnName": "format",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "currency",
+            "columnName": "currency",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "orderRoyalty",
+            "columnName": "orderRoyalty",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pagesReadRoyalty",
+            "columnName": "pagesReadRoyalty",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "totalRoyalty",
+            "columnName": "totalRoyalty",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kenpRate",
+            "columnName": "kenpRate",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "month",
+            "asin",
+            "format",
+            "currency"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_royalty_estimate_month_month",
+            "unique": false,
+            "columnNames": [
+              "month"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_royalty_estimate_month_month` ON `${TABLE_NAME}` (`month`)"
+          },
+          {
+            "name": "index_royalty_estimate_month_asin",
+            "unique": false,
+            "columnNames": [
+              "asin"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_royalty_estimate_month_asin` ON `${TABLE_NAME}` (`asin`)"
+          }
+        ]
+      },
+      {
+        "tableName": "marketplace_estimate_month",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`month` TEXT NOT NULL, `marketplace` TEXT NOT NULL, `currency` TEXT NOT NULL, `amount` REAL NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`month`, `marketplace`))",
+        "fields": [
+          {
+            "fieldPath": "month",
+            "columnName": "month",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "marketplace",
+            "columnName": "marketplace",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "currency",
+            "columnName": "currency",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "amount",
+            "columnName": "amount",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "month",
+            "marketplace"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_marketplace_estimate_month_month",
+            "unique": false,
+            "columnNames": [
+              "month"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_marketplace_estimate_month_month` ON `${TABLE_NAME}` (`month`)"
+          }
+        ]
+      },
+      {
+        "tableName": "summary_month",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`month` TEXT NOT NULL, `paidUnitsEbook` REAL NOT NULL, `freeUnitsEbook` REAL NOT NULL, `netUnitsPaperback` REAL NOT NULL, `netUnitsHardcover` REAL NOT NULL, `netUnitsAudiobook` REAL NOT NULL, `kollBorrows` REAL, `kenp` REAL NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`month`))",
+        "fields": [
+          {
+            "fieldPath": "month",
+            "columnName": "month",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "paidUnitsEbook",
+            "columnName": "paidUnitsEbook",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "freeUnitsEbook",
+            "columnName": "freeUnitsEbook",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "netUnitsPaperback",
+            "columnName": "netUnitsPaperback",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "netUnitsHardcover",
+            "columnName": "netUnitsHardcover",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "netUnitsAudiobook",
+            "columnName": "netUnitsAudiobook",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kollBorrows",
+            "columnName": "kollBorrows",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "kenp",
+            "columnName": "kenp",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "month"
+          ]
+        }
+      },
+      {
+        "tableName": "summary_currency",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`month` TEXT NOT NULL, `currency` TEXT NOT NULL, `royalty` REAL NOT NULL, PRIMARY KEY(`month`, `currency`))",
+        "fields": [
+          {
+            "fieldPath": "month",
+            "columnName": "month",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "currency",
+            "columnName": "currency",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "royalty",
+            "columnName": "royalty",
+            "affinity": "REAL",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "month",
+            "currency"
+          ]
+        }
+      },
+      {
+        "tableName": "title",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`asin` TEXT NOT NULL, `title` TEXT NOT NULL, `author` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`asin`))",
+        "fields": [
+          {
+            "fieldPath": "asin",
+            "columnName": "asin",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "author",
+            "columnName": "author",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "asin"
+          ]
+        }
+      },
+      {
+        "tableName": "title_bsr",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`asin` TEXT NOT NULL, `bestPaidRank` INTEGER, `bestPaidDate` TEXT, `fetchedAt` INTEGER NOT NULL, PRIMARY KEY(`asin`))",
+        "fields": [
+          {
+            "fieldPath": "asin",
+            "columnName": "asin",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bestPaidRank",
+            "columnName": "bestPaidRank",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "bestPaidDate",
+            "columnName": "bestPaidDate",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "fetchedAt",
+            "columnName": "fetchedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "asin"
+          ]
+        }
+      },
+      {
+        "tableName": "sync_state",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `lastSyncAt` INTEGER, `oldestDayFetched` TEXT, `newestDayFetched` TEXT, `backfillComplete` INTEGER NOT NULL, `backfillNext` TEXT, `monthlySeedDone` INTEGER NOT NULL, `lastMonthlySyncAt` INTEGER, `schemaVersion` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastSyncAt",
+            "columnName": "lastSyncAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "oldestDayFetched",
+            "columnName": "oldestDayFetched",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "newestDayFetched",
+            "columnName": "newestDayFetched",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "backfillComplete",
+            "columnName": "backfillComplete",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "backfillNext",
+            "columnName": "backfillNext",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "monthlySeedDone",
+            "columnName": "monthlySeedDone",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastMonthlySyncAt",
+            "columnName": "lastMonthlySyncAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "schemaVersion",
+            "columnName": "schemaVersion",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ad25b785149d8ad3b65abd6ab30beba9')"
+    ]
+  }
+}

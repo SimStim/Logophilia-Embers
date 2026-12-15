@@ -31,6 +31,23 @@ class ReportArchiveTest {
     }
 
     @Test
+    fun `marketplace estimate files round trip separately from title estimates`() = runBlocking {
+        archive.writeEstimate("2026-12", """{"kind":"titles"}""")
+        archive.writeMarketplaceEstimate("2026-12", """{"kind":"marketplaces"}""")
+
+        assertTrue(archive.hasMarketplaceEstimate("2026-12"))
+        assertEquals(
+            listOf("2026-12"),
+            archive.archivedMarketplaceEstimateMonths(),
+        )
+        assertEquals(
+            """{"kind":"marketplaces"}""",
+            archive.readMarketplaceEstimate("2026-12"),
+        )
+        assertEquals("""{"kind":"titles"}""", archive.readEstimate("2026-12"))
+    }
+
+    @Test
     fun `order files are named by grain and requested range`() = runBlocking {
         val bytes = byteArrayOf(0x50, 0x4B, 0x03, 0x04)
         val start = LocalDate.of(2026, 9, 16)

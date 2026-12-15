@@ -39,12 +39,15 @@
     <string name="home_visual_empty">No title royalties this month.</string>
     <string name="home_carousel_previous">Previous title</string>
     <string name="home_carousel_next">Next title</string>
+    <string name="home_marketplaces_title">Top marketplaces</string>
+    <string name="home_marketplaces_note">Royalty estimates in your base currency.</string>
+    <string name="home_marketplace_unknown">Unknown marketplace</string>
     <string name="home_overview_title">Monthly Stats</string>
     <string name="home_estimate_note">Linear projection from the first %1$d of %2$d days.</string>
     <string name="home_change">Change (%)</string>
     <string name="home_row_kenp">KENP pages</string>
-    <string name="home_row_ebooks_paid">Ebooks (paid)</string>
-    <string name="home_row_ebooks_free">Ebooks (free)</string>
+    <string name="home_row_ebooks_paid">Orders (paid)</string>
+    <string name="home_row_ebooks_free">Orders (free)</string>
     <string name="home_row_royalties">Royalties</string>
     <string name="home_empty">No monthly totals yet. Connect KDP and sync to fill this in.</string>
     <string name="home_empty_connected">No KDP sales yet. If you expected totals here, check that you signed in with the account you publish under.</string>

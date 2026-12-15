@@ -14,6 +14,12 @@ data class TitleRoyaltyRow(
     val amount: Double,
 )
 
+/** One marketplace's royalty for a month, used by the Visual pie. */
+data class MarketplaceRoyaltyRow(
+    val marketplace: String,
+    val amount: Double,
+)
+
 /** Aggregated row used by the daily log: one title on one day, across marketplaces. */
 data class DayTitleRow(
     val date: String,
@@ -117,6 +123,40 @@ interface RoyaltyDao {
         """,
     )
     suspend fun titleRoyaltiesForMonth(month: String): List<TitleRoyaltyRow>
+}
+
+/**
+ * KDP's own per-marketplace estimate, already converted to the account's base
+ * currency. Unlike the native order rows, this includes KENP, so the pie can
+ * agree with the royalties dashboard instead of understating read-heavy regions.
+ */
+@Dao
+interface MarketplaceEstimateDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(rows: List<MarketplaceEstimateMonthEntity>)
+
+    @Query("DELETE FROM marketplace_estimate_month WHERE month = :month")
+    suspend fun deleteMonth(month: String)
+
+    @Query("SELECT COUNT(*) FROM marketplace_estimate_month WHERE month = :month")
+    suspend fun countForMonth(month: String): Int
+
+    @Query("SELECT COALESCE(MAX(updatedAt), 0) FROM marketplace_estimate_month")
+    fun observeLastUpdate(): Flow<Long>
+
+    /**
+     * One row per marketplace, largest first. Zero rows are kept so a region
+     * that only had a tiny page read still gets a legend entry at 0%.
+     */
+    @Query(
+        """
+        SELECT marketplace, amount
+        FROM marketplace_estimate_month
+        WHERE month = :month
+        ORDER BY amount DESC, marketplace
+        """,
+    )
+    suspend fun rowsForMonth(month: String): List<MarketplaceRoyaltyRow>
 }
 
 /**

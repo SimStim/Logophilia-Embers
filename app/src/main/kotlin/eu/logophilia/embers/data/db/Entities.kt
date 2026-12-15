@@ -121,6 +121,29 @@ data class RoyaltyEstimateMonthEntity(
     val updatedAt: Long = 0L,
 )
 
+/**
+ * One marketplace's converted royalty estimate for a month, as KDP's own
+ * royalties dashboard reports it.
+ *
+ * [amount] is `TotalRoyaltiesInPreferredCurrency`: order royalties plus KENP,
+ * already converted to the account's base currency. This is deliberately a
+ * different table from [RoyaltyMonthEntity], which holds native-currency order
+ * detail and has no KENP component. [currency] is stored so the UI can explain
+ * which base currency the pie uses.
+ */
+@Entity(
+    tableName = "marketplace_estimate_month",
+    primaryKeys = ["month", "marketplace"],
+    indices = [Index("month")],
+)
+data class MarketplaceEstimateMonthEntity(
+    val month: String,
+    val marketplace: String,
+    val currency: String,
+    val amount: Double = 0.0,
+    val updatedAt: Long = 0L,
+)
+
 @Entity(tableName = "summary_month")
 data class SummaryMonthEntity(
     @androidx.room.PrimaryKey val month: String,

@@ -91,6 +91,18 @@ class SyncEngine(
                 // A bad file must not stop the other months or the app start.
             }
         }
+        for (month in archive.archivedMarketplaceEstimateMonths()) {
+            currentCoroutineContext().ensureActive()
+            if (repository.hasMarketplaceEstimates(month)) continue
+            val body = archive.readMarketplaceEstimate(month) ?: continue
+            try {
+                repository.ingestMarketplaceEstimate(month, body)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Same tolerance as the title estimates: one bad file is skipped.
+            }
+        }
     }
 
     suspend fun sync(): SyncOutcome = mutex.withLock {
@@ -307,13 +319,16 @@ class SyncEngine(
     }
 
     /**
-     * Walks the months with activity backwards and downloads the royalties-page
-     * estimate for each one that is missing. Old months are immutable snapshots
-     * once KDP finalises them; the current and previous month are always
-     * refreshed because Amazon can still revise them.
+     * Walks the months with activity backwards and downloads the two royalties
+     * page snapshots for each one that is missing: the per-title estimates and
+     * the per-marketplace overview. Old months are immutable once KDP finalises
+     * them; the current and previous month are always refreshed because Amazon
+     * can still revise them.
      *
-     * A missing session or API error is not fatal: the estimate is an addition
-     * to the authoritative workbook data, and the next sync retries it.
+     * A missing session or API error is not fatal: these estimates are an
+     * addition to the authoritative workbook data, and the next sync retries
+     * them. The two endpoints are fetched independently so a marketplace
+     * failure cannot discard a good title estimate, or vice versa.
      */
     private suspend fun syncEstimates(today: LocalDate) {
         val archive = archive ?: return
@@ -325,15 +340,16 @@ class SyncEngine(
             .distinct()
         if (months.isEmpty()) return
 
-        val wanted = mutableListOf<YearMonth>()
+        val wantedTitles = mutableListOf<YearMonth>()
+        val wantedMarketplaces = mutableListOf<YearMonth>()
         for (month in months) {
-            val fetch = when {
-                month == current || month == previous -> true
-                else -> !archive.hasEstimate(month.toString())
+            val refresh = month == current || month == previous
+            if (refresh || !archive.hasEstimate(month.toString())) wantedTitles += month
+            if (refresh || !archive.hasMarketplaceEstimate(month.toString())) {
+                wantedMarketplaces += month
             }
-            if (fetch) wanted += month
         }
-        if (wanted.isEmpty()) return
+        if (wantedTitles.isEmpty() && wantedMarketplaces.isEmpty()) return
 
         currentCoroutineContext().ensureActive()
         val session = try {
@@ -344,25 +360,53 @@ class SyncEngine(
             return
         }
 
+        val titleMonths = wantedTitles.toHashSet()
+        val marketplaceMonths = wantedMarketplaces.toHashSet()
+        val wanted = (wantedTitles + wantedMarketplaces).distinct().sorted()
+
         for (month in wanted) {
             currentCoroutineContext().ensureActive()
-            try {
-                val body = client.downloadMonthEstimates(month, session)
-                archive.writeEstimate(month.toString(), body)
-                repository.ingestEstimate(
-                    month = month.toString(),
-                    body = body,
-                    fallbackCurrency = session.baseCurrency,
-                    kenpRate = session.kenpRate,
-                )
-            } catch (expired: KdpException.SessionExpired) {
-                // The whole session is gone; stop instead of failing each month.
-                return
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                // Keep the other months; a later sync retries this one.
+            var sessionExpired = false
+
+            if (month in titleMonths) {
+                try {
+                    val body = client.downloadMonthEstimates(month, session)
+                    archive.writeEstimate(month.toString(), body)
+                    repository.ingestEstimate(
+                        month = month.toString(),
+                        body = body,
+                        fallbackCurrency = session.baseCurrency,
+                        kenpRate = session.kenpRate,
+                    )
+                } catch (expired: KdpException.SessionExpired) {
+                    sessionExpired = true
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Keep the other months; a later sync retries this one.
+                }
             }
+
+            if (!sessionExpired && month in marketplaceMonths) {
+                try {
+                    val body = client.downloadMonthMarketplaceEstimates(month, session)
+                    archive.writeMarketplaceEstimate(month.toString(), body)
+                    repository.ingestMarketplaceEstimate(
+                        month = month.toString(),
+                        body = body,
+                        fallbackCurrency = session.baseCurrency,
+                    )
+                } catch (expired: KdpException.SessionExpired) {
+                    sessionExpired = true
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Same tolerance as the title estimate.
+                }
+            }
+
+            // The whole session is gone; stop instead of failing each month.
+            if (sessionExpired) return
         }
     }
 

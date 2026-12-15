@@ -104,6 +104,33 @@ class KdpClient(
     suspend fun downloadMonthEstimates(
         month: YearMonth,
         session: RoyaltySession,
+    ): String = downloadRoyaltiesHistogram(
+        endpoint = ESTIMATES_ENDPOINT,
+        month = month,
+        session = session,
+        includeCatalogSize = true,
+    )
+
+    /**
+     * The raw response body for one month's `marketplaceOverviewV2` request.
+     * This is the royalties dashboard's marketplace pie, in the account's base
+     * currency and including KENP, which the native order workbook cannot show.
+     */
+    suspend fun downloadMonthMarketplaceEstimates(
+        month: YearMonth,
+        session: RoyaltySession,
+    ): String = downloadRoyaltiesHistogram(
+        endpoint = MARKETPLACE_ESTIMATES_ENDPOINT,
+        month = month,
+        session = session,
+        includeCatalogSize = false,
+    )
+
+    private suspend fun downloadRoyaltiesHistogram(
+        endpoint: String,
+        month: YearMonth,
+        session: RoyaltySession,
+        includeCatalogSize: Boolean,
     ): String = withContext(Dispatchers.IO) {
         if (!networkGate()) throw KdpException.NotUnmetered
         if (cookieStore.load() == null) throw KdpException.NotConnected
@@ -116,10 +143,10 @@ class KdpClient(
             put("preferredCurrency", session.baseCurrency)
             put("kenpRate", session.kenpRate)
             put("filterBy", JSONObject())
-            put("catalogSize", session.catalogSize)
+            if (includeCatalogSize) put("catalogSize", session.catalogSize)
         }.toString()
 
-        val request = amazonRequest(ESTIMATES_ENDPOINT)
+        val request = amazonRequest(endpoint)
             .header("X-Csrf-Token", session.csrfToken)
             .header("Content-Type", "application/json")
             .header("Referer", ROYALTIES_PAGE)
@@ -299,6 +326,8 @@ class KdpClient(
             "$BASE_URL/download/report/orders/en_US/ordersReport.xslx"
         private const val ESTIMATES_ENDPOINT =
             "$BASE_URL/reports/royalties/table/titles"
+        private const val MARKETPLACE_ESTIMATES_ENDPOINT =
+            "$BASE_URL/reports/royalties/marketplaceOverviewV2"
         private const val PREFERENCES_ENDPOINT =
             "$BASE_URL/api/v2/reports/customerPreferences"
         private const val ACCOUNT_ENDPOINT =

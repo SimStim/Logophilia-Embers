@@ -129,7 +129,10 @@ Use the **Android 36** system image. The Android 37 image crashes on this machin
 When the first sync finishes, Home opens in **Detail** with the monthly tables
 (current and projected); its **Visual** side is a carousel of this month's titles,
 ranked by KDP's base-currency estimate (orders plus KENP), each with its cover and
-per-currency amounts. Log shows the daily document; tap an orders or KENP badge to
+per-currency amounts, followed by a **Top marketplaces** pie of the same month's
+royalty estimates in your base currency, with each region's percentage and country
+name in the legend.
+Log shows the daily document; tap an orders or KENP badge to
 expand it into paid orders, free orders and KENP reads, and tap anywhere else to
 put the card away. The gear opens Settings, where the theme and the startup view
 can be changed.
@@ -140,7 +143,7 @@ the capture also happens automatically when the reports page loads.
 ## Tests
 
 ```sh
-./gradlew :app:testDebugUnitTest          # parser, sync planner, home maths, covers
+./gradlew :app:testDebugUnitTest          # parsers, sync planner, home maths, covers
 ./gradlew :app:connectedDebugAndroidTest  # ingestion grain split (needs a device)
 ```
 
