@@ -326,7 +326,7 @@ private fun TitleRow(
         Spacer(Modifier.width(14.dp))
 
         Text(
-            text = row.title,
+            text = row.displayTitle,
             modifier = Modifier
                 .weight(1f)
                 .padding(end = 10.dp),
@@ -625,7 +625,7 @@ private fun previewState(): LogUiState = LogUiState(
             weekday = "Sunday",
             label = "13 December 2026",
             rows = listOf(
-                LogTitleRow("B0DCDL7173", "Federation: The Complete Cycle", 4.0, 0.0, 327.0),
+                LogTitleRow("B0DCDL7173", "Federation: The Complete Cycle", 4.0, 0.0, 327.0, bsr = 334396),
                 LogTitleRow("B0DK26Z5B2", "The Long Quiet", 0.0, 5.0, 0.0),
             ),
         ),

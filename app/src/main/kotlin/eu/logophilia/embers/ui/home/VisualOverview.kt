@@ -33,10 +33,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.logophilia.embers.R
-import eu.logophilia.embers.data.TitleBsr
 import eu.logophilia.embers.data.TitleRoyalty
 import eu.logophilia.embers.ui.components.BookCover
-import eu.logophilia.embers.ui.components.formatCount
 import eu.logophilia.embers.ui.components.formatMoney
 import kotlinx.coroutines.launch
 
@@ -73,7 +71,6 @@ private val ARROW_TOP = CONTENT_PADDING + (COVER_HEIGHT - ARROW_SIZE) / 2
 @Composable
 internal fun VisualOverview(
     titleRoyalties: List<TitleRoyalty>,
-    bsr: Map<String, TitleBsr>,
     loading: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -96,7 +93,6 @@ internal fun VisualOverview(
 
             else -> RoyaltyCarousel(
                 titleRoyalties = titleRoyalties,
-                bsr = bsr,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth(),
@@ -108,7 +104,6 @@ internal fun VisualOverview(
 @Composable
 private fun RoyaltyCarousel(
     titleRoyalties: List<TitleRoyalty>,
-    bsr: Map<String, TitleBsr>,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -133,7 +128,7 @@ private fun RoyaltyCarousel(
             modifier = Modifier.fillMaxWidth(),
         ) {
             items(titleRoyalties, key = { it.asin }) { title ->
-                TitleRoyaltyCard(title, bsr[title.asin])
+                TitleRoyaltyCard(title)
             }
         }
 
@@ -163,7 +158,7 @@ private fun RoyaltyCarousel(
 }
 
 @Composable
-private fun TitleRoyaltyCard(title: TitleRoyalty, bsr: TitleBsr?) {
+private fun TitleRoyaltyCard(title: TitleRoyalty) {
     Column(
         modifier = Modifier.width(CARD_WIDTH),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -188,18 +183,6 @@ private fun TitleRoyaltyCard(title: TitleRoyalty, bsr: TitleBsr?) {
                     maxLines = 1,
                 )
             }
-            val bestRank = bsr?.bestPaidRank
-            Text(
-                text = if (bestRank != null) {
-                    stringResource(R.string.home_bsr_best, formatCount(bestRank.toDouble()))
-                } else {
-                    stringResource(R.string.home_bsr_unavailable)
-                },
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-            )
         }
     }
 }

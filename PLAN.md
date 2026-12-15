@@ -466,7 +466,7 @@ no rows but an archived JSON is a legitimate zero-royalty month.
 
 New ASINs fetch Author Central's full history (`2009-10-01` onward) once; ASINs
 already present in this table refresh the past year. A title with no paid history
-keeps a null rank and the UI shows "BSR not available". Free-promotion days are
+keeps a null rank and the Log view appends nothing. Free-promotion days are
 ignored because their rank scale is different.
 
 ---

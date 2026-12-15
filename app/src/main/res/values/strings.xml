@@ -37,8 +37,6 @@
     <string name="home_view_current">current</string>
     <string name="home_view_projected">projected</string>
     <string name="home_visual_empty">No title royalties this month.</string>
-    <string name="home_bsr_best">Best paid BSR #%1$s</string>
-    <string name="home_bsr_unavailable">BSR not available</string>
     <string name="home_carousel_previous">Previous title</string>
     <string name="home_carousel_next">Next title</string>
     <string name="home_overview_title">Monthly Stats</string>

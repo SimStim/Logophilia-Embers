@@ -5,7 +5,7 @@ package eu.logophilia.embers.data
  *
  * A null [bestPaidRank] means Author Central answered but had no paid history
  * for the title; a missing [TitleBsr] means the title has not been checked yet.
- * Both are shown as "BSR not available".
+ * Both add no rank to the Log view's title.
  */
 data class TitleBsr(
     val asin: String,

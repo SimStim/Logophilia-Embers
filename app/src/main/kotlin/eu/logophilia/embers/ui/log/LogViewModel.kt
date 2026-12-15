@@ -42,7 +42,8 @@ class LogViewModel(
         repository.observeMonths(),
         selectedMonth,
         olderMonthsLoaded,
-    ) { rows, rawMonths, pinned, extra ->
+        repository.observeBsr(),
+    ) { rows, rawMonths, pinned, extra, bsr ->
         val months = rawMonths.mapNotNull { raw ->
             runCatching { YearMonth.parse(raw) }.getOrNull()
         }
@@ -64,11 +65,12 @@ class LogViewModel(
         } else {
             rows.filter { row -> prefixes.any { row.date.startsWith(it) } }
         }
+        val bsrByAsin = bsr.associate { it.asin to it.bestPaidRank }
         LogUiState(
             loading = false,
             months = months,
             selectedMonth = active,
-            days = visible.toSections(),
+            days = visible.toSections(bsrByAsin),
             hasMoreOlder = active != null && anchorIndex + loadedCount < months.size,
             loadedMonthCount = loadedCount,
         )
@@ -89,7 +91,9 @@ class LogViewModel(
         olderMonthsLoaded.value += 1
     }
 
-    private fun List<DayTitleRow>.toSections(): List<LogDaySection> =
+    private fun List<DayTitleRow>.toSections(
+        bsrByAsin: Map<String, Int?>,
+    ): List<LogDaySection> =
         groupBy { it.date }
             .mapNotNull { (rawDate, dayRows) ->
                 val date = runCatching { LocalDate.parse(rawDate) }.getOrNull() ?: return@mapNotNull null
@@ -105,6 +109,7 @@ class LogViewModel(
                                 paidUnits = row.paidUnits,
                                 freeUnits = row.freeUnits,
                                 pages = row.pages,
+                                bsr = bsrByAsin[row.asin],
                             )
                         }
                         .sortedWith(

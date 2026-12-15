@@ -5,7 +5,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import eu.logophilia.embers.data.EmbersRepository
 import eu.logophilia.embers.data.MonthlyOverview
-import eu.logophilia.embers.data.TitleBsr
 import eu.logophilia.embers.data.TitleRoyalty
 import eu.logophilia.embers.data.db.EmbersDatabase
 import java.time.YearMonth
@@ -19,7 +18,6 @@ data class HomeUiState(
     val loading: Boolean = true,
     val overview: MonthlyOverview? = null,
     val titleRoyalties: List<TitleRoyalty> = emptyList(),
-    val bsr: Map<String, TitleBsr> = emptyMap(),
 ) {
     val isEmpty: Boolean get() = !loading && (overview?.isEmpty != false)
 }
@@ -30,22 +28,20 @@ class HomeViewModel(
 ) : ViewModel() {
 
     /**
-     * Recomputes the monthly totals whenever sync state, the estimate table, or
-     * the Sales Rank table changes, so both a finished sync and an archive
-     * import refresh the dashboard without reopening the app.
+     * Recomputes the monthly totals whenever sync state or the estimate table
+     * changes, so both a finished sync and an archive import refresh the
+     * dashboard without reopening the app.
      */
     val state: StateFlow<HomeUiState> = combine(
         database.syncStateDao().observe(),
         database.royaltyEstimateDao().observeLastUpdate(),
-        repository.observeBsr(),
-    ) { _, _, bsr -> bsr }
-        .map { bsr ->
+    ) { _, _ -> Unit }
+        .map {
             val current = YearMonth.now()
             HomeUiState(
                 loading = false,
                 overview = repository.monthlyOverview(current),
                 titleRoyalties = repository.monthlyTitleRoyalties(current),
-                bsr = bsr.associateBy { it.asin },
             )
         }
         .stateIn(
