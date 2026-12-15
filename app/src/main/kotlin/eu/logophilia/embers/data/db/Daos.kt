@@ -20,6 +20,16 @@ data class MarketplaceRoyaltyRow(
     val amount: Double,
 )
 
+/**
+ * One marketplace's native total for a month. Null means the snapshot predates
+ * native capture, so the Detail table can fall back to the workbook instead of
+ * treating the month as zero.
+ */
+data class MarketplaceNativeRow(
+    val marketplace: String,
+    val nativeAmount: Double?,
+)
+
 /** The month's converted royalties split into order sales and KENP reads. */
 data class RoyaltySplitRow(
     val orders: Double,
@@ -163,6 +173,21 @@ interface MarketplaceEstimateDao {
         """,
     )
     suspend fun rowsForMonth(month: String): List<MarketplaceRoyaltyRow>
+
+    /**
+     * The month's storefront-native totals, including print and KENP. Unlike
+     * the per-title rows, these are the unrounded aggregate KDP shows on the
+     * dashboard, so they are what the Detail table reports. A null amount is an
+     * old snapshot, not a zero month.
+     */
+    @Query(
+        """
+        SELECT marketplace, nativeAmount
+        FROM marketplace_estimate_month
+        WHERE month = :month
+        """,
+    )
+    suspend fun nativeRowsForMonth(month: String): List<MarketplaceNativeRow>
 
     /**
      * The month's converted total split into order sales and KENP reads. Both

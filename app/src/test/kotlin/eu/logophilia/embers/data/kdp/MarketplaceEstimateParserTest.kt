@@ -1,6 +1,7 @@
 package eu.logophilia.embers.data.kdp
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -63,15 +64,23 @@ class MarketplaceEstimateParserTest {
         assertEquals(13.48, report.rows[0].amount, 0.0001)
         assertEquals(6.88, report.rows[0].orderAmount, 0.0001)
         assertEquals(6.6, report.rows[0].pagesReadAmount, 0.0001)
+        assertEquals(13.48, report.rows[0].nativeAmount!!, 0.0001)
+        assertEquals(6.88, report.rows[0].nativeOrderAmount!!, 0.0001)
+        assertEquals(6.6, report.rows[0].nativePagesReadAmount!!, 0.0001)
         assertEquals(1.69, report.rows[1].amount, 0.0001)
-        // Only the total is present here, so the native components give the
-        // proportional split.
+        // Only the converted total is present here, so the native components
+        // give the proportional split. The native total is still exact.
         assertEquals(0.3483, report.rows[1].orderAmount, 0.001)
         assertEquals(1.3417, report.rows[1].pagesReadAmount, 0.001)
+        assertEquals(1.31, report.rows[1].nativeAmount!!, 0.0001)
+        assertEquals(0.27, report.rows[1].nativeOrderAmount!!, 0.0001)
+        assertEquals(1.04, report.rows[1].nativePagesReadAmount!!, 0.0001)
         assertEquals(0.07, report.rows[2].amount, 0.0001)
         assertEquals(0.07, report.rows[2].orderAmount, 0.0001)
         assertEquals(0.0, report.rows[2].pagesReadAmount, 0.0001)
+        assertNull(report.rows[2].nativeAmount)
         assertEquals(0.0, report.rows[3].amount, 0.0001)
+        assertNull(report.rows[3].nativeAmount)
         assertTrue(report.warnings.isEmpty())
     }
 

@@ -15,6 +15,10 @@ data class ParsedMarketplaceEstimate(
     val amount: Double,
     val orderAmount: Double,
     val pagesReadAmount: Double,
+    /** The storefront's own total, including print and KENP; null when absent. */
+    val nativeAmount: Double? = null,
+    val nativeOrderAmount: Double? = null,
+    val nativePagesReadAmount: Double? = null,
 )
 
 data class ParsedMarketplaceEstimateReport(
@@ -55,6 +59,7 @@ class MarketplaceEstimateParser {
 
         val warnings = mutableListOf<String>()
         val totals = LinkedHashMap<String, PreferredRoyalties>()
+        val nativeTotals = LinkedHashMap<String, NativeMarketplaceRoyalties>()
         val data = histogram.optJSONArray("data") ?: JSONArray()
 
         for (index in 0 until data.length()) {
@@ -70,17 +75,24 @@ class MarketplaceEstimateParser {
                 warnings += "Marketplace $marketplace had no preferred-currency total"
             }
             totals[marketplace] = (totals[marketplace] ?: PreferredRoyalties.ZERO) + (royalties ?: PreferredRoyalties.ZERO)
+            values.nativeMarketplaceRoyalties()?.let { native ->
+                nativeTotals[marketplace] = (nativeTotals[marketplace] ?: NativeMarketplaceRoyalties.ZERO) + native
+            }
         }
 
         return ParsedMarketplaceEstimateReport(
             month = month,
             currency = currency,
             rows = totals.map { (marketplace, royalties) ->
+                val native = nativeTotals[marketplace]
                 ParsedMarketplaceEstimate(
                     marketplace = marketplace,
                     amount = royalties.total,
                     orderAmount = royalties.orders,
                     pagesReadAmount = royalties.pagesRead,
+                    nativeAmount = native?.total,
+                    nativeOrderAmount = native?.orders,
+                    nativePagesReadAmount = native?.pagesRead,
                 )
             },
             warnings = warnings,
@@ -101,6 +113,28 @@ private data class PreferredRoyalties(
 
     companion object {
         val ZERO = PreferredRoyalties(0.0, 0.0)
+    }
+}
+
+/**
+ * The same marketplace totals in the storefront's own currency. This is the
+ * number the royalties dashboard puts under "Total royalties" and the one the
+ * Detail table needs; summing per-title rows instead would lose the cents that
+ * KDP rounds away per title.
+ */
+private data class NativeMarketplaceRoyalties(
+    val total: Double,
+    val orders: Double,
+    val pagesRead: Double,
+) {
+    operator fun plus(other: NativeMarketplaceRoyalties) = NativeMarketplaceRoyalties(
+        total = total + other.total,
+        orders = orders + other.orders,
+        pagesRead = pagesRead + other.pagesRead,
+    )
+
+    companion object {
+        val ZERO = NativeMarketplaceRoyalties(0.0, 0.0, 0.0)
     }
 }
 
@@ -146,6 +180,27 @@ private fun JSONObject.preferredRoyalties(): PreferredRoyalties? {
     }
 
     return PreferredRoyalties(orders ?: 0.0, pages ?: 0.0)
+}
+
+/**
+ * Reads `TotalMarketplaceRoyalties` and its shares. A component KDP omitted is
+ * derived from the total; when the total itself is absent, the components are
+ * summed. Null means the response carried no native figure at all, which is
+ * different from a genuine zero and keeps old snapshots out of the native path.
+ */
+private fun JSONObject.nativeMarketplaceRoyalties(): NativeMarketplaceRoyalties? {
+    val total = optDoubleOrNull("TotalMarketplaceRoyalties")
+    val orders = optDoubleOrNull("MarketplaceDigitalRoyalties")
+    val pages = optDoubleOrNull("MarketplacePagesReadRoyalties")
+    if (total == null && orders == null && pages == null) return null
+
+    val orderShare = orders ?: if (total != null) (total - (pages ?: 0.0)) else 0.0
+    val pagesShare = pages ?: if (total != null) (total - (orders ?: 0.0)) else 0.0
+    return NativeMarketplaceRoyalties(
+        total = total ?: (orderShare + pagesShare),
+        orders = orderShare,
+        pagesRead = pagesShare,
+    )
 }
 
 private fun JSONObject.optDoubleOrNull(name: String): Double? =

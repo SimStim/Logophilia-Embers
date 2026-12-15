@@ -430,9 +430,11 @@ For 1–15 December 2026:
 
 The US overview row is the clearest proof that these are different metrics:
 native `MarketplaceDigitalRoyalties` 6.88 + `MarketplacePagesReadRoyalties` 6.60 =
-`TotalMarketplaceRoyalties` 13.48, converted to €12.56. The Detail row shows only
-the 6.88 order component. The UK is 0.27 orders + 1.04 KENP = 1.31 native, €1.58
-converted; Detail shows only 0.27.
+`TotalMarketplaceRoyalties` 13.48, converted to €12.56. The Detail table now uses
+that native total. The orders workbook only has the 6.88 digital-retail component,
+so it remains the fallback for months captured before the native columns existed.
+The UK is 0.27 orders + 1.04 KENP = 1.31 native, €1.58 converted; the workbook has
+only 0.27.
 
 The estimator workbook's `Summary` row is 6.88 / 0.27, the same native order
 figures. The page's €14.21 is not in that workbook; it comes from the JSON
@@ -856,6 +858,9 @@ the account base currency:
 | `amount` | REAL | `TotalRoyaltiesInPreferredCurrency` (orders + KENP) |
 | `orderAmount` | REAL | `MarketplaceDigitalRoyaltiesInPreferredCurrency` share |
 | `pagesReadAmount` | REAL | `MarketplacePagesReadRoyaltiesInPreferredCurrency` share |
+| `nativeAmount` | REAL | `TotalMarketplaceRoyalties`, the storefront's own total; null before v7 |
+| `nativeOrderAmount` | REAL | `MarketplaceDigitalRoyalties` native share |
+| `nativePagesReadAmount` | REAL | `MarketplacePagesReadRoyalties` native share |
 | `updatedAt` | INTEGER | epoch ms |
 
 Sourced from `POST /reports/royalties/marketplaceOverviewV2`. The value is the one
@@ -873,6 +878,14 @@ totals agree exactly; the per-title estimate is not used for the split. KDP omit
 a component that is zero, so the parser fills the missing side from the total. A
 row that carries only a total falls back to a proportional split by the native
 components, or order-only when those are absent too.
+
+`nativeAmount` is the same marketplace total in its own currency, including print
+and KENP. The Detail table sums these rows by currency, which reproduces the
+royalties dashboard's per-currency totals exactly; the per-title rows are rounded
+per title and lose a few cents when summed. Native columns are nullable because
+snapshots captured before v7 did not have them. When a month has no native data,
+Detail falls back to the workbook's `summary_currency` (digital-retail only); a
+month with captured native zeros is a genuine zero and does not fall back.
 
 `title_marketplace_estimate_month` — the per-title native amounts under the Visual
 carousel:
@@ -2121,10 +2134,31 @@ context does not have to rediscover them.
 - Live numbers for 1–15 December 2026: overview total €14.21 (US €12.56, UK €1.58,
   DE €0.07, ES/IN €0.00); histogram total €14.21; table sum €14.13
   (rounding/scope); orders workbook USD 6.88 + GBP 0.27. The US overview row is
-  6.88 orders + 6.60 KENP = 13.48 native, €12.56 converted; Detail shows only the
-  6.88 order part.
+  6.88 orders + 6.60 KENP = 13.48 native, €12.56 converted. Detail showed only the
+  6.88 order part at this point; the fix is recorded below.
 - Confirmed the live single-day and month calls: `table/titles` for 14 December
   returned €0.17 for a title; 1–15 December returned €3.13 for the same title.
 - Documented the endpoint inventory, granularity, field semantics and live
   verification in §2.9; noted the month-grain gap in §3.4 and §5.3, and the daily
   option in TODO.
+
+**Detail royalties source (2026-12-15)**
+
+- Home/Detail's royalty lines were reading `summary_currency`, the estimator
+  workbook's digital-retail column. They now read the same
+  `marketplaceOverviewV2` snapshot as the pies, summing each storefront's
+  `TotalMarketplaceRoyalties` by native currency, so print and KENP are included.
+  The unit rows above them (KENP, orders paid, orders free) still come from the
+  workbook, which is their only source.
+- Room version 7 adds nullable `nativeAmount`, `nativeOrderAmount` and
+  `nativePagesReadAmount` to `marketplace_estimate_month` via `MIGRATION_6_7`.
+  Snapshots captured before v7 fall back to the workbook rather than showing a
+  false zero; a captured native zero is a real zero and does not fall back.
+- Re-fetched and ingested November and December 2026 live. Detail now shows USD
+  66.71 → 13.48 (20.21%), GBP 1.15 → 1.31 (113.91%) and EUR 0.10 → 0.07 (70%),
+  matching the royalties dashboard. December's Spain and India rows stay hidden
+  because they are zero.
+- `MarketplaceEstimateParser` tests cover the native total and shares, a missing
+  native block and a genuine native zero. `ReportIngestorTest` covers the native
+  Detail totals and the workbook fallback. Unit tests, lint, debug build and the
+  emulator (Detail and Visual) pass.

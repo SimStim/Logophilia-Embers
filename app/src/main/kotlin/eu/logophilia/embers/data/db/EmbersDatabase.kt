@@ -22,7 +22,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TitleBsrEntity::class,
         SyncStateEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 abstract class EmbersDatabase : RoomDatabase() {
@@ -172,6 +172,31 @@ abstract class EmbersDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Version 7 keeps the storefront's own total alongside the converted
+         * one in the marketplace overview snapshot. The columns are nullable:
+         * existing snapshots have no native total, so the Detail table can fall
+         * back to the workbook instead of treating an old row as a zero month.
+         * The next sync refreshes the current and previous months, which are
+         * the only ones the Detail table shows.
+         */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `marketplace_estimate_month` " +
+                        "ADD COLUMN `nativeAmount` REAL",
+                )
+                db.execSQL(
+                    "ALTER TABLE `marketplace_estimate_month` " +
+                        "ADD COLUMN `nativeOrderAmount` REAL",
+                )
+                db.execSQL(
+                    "ALTER TABLE `marketplace_estimate_month` " +
+                        "ADD COLUMN `nativePagesReadAmount` REAL",
+                )
+            }
+        }
+
         fun build(context: Context): EmbersDatabase =
             Room.databaseBuilder(context.applicationContext, EmbersDatabase::class.java, NAME)
                 .addMigrations(
@@ -180,6 +205,7 @@ abstract class EmbersDatabase : RoomDatabase() {
                     MIGRATION_3_4,
                     MIGRATION_4_5,
                     MIGRATION_5_6,
+                    MIGRATION_6_7,
                 )
                 .build()
     }

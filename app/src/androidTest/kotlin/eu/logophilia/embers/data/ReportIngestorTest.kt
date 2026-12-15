@@ -4,11 +4,13 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import eu.logophilia.embers.data.db.EmbersDatabase
+import eu.logophilia.embers.data.db.SummaryCurrencyEntity
 import eu.logophilia.embers.data.kdp.Grain
 import eu.logophilia.embers.data.kdp.ParsedKenp
 import eu.logophilia.embers.data.kdp.ParsedOrder
 import eu.logophilia.embers.data.kdp.ParsedReport
 import eu.logophilia.embers.data.kdp.ParsedSummary
+import java.time.YearMonth
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -123,6 +125,52 @@ class ReportIngestorTest {
         assertTrue(rows.any { it.asin == "B000000002" && it.currency == "USD" })
         assertTrue(rows.any { it.asin == "B000000001" && it.currency == "GBP" })
     }
+
+    @Test
+    fun monthlyOverviewRoyaltiesUseNativeMarketplaceTotals() = runBlocking {
+        ingestor.ingestMarketplaceEstimate("2026-12", marketplaceBody)
+
+        val overview = EmbersRepository(db).monthlyOverview(YearMonth.of(2026, 12))
+
+        assertEquals(
+            mapOf("USD" to 13.48, "GBP" to 1.31, "EUR" to 0.07),
+            overview.current.royalties,
+        )
+    }
+
+    @Test
+    fun monthlyOverviewFallsBackToWorkbookWithoutNativeSnapshot() = runBlocking {
+        db.summaryDao().upsertCurrencies(
+            listOf(SummaryCurrencyEntity("2026-12", "USD", 6.88)),
+        )
+
+        val overview = EmbersRepository(db).monthlyOverview(YearMonth.of(2026, 12))
+
+        assertEquals(mapOf("USD" to 6.88), overview.current.royalties)
+    }
+
+    private val marketplaceBody = """
+        {"histogram":{"data":[
+          {"bin":"Amazon.com","values":{
+            "TotalRoyaltiesInPreferredCurrency":12.56,
+            "TotalMarketplaceRoyalties":13.48,
+            "MarketplaceDigitalRoyalties":6.88,
+            "MarketplacePagesReadRoyalties":6.6
+          }},
+          {"bin":"Amazon.co.uk","values":{
+            "TotalRoyaltiesInPreferredCurrency":1.58,
+            "TotalMarketplaceRoyalties":1.31,
+            "MarketplaceDigitalRoyalties":0.27,
+            "MarketplacePagesReadRoyalties":1.04
+          }},
+          {"bin":"Amazon.de","values":{
+            "TotalRoyaltiesInPreferredCurrency":0.07,
+            "TotalMarketplaceRoyalties":0.07,
+            "MarketplaceDigitalRoyalties":0.0,
+            "MarketplacePagesReadRoyalties":0.07
+          }}
+        ],"props":{"preferredCurrency":"EUR"}}}
+    """.trimIndent()
 
     private fun titleMarketplaceBody(asin: String, amount: Double) = """
         {

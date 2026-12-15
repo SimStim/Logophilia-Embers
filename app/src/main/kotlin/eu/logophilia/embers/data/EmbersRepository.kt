@@ -201,14 +201,38 @@ class EmbersRepository(val database: EmbersDatabase) {
 
     private suspend fun totalsFor(month: String): MonthlyTotals {
         val summary = database.summaryDao().month(month)
-        val royalties = database.summaryDao().currenciesFor(month)
-            .filter { it.royalty != 0.0 }
-            .associate { it.currency to it.royalty }
         return MonthlyTotals(
             paidEbooks = summary?.paidUnitsEbook ?: 0.0,
             freeEbooks = summary?.freeUnitsEbook ?: 0.0,
             kenp = summary?.kenp ?: 0.0,
-            royalties = royalties,
+            royalties = royaltiesFor(month),
         )
+    }
+
+    /**
+     * Native royalties by currency, from the royalties dashboard's marketplace
+     * overview. The workbook's Summary sheet only carries the digital-retail
+     * column, so it understates every month with print or KENP. The overview's
+     * `TotalMarketplaceRoyalties` is the dashboard's own total, including both,
+     * and its unrounded per-marketplace values add up to the figure the user
+     * sees. Old snapshots have no native column; for those, and only those, the
+     * workbook remains the fallback.
+     */
+    private suspend fun royaltiesFor(month: String): Map<String, Double> {
+        val native = database.marketplaceEstimateDao().nativeRowsForMonth(month)
+        if (native.any { it.nativeAmount != null }) {
+            return native.mapNotNull { row ->
+                val amount = row.nativeAmount ?: return@mapNotNull null
+                val currency = marketplaceCurrency(row.marketplace) ?: return@mapNotNull null
+                currency to amount
+            }
+                .groupBy { it.first }
+                .mapValues { (_, entries) -> entries.sumOf { it.second } }
+                .filterValues { it != 0.0 }
+        }
+
+        return database.summaryDao().currenciesFor(month)
+            .filter { it.royalty != 0.0 }
+            .associate { it.currency to it.royalty }
     }
 }

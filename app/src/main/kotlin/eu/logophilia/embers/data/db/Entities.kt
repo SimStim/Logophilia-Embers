@@ -133,6 +133,12 @@ data class RoyaltyEstimateMonthEntity(
  * different table from [RoyaltyMonthEntity], which holds native-currency order
  * detail and has no KENP component. [currency] is stored so the UI can explain
  * which base currency the pies use.
+ *
+ * [nativeAmount] is `TotalMarketplaceRoyalties`: the same total in the
+ * storefront's own currency, including print and KENP. It is nullable because
+ * snapshots captured before version 7 do not have it; the Detail table falls
+ * back to the workbook for those months rather than inventing a native total.
+ * The native shares let a future split be shown without another request.
  */
 @Entity(
     tableName = "marketplace_estimate_month",
@@ -146,6 +152,9 @@ data class MarketplaceEstimateMonthEntity(
     val amount: Double = 0.0,
     val orderAmount: Double = 0.0,
     val pagesReadAmount: Double = 0.0,
+    val nativeAmount: Double? = null,
+    val nativeOrderAmount: Double? = null,
+    val nativePagesReadAmount: Double? = null,
     val updatedAt: Long = 0L,
 )
 

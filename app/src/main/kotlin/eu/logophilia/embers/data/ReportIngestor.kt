@@ -97,6 +97,9 @@ class ReportIngestor(private val db: EmbersDatabase) {
                 amount = row.amount,
                 orderAmount = row.orderAmount,
                 pagesReadAmount = row.pagesReadAmount,
+                nativeAmount = row.nativeAmount,
+                nativeOrderAmount = row.nativeOrderAmount,
+                nativePagesReadAmount = row.nativePagesReadAmount,
                 updatedAt = now,
             )
         }
