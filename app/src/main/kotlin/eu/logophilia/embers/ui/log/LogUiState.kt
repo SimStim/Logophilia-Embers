@@ -9,11 +9,9 @@ data class LogTitleRow(
     val freeUnits: Double,
     val pages: Double,
     val bsr: Int? = null,
+    val bsrDate: LocalDate? = null,
 ) {
     val units: Double get() = paidUnits + freeUnits
-
-    /** The title followed by `#rank` when a best paid rank is known. */
-    val displayTitle: String get() = if (bsr == null) title else "$title #$bsr"
 }
 
 data class LogDaySection(

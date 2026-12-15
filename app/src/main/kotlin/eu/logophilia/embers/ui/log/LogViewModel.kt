@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import eu.logophilia.embers.R
 import eu.logophilia.embers.data.EmbersRepository
+import eu.logophilia.embers.data.TitleBsr
 import eu.logophilia.embers.data.db.DayTitleRow
 import java.time.LocalDate
 import java.time.YearMonth
@@ -65,7 +66,7 @@ class LogViewModel(
         } else {
             rows.filter { row -> prefixes.any { row.date.startsWith(it) } }
         }
-        val bsrByAsin = bsr.associate { it.asin to it.bestPaidRank }
+        val bsrByAsin = bsr.associateBy { it.asin }
         LogUiState(
             loading = false,
             months = months,
@@ -92,7 +93,7 @@ class LogViewModel(
     }
 
     private fun List<DayTitleRow>.toSections(
-        bsrByAsin: Map<String, Int?>,
+        bsrByAsin: Map<String, TitleBsr>,
     ): List<LogDaySection> =
         groupBy { it.date }
             .mapNotNull { (rawDate, dayRows) ->
@@ -103,13 +104,16 @@ class LogViewModel(
                     label = date.format(labelFormat),
                     rows = dayRows
                         .map { row ->
+                            val bsr = bsrByAsin[row.asin]
                             LogTitleRow(
                                 asin = row.asin,
                                 title = row.title,
                                 paidUnits = row.paidUnits,
                                 freeUnits = row.freeUnits,
                                 pages = row.pages,
-                                bsr = bsrByAsin[row.asin],
+                                bsr = bsr?.bestPaidRank,
+                                bsrDate = bsr?.bestPaidDate
+                                    ?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
                             )
                         }
                         .sortedWith(

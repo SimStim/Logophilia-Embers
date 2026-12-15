@@ -47,7 +47,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -68,6 +73,7 @@ import eu.logophilia.embers.ui.theme.LocalEmbersDarkTheme
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Locale
 
 @Composable
@@ -115,11 +121,20 @@ fun LogScreen(
     // badges themselves.
     var openDetailsKey by remember { mutableStateOf<String?>(null) }
     var openAnchorBounds by remember { mutableStateOf<IntRect?>(null) }
+    // The BSR suffix has its own small popover. Only one popover is open at a
+    // time; the anchor bounds tell an outside tap from a tap on the suffix.
+    var openBsrKey by remember { mutableStateOf<String?>(null) }
+    var openBsrAnchorBounds by remember { mutableStateOf<IntRect?>(null) }
     val windowCoordinates = remember { WindowCoordinates() }
 
     fun closeDetails() {
         openDetailsKey = null
         openAnchorBounds = null
+    }
+
+    fun closeBsr() {
+        openBsrKey = null
+        openBsrAnchorBounds = null
     }
 
     LaunchedEffect(listState) {
@@ -128,11 +143,13 @@ fun LogScreen(
                 if (scrolling) {
                     userScrolled = true
                     closeDetails()
+                    closeBsr()
                 }
             }
     }
     LaunchedEffect(state.selectedMonth) {
         closeDetails()
+        closeBsr()
     }
 
     // The "older month" footer sits just above the privacy note; when it comes
@@ -164,17 +181,21 @@ fun LogScreen(
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         if (event.type != PointerEventType.Press) continue
-                        if (openDetailsKey == null) continue
+                        if (openDetailsKey == null && openBsrKey == null) continue
                         val position = event.changes.firstOrNull()?.position ?: continue
                         val windowPosition =
                             windowCoordinates.value?.localToWindow(position) ?: continue
-                        val bounds = openAnchorBounds
-                        val onBadges = bounds != null &&
+                        val bounds =
+                            if (openDetailsKey != null) openAnchorBounds else openBsrAnchorBounds
+                        val onAnchor = bounds != null &&
                             windowPosition.x >= bounds.left &&
                             windowPosition.x <= bounds.right &&
                             windowPosition.y >= bounds.top &&
                             windowPosition.y <= bounds.bottom
-                        if (!onBadges) closeDetails()
+                        if (!onAnchor) {
+                            closeDetails()
+                            closeBsr()
+                        }
                     }
                 }
             },
@@ -220,12 +241,19 @@ fun LogScreen(
                         DayCard(
                             day = day,
                             openDetailsKey = openDetailsKey,
+                            openBsrKey = openBsrKey,
                             onChipClick = { key ->
+                                closeBsr()
                                 if (openDetailsKey != key) openAnchorBounds = null
                                 openDetailsKey = key
                             },
                             onAnchorBounds = { key, bounds ->
                                 if (openDetailsKey == key) openAnchorBounds = bounds
+                            },
+                            onBsrClick = { key, bounds ->
+                                closeDetails()
+                                openBsrKey = key
+                                openBsrAnchorBounds = bounds
                             },
                         )
                     }
@@ -266,8 +294,10 @@ fun LogScreen(
 private fun DayCard(
     day: LogDaySection,
     openDetailsKey: String?,
+    openBsrKey: String?,
     onChipClick: (String) -> Unit,
     onAnchorBounds: (String, IntRect) -> Unit,
+    onBsrClick: (String, IntRect) -> Unit,
 ) {
     Card(
         shape = RoundedCornerShape(20.dp),
@@ -302,8 +332,10 @@ private fun DayCard(
                     TitleRow(
                         row = row,
                         detailsOpen = openDetailsKey == key,
+                        bsrOpen = openBsrKey == key,
                         onChipClick = { onChipClick(key) },
                         onAnchorBounds = { bounds -> onAnchorBounds(key, bounds) },
+                        onBsrClick = { bounds -> onBsrClick(key, bounds) },
                     )
                 }
             }
@@ -315,8 +347,10 @@ private fun DayCard(
 private fun TitleRow(
     row: LogTitleRow,
     detailsOpen: Boolean,
+    bsrOpen: Boolean,
     onChipClick: () -> Unit,
     onAnchorBounds: (IntRect) -> Unit,
+    onBsrClick: (IntRect) -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -325,14 +359,50 @@ private fun TitleRow(
         BookCover(asin = row.asin, title = row.title)
         Spacer(Modifier.width(14.dp))
 
-        Text(
-            text = row.displayTitle,
+        // The rank is a link inside the title paragraph so it wraps with the
+        // title. The popup is anchored to the paragraph's bounds.
+        val titleCoordinates = remember { WindowCoordinates() }
+        val linkColor = MaterialTheme.colorScheme.primary
+        val bsr = row.bsr
+        val titleText = buildAnnotatedString {
+            append(row.title)
+            if (bsr != null) {
+                append(" ")
+                withLink(
+                    LinkAnnotation.Clickable(
+                        tag = "bsr",
+                        styles = TextLinkStyles(style = SpanStyle(color = linkColor)),
+                    ) { _ ->
+                        titleCoordinates.value?.boundsInWindow()?.let { bounds ->
+                            onBsrClick(
+                                IntRect(
+                                    left = bounds.left.toInt(),
+                                    top = bounds.top.toInt(),
+                                    right = bounds.right.toInt(),
+                                    bottom = bounds.bottom.toInt(),
+                                ),
+                            )
+                        }
+                    },
+                ) {
+                    append("#$bsr")
+                }
+            }
+        }
+
+        Box(
             modifier = Modifier
                 .weight(1f)
-                .padding(end = 10.dp),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+                .padding(end = 10.dp)
+                .onGloballyPositioned { titleCoordinates.value = it },
+        ) {
+            Text(
+                text = titleText,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (bsrOpen) BsrDatePopup(row)
+        }
 
         // Both chips are one target: either opens the same details card, and
         // the popup is standing on their shared column.
@@ -391,7 +461,7 @@ private class WindowCoordinates {
 private fun MetricDetailsPopup(row: LogTitleRow) {
     val density = LocalDensity.current
     val positionProvider = remember(density) {
-        MetricDetailsPositionProvider(
+        DetailsPositionProvider(
             gap = with(density) { 8.dp.roundToPx() },
             margin = with(density) { 8.dp.roundToPx() },
         )
@@ -454,11 +524,52 @@ private fun MetricDetailLine(text: String) {
     )
 }
 
+/** The small card that says when the best paid Sales Rank was reached. */
+@Composable
+private fun BsrDatePopup(row: LogTitleRow) {
+    val date = row.bsrDate ?: return
+    val formatted = remember(date) {
+        date.format(
+            DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG)
+                .withLocale(Locale.getDefault()),
+        )
+    }
+    val density = LocalDensity.current
+    val positionProvider = remember(density) {
+        DetailsPositionProvider(
+            gap = with(density) { 8.dp.roundToPx() },
+            margin = with(density) { 8.dp.roundToPx() },
+        )
+    }
+
+    Popup(
+        popupPositionProvider = positionProvider,
+        properties = PopupProperties(focusable = false),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shadowElevation = 6.dp,
+            border = BorderStroke(
+                width = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+            ),
+        ) {
+            Text(
+                text = stringResource(R.string.log_bsr_highest_on, formatted),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            )
+        }
+    }
+}
+
 /**
- * Prefer the space just above the chips, right-aligned to them; fall back below
+ * Prefer the space just above the anchor, right-aligned to it; fall back below
  * or to the nearest edge so the card is never clipped by the window.
  */
-private class MetricDetailsPositionProvider(
+private class DetailsPositionProvider(
     private val gap: Int,
     private val margin: Int,
 ) : PopupPositionProvider {
@@ -625,7 +736,7 @@ private fun previewState(): LogUiState = LogUiState(
             weekday = "Sunday",
             label = "13 December 2026",
             rows = listOf(
-                LogTitleRow("B0DCDL7173", "Federation: The Complete Cycle", 4.0, 0.0, 327.0, bsr = 334396),
+                LogTitleRow("B0DCDL7173", "Federation: The Complete Cycle", 4.0, 0.0, 327.0, bsr = 334396, bsrDate = LocalDate.of(2026, 11, 26)),
                 LogTitleRow("B0DK26Z5B2", "The Long Quiet", 0.0, 5.0, 0.0),
             ),
         ),

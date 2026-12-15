@@ -99,6 +99,7 @@
         <item quantity="other">%1$s KENP reads</item>
     </plurals>
     <string name="metric_details_open">Show details</string>
+    <string name="log_bsr_highest_on">Highest BSR on %1$s</string>
 
     <!-- =========================================================== Sync ===== -->
     <string name="sync_now">Sync now</string>
