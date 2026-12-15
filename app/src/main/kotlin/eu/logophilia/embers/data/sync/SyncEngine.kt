@@ -108,6 +108,20 @@ class SyncEngine(
                 // Same tolerance as the title estimates: one bad file is skipped.
             }
         }
+        for (month in archive.archivedTitleMarketplaceMonths()) {
+            currentCoroutineContext().ensureActive()
+            if (repository.hasTitleMarketplaceEstimates(month)) continue
+            for (marketplace in archive.archivedTitleMarketplaces(month)) {
+                val body = archive.readTitleMarketplaceEstimate(month, marketplace) ?: continue
+                try {
+                    repository.ingestTitleMarketplaceEstimate(month, marketplace, body)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // One bad storefront file must not block the other months.
+                }
+            }
+        }
     }
 
     suspend fun sync(): SyncOutcome = mutex.withLock {
@@ -347,14 +361,29 @@ class SyncEngine(
 
         val wantedTitles = mutableListOf<YearMonth>()
         val wantedMarketplaces = mutableListOf<YearMonth>()
+        val wantedTitleMarketplaces = mutableListOf<YearMonth>()
         for (month in months) {
             val refresh = month == current || month == previous
             if (refresh || !archive.hasEstimate(month.toString())) wantedTitles += month
             if (refresh || !archive.hasMarketplaceEstimate(month.toString())) {
                 wantedMarketplaces += month
             }
+            val archivedStores = archive.archivedTitleMarketplaces(month.toString())
+            val knownStores = repository.marketplaceNamesForMonth(month.toString())
+            if (refresh ||
+                !repository.hasTitleMarketplaceEstimates(month.toString()) ||
+                archivedStores.isEmpty() ||
+                archivedStores.size < knownStores.size
+            ) {
+                wantedTitleMarketplaces += month
+            }
         }
-        if (wantedTitles.isEmpty() && wantedMarketplaces.isEmpty()) return
+        if (wantedTitles.isEmpty() &&
+            wantedMarketplaces.isEmpty() &&
+            wantedTitleMarketplaces.isEmpty()
+        ) {
+            return
+        }
 
         currentCoroutineContext().ensureActive()
         val session = try {
@@ -367,11 +396,15 @@ class SyncEngine(
 
         val titleMonths = wantedTitles.toHashSet()
         val marketplaceMonths = wantedMarketplaces.toHashSet()
-        val wanted = (wantedTitles + wantedMarketplaces).distinct().sorted()
+        val titleMarketplaceMonths = wantedTitleMarketplaces.toHashSet()
+        val wanted = (wantedTitles + wantedMarketplaces + wantedTitleMarketplaces)
+            .distinct()
+            .sorted()
 
         for (month in wanted) {
             currentCoroutineContext().ensureActive()
             var sessionExpired = false
+            val refresh = month == current || month == previous
 
             if (month in titleMonths) {
                 try {
@@ -407,6 +440,43 @@ class SyncEngine(
                     throw cancelled
                 } catch (_: Exception) {
                     // Same tolerance as the title estimate.
+                }
+            }
+
+            if (!sessionExpired && month in titleMarketplaceMonths) {
+                val marketplaces = repository.marketplaceNamesForMonth(month.toString())
+                for (marketplace in marketplaces) {
+                    currentCoroutineContext().ensureActive()
+                    if (!refresh &&
+                        archive.hasTitleMarketplaceEstimate(month.toString(), marketplace)
+                    ) {
+                        continue
+                    }
+                    try {
+                        val body = client.downloadMonthTitleMarketplaceEstimates(
+                            month = month,
+                            marketplace = marketplace,
+                            session = session,
+                        )
+                        archive.writeTitleMarketplaceEstimate(
+                            month = month.toString(),
+                            marketplace = marketplace,
+                            body = body,
+                        )
+                        repository.ingestTitleMarketplaceEstimate(
+                            month = month.toString(),
+                            marketplace = marketplace,
+                            body = body,
+                            fallbackCurrency = session.baseCurrency,
+                        )
+                    } catch (expired: KdpException.SessionExpired) {
+                        sessionExpired = true
+                        break
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // Keep the other storefronts; the next sync retries this one.
+                    }
                 }
             }
 

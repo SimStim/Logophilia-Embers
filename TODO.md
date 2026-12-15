@@ -24,8 +24,9 @@
   re-runs the estimate import.
 
 - [ ] **Daily converted royalties (only if a daily view is added).** The sync
-  fetches the royalties page's monthly aggregates only: `marketplaceOverviewV2`
-  and `table/titles`. The page's daily endpoints (`marketplaceHistogramV2` for
+  fetches the royalties page's monthly aggregates only: `marketplaceOverviewV2`,
+  `table/titles`, and `table/titles` filtered once per storefront for native
+  per-title amounts. The page's daily endpoints (`marketplaceHistogramV2` for
   per-marketplace, `chart/tooltip/titles` for per-title) return a whole month of
   days in one request but are not fetched. Adding them would need a day-grain
   table alongside `marketplace_estimate_month` and `royalty_estimate_month`. No

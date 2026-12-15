@@ -15,13 +15,14 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RoyaltyMonthEntity::class,
         RoyaltyEstimateMonthEntity::class,
         MarketplaceEstimateMonthEntity::class,
+        TitleMarketplaceEstimateMonthEntity::class,
         SummaryMonthEntity::class,
         SummaryCurrencyEntity::class,
         TitleEntity::class,
         TitleBsrEntity::class,
         SyncStateEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class EmbersDatabase : RoomDatabase() {
@@ -29,6 +30,7 @@ abstract class EmbersDatabase : RoomDatabase() {
     abstract fun royaltyDao(): RoyaltyDao
     abstract fun royaltyEstimateDao(): RoyaltyEstimateDao
     abstract fun marketplaceEstimateDao(): MarketplaceEstimateDao
+    abstract fun titleMarketplaceEstimateDao(): TitleMarketplaceEstimateDao
     abstract fun summaryDao(): SummaryDao
     abstract fun titleDao(): TitleDao
     abstract fun titleBsrDao(): TitleBsrDao
@@ -136,9 +138,49 @@ abstract class EmbersDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Version 6 adds the native-currency per-title marketplace estimates.
+         * The table starts empty; the next sync fills the current and previous
+         * months, and the archive replay backfills older captured months.
+         */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `title_marketplace_estimate_month` (
+                        `month` TEXT NOT NULL,
+                        `asin` TEXT NOT NULL,
+                        `marketplace` TEXT NOT NULL,
+                        `currency` TEXT NOT NULL,
+                        `amount` REAL NOT NULL,
+                        `orderAmount` REAL NOT NULL,
+                        `pagesReadAmount` REAL NOT NULL,
+                        `convertedAmount` REAL NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`month`, `asin`, `marketplace`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_title_marketplace_estimate_month_month` " +
+                        "ON `title_marketplace_estimate_month` (`month`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_title_marketplace_estimate_month_asin` " +
+                        "ON `title_marketplace_estimate_month` (`asin`)",
+                )
+            }
+        }
+
         fun build(context: Context): EmbersDatabase =
             Room.databaseBuilder(context.applicationContext, EmbersDatabase::class.java, NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(
+                    MIGRATION_1_2,
+                    MIGRATION_2_3,
+                    MIGRATION_3_4,
+                    MIGRATION_4_5,
+                    MIGRATION_5_6,
+                )
                 .build()
     }
 }

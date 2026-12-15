@@ -10,10 +10,9 @@ data class CurrencyAmount(
 /**
  * One title in the Visual carousel.
  *
- * [amounts] are the native per-currency order royalties, kept because they are
- * a useful region-by-region performance signal. [rankAmount] is the sort key:
- * when KDP's converted estimate exists it is orders plus pages read in the
- * account's base currency; otherwise it falls back to the absolute native sum.
+ * [amounts] are the native per-currency royalty totals, orders plus KENP, as
+ * the royalties dashboard shows them. [rankAmount] is the sort key: KDP's
+ * converted per-title estimate in the account's base currency.
  */
 data class TitleRoyalty(
     val asin: String,
@@ -23,38 +22,56 @@ data class TitleRoyalty(
 )
 
 /**
- * Combines the native-currency order rows with the base-currency estimate rows
- * into one entry per title.
+ * Combines three snapshots into one entry per title.
  *
- * A title that has native rows keeps showing those currencies. A KENP-only
- * title has no native rows, so its estimate (already in the base currency) is
- * what the card displays. Ranking always uses the estimate when one exists.
- * Ties fall back to title so the carousel order is stable.
+ * [native] is the preferred display source: one amount per storefront currency
+ * from the royalties page's per-marketplace title table, including KENP. When a
+ * month predates that table, [rows] (the native order workbook) is the display
+ * fallback. A title with neither, such as a KENP-only title from an old sync,
+ * falls back to its converted estimate so it is not dropped.
+ *
+ * Ranking always uses the converted [estimates] when the month has them. A
+ * title missing from an otherwise populated estimate ranks last rather than
+ * mixing a native sum into a converted order. Only a month with no estimates at
+ * all falls back to the absolute native sum. Ties fall back to title so the
+ * carousel order is stable.
  */
 internal fun groupTitleRoyalties(
     rows: List<TitleRoyaltyRow>,
     estimates: List<TitleRoyaltyRow> = emptyList(),
+    native: List<TitleRoyaltyRow> = emptyList(),
 ): List<TitleRoyalty> {
-    val nativeByAsin = rows.groupBy { it.asin }
+    val orderByAsin = rows.groupBy { it.asin }
+    val nativeByAsin = native.groupBy { it.asin }
     val estimateByAsin = estimates.groupBy { it.asin }
+    val estimatesAvailable = estimateByAsin.isNotEmpty()
 
-    return (nativeByAsin.keys + estimateByAsin.keys)
+    return (orderByAsin.keys + nativeByAsin.keys + estimateByAsin.keys)
         .mapNotNull { asin ->
-            val native = nativeByAsin[asin].orEmpty()
+            val orders = orderByAsin[asin].orEmpty()
+            val nativeAmounts = nativeByAsin[asin].orEmpty()
             val estimate = estimateByAsin[asin].orEmpty()
-            val display = if (native.isNotEmpty()) native else estimate
+            val display = when {
+                nativeAmounts.isNotEmpty() -> nativeAmounts
+                orders.isNotEmpty() -> orders
+                else -> estimate
+            }
             if (display.isEmpty()) return@mapNotNull null
+            val title = nativeAmounts.firstOrNull()?.title
+                ?: orders.firstOrNull()?.title
+                ?: estimate.first().title
 
             TitleRoyalty(
                 asin = asin,
-                title = (native.firstOrNull() ?: estimate.first()).title,
+                title = title,
                 amounts = display
                     .sortedByDescending { it.amount }
                     .map { CurrencyAmount(it.currency, it.amount) },
-                rankAmount = if (estimate.isNotEmpty()) {
-                    estimate.sumOf { it.amount }
-                } else {
-                    native.sumOf { it.amount }
+                rankAmount = when {
+                    estimate.isNotEmpty() -> estimate.sumOf { it.amount }
+                    estimatesAvailable -> 0.0
+                    nativeAmounts.isNotEmpty() -> nativeAmounts.sumOf { it.amount }
+                    else -> orders.sumOf { it.amount }
                 },
             )
         }

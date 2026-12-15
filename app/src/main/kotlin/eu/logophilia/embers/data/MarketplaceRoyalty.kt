@@ -46,6 +46,45 @@ internal fun groupMarketplaceRoyalties(
 internal fun marketplaceCountryName(marketplace: String): String =
     MARKETPLACE_COUNTRIES[marketplace] ?: marketplace
 
+/**
+ * The currency a storefront's native royalty amounts are denominated in. KDP's
+ * `TotalMarketplaceRoyalties` is not converted, so a per-title amount can only
+ * be labelled correctly when the marketplace is known. An unknown storefront
+ * returns null rather than guessing the account's base currency.
+ */
+internal fun marketplaceCurrency(marketplace: String): String? =
+    MARKETPLACE_CURRENCIES[marketplace]
+
+private val MARKETPLACE_CURRENCIES = mapOf(
+    "Amazon.com" to "USD",
+    "Amazon.ca" to "CAD",
+    "Amazon.com.mx" to "MXN",
+    "Amazon.com.br" to "BRL",
+    "Amazon.co.uk" to "GBP",
+    "Amazon.de" to "EUR",
+    "Amazon.fr" to "EUR",
+    "Amazon.it" to "EUR",
+    "Amazon.es" to "EUR",
+    "Amazon.nl" to "EUR",
+    "Amazon.se" to "SEK",
+    "Amazon.pl" to "PLN",
+    "Amazon.com.be" to "EUR",
+    "Amazon.ie" to "EUR",
+    "Amazon.co.jp" to "JPY",
+    "Amazon.in" to "INR",
+    "Amazon.com.au" to "AUD",
+    "Amazon.sg" to "SGD",
+    "Amazon.ae" to "AED",
+    "Amazon.sa" to "SAR",
+    "Amazon.com.tr" to "TRY",
+    "Amazon.eg" to "EGP",
+    "Amazon.co.za" to "ZAR",
+    "CreateSpace US" to "USD",
+    "CreateSpace UK" to "GBP",
+    "CreateSpace DE" to "EUR",
+    "CreateSpace JP" to "JPY",
+)
+
 private val MARKETPLACE_COUNTRIES = mapOf(
     "Amazon.com" to "United States",
     "Amazon.ca" to "Canada",

@@ -32,15 +32,17 @@ class HomeViewModel(
 ) : ViewModel() {
 
     /**
-     * Recomputes the monthly totals whenever sync state or the estimate table
-     * changes, so both a finished sync and an archive import refresh the
-     * dashboard without reopening the app.
+     * Recomputes the monthly totals whenever sync state or any estimate table
+     * changes, so a finished sync and an archive import both refresh the
+     * dashboard without reopening the app. The native title-marketplace table
+     * drives the carousel, so it is observed alongside the converted estimates.
      */
     val state: StateFlow<HomeUiState> = combine(
         database.syncStateDao().observe(),
         database.royaltyEstimateDao().observeLastUpdate(),
         database.marketplaceEstimateDao().observeLastUpdate(),
-    ) { _, _, _ -> Unit }
+        database.titleMarketplaceEstimateDao().observeLastUpdate(),
+    ) { _, _, _, _ -> Unit }
         .map {
             val current = YearMonth.now()
             HomeUiState(

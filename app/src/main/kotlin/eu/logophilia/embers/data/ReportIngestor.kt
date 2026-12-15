@@ -11,13 +11,16 @@ import eu.logophilia.embers.data.db.RoyaltyMonthEntity
 import eu.logophilia.embers.data.db.SummaryCurrencyEntity
 import eu.logophilia.embers.data.db.SummaryMonthEntity
 import eu.logophilia.embers.data.db.TitleEntity
+import eu.logophilia.embers.data.db.TitleMarketplaceEstimateMonthEntity
 import eu.logophilia.embers.data.kdp.Grain
 import eu.logophilia.embers.data.kdp.KdpWorkbookParser
 import eu.logophilia.embers.data.kdp.MarketplaceEstimateParser
 import eu.logophilia.embers.data.kdp.ParsedEstimateReport
 import eu.logophilia.embers.data.kdp.ParsedMarketplaceEstimateReport
 import eu.logophilia.embers.data.kdp.ParsedReport
+import eu.logophilia.embers.data.kdp.ParsedTitleMarketplaceEstimateReport
 import eu.logophilia.embers.data.kdp.RoyaltyEstimateParser
+import eu.logophilia.embers.data.kdp.TitleMarketplaceEstimateParser
 import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -34,6 +37,7 @@ class ReportIngestor(private val db: EmbersDatabase) {
     private val parser = KdpWorkbookParser()
     private val estimateParser = RoyaltyEstimateParser()
     private val marketplaceEstimateParser = MarketplaceEstimateParser()
+    private val titleMarketplaceEstimateParser = TitleMarketplaceEstimateParser()
 
     /**
      * Replaces one month's converted estimates with the given raw JSON. Re-sync
@@ -100,6 +104,47 @@ class ReportIngestor(private val db: EmbersDatabase) {
         db.withTransaction {
             db.marketplaceEstimateDao().deleteMonth(month)
             if (rows.isNotEmpty()) db.marketplaceEstimateDao().upsert(rows)
+        }
+        report
+    }
+
+    /**
+     * Replaces one marketplace's native-currency title estimates for a month.
+     * Only that marketplace's rows are deleted: each marketplace is a separate
+     * `table/titles` request, and one failed request must not erase the others.
+     */
+    suspend fun ingestTitleMarketplaceEstimate(
+        month: String,
+        marketplace: String,
+        body: String,
+        fallbackCurrency: String? = null,
+    ): ParsedTitleMarketplaceEstimateReport = withContext(Dispatchers.IO) {
+        val report = titleMarketplaceEstimateParser.parse(
+            month = month,
+            marketplace = marketplace,
+            body = body,
+            fallbackCurrency = fallbackCurrency,
+        )
+        if (report.currency.isBlank()) return@withContext report
+
+        val now = System.currentTimeMillis()
+        val rows = report.rows.map { row ->
+            TitleMarketplaceEstimateMonthEntity(
+                month = row.month,
+                asin = row.asin,
+                marketplace = row.marketplace,
+                currency = row.currency,
+                amount = row.amount,
+                orderAmount = row.orderAmount,
+                pagesReadAmount = row.pagesReadAmount,
+                convertedAmount = row.convertedAmount,
+                updatedAt = now,
+            )
+        }
+
+        db.withTransaction {
+            db.titleMarketplaceEstimateDao().deleteMarketplace(month, marketplace)
+            if (rows.isNotEmpty()) db.titleMarketplaceEstimateDao().upsert(rows)
         }
         report
     }

@@ -6,6 +6,7 @@ import eu.logophilia.embers.data.db.TitleBsrEntity
 import eu.logophilia.embers.data.kdp.ParsedEstimateReport
 import eu.logophilia.embers.data.kdp.ParsedMarketplaceEstimateReport
 import eu.logophilia.embers.data.kdp.ParsedReport
+import eu.logophilia.embers.data.kdp.ParsedTitleMarketplaceEstimateReport
 import java.io.InputStream
 import java.time.LocalDate
 import java.time.YearMonth
@@ -81,6 +82,19 @@ class EmbersRepository(val database: EmbersDatabase) {
     ): ParsedMarketplaceEstimateReport =
         ingestor.ingestMarketplaceEstimate(month, body, fallbackCurrency)
 
+    suspend fun ingestTitleMarketplaceEstimate(
+        month: String,
+        marketplace: String,
+        body: String,
+        fallbackCurrency: String? = null,
+    ): ParsedTitleMarketplaceEstimateReport =
+        ingestor.ingestTitleMarketplaceEstimate(
+            month = month,
+            marketplace = marketplace,
+            body = body,
+            fallbackCurrency = fallbackCurrency,
+        )
+
     /** Months with orders or reads, newest first; the estimate walk uses these. */
     suspend fun monthsWithActivity(): List<String> = database.activityDao().monthsWithActivity()
 
@@ -94,20 +108,28 @@ class EmbersRepository(val database: EmbersDatabase) {
     suspend fun hasMarketplaceComponents(month: String): Boolean =
         database.marketplaceEstimateDao().countMissingComponents(month) == 0
 
+    suspend fun hasTitleMarketplaceEstimates(month: String): Boolean =
+        database.titleMarketplaceEstimateDao().countForMonth(month) > 0
+
+    /** Storefronts the month's marketplace overview reported, including zero rows. */
+    suspend fun marketplaceNamesForMonth(month: String): List<String> =
+        database.marketplaceEstimateDao().rowsForMonth(month).map { it.marketplace }
+
     /**
      * The current month's per-title royalties.
      *
-     * Display stays in the native currencies when orders exist, because those
-     * show how each region performed. Ranking uses KDP's converted estimate
-     * (orders plus pages read) when it has been synced, so a KENP-only title can
-     * take its rightful place. Months without estimates keep the old absolute
-     * native sum.
+     * Display comes from the royalties page's per-marketplace title estimates:
+     * native currency, orders plus KENP, so a KENP-only title still shows the
+     * dollars and pounds it earned. The order workbook is only a fallback for
+     * months captured before that table existed. Ranking uses KDP's converted
+     * estimate, which is the only authoritative cross-currency total.
      */
     suspend fun monthlyTitleRoyalties(current: YearMonth = YearMonth.now()): List<TitleRoyalty> {
         val month = current.toString()
         return groupTitleRoyalties(
             rows = database.royaltyDao().titleRoyaltiesForMonth(month),
             estimates = database.royaltyEstimateDao().titleEstimatesForMonth(month),
+            native = database.titleMarketplaceEstimateDao().titleAmountsForMonth(month),
         )
     }
 

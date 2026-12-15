@@ -149,6 +149,33 @@ data class MarketplaceEstimateMonthEntity(
     val updatedAt: Long = 0L,
 )
 
+/**
+ * One title's native-currency estimate in one marketplace for a month.
+ *
+ * [amount] is `TotalMarketplaceRoyalties`: order royalties plus KENP in the
+ * storefront's own currency. [orderAmount] and [pagesReadAmount] are its two
+ * shares. [convertedAmount] is the same row in the account's base currency,
+ * kept so the storefront split and the carousel rank can be reconciled. This is
+ * the source of the native amounts under the Visual carousel's covers; the
+ * order workbook only has the order share and cannot show a KENP-only title.
+ */
+@Entity(
+    tableName = "title_marketplace_estimate_month",
+    primaryKeys = ["month", "asin", "marketplace"],
+    indices = [Index("month"), Index("asin")],
+)
+data class TitleMarketplaceEstimateMonthEntity(
+    val month: String,
+    val asin: String,
+    val marketplace: String,
+    val currency: String,
+    val amount: Double = 0.0,
+    val orderAmount: Double = 0.0,
+    val pagesReadAmount: Double = 0.0,
+    val convertedAmount: Double = 0.0,
+    val updatedAt: Long = 0L,
+)
+
 @Entity(tableName = "summary_month")
 data class SummaryMonthEntity(
     @androidx.room.PrimaryKey val month: String,

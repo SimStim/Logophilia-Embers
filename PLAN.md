@@ -874,7 +874,32 @@ a component that is zero, so the parser fills the missing side from the total. A
 row that carries only a total falls back to a proportional split by the native
 components, or order-only when those are absent too.
 
-Both converted-estimate tables are **month-grain**. The page's daily endpoints
+`title_marketplace_estimate_month` — the per-title native amounts under the Visual
+carousel:
+
+| column | type | notes |
+|---|---|---|
+| `month` | TEXT | `YYYY-MM`; part of PK |
+| `asin` | TEXT | part of PK |
+| `marketplace` | TEXT | storefront id, e.g. `Amazon.com`; part of PK |
+| `currency` | TEXT | the storefront's native currency, e.g. `USD` |
+| `amount` | REAL | `TotalMarketplaceRoyalties` (orders + KENP) |
+| `orderAmount` | REAL | `MarketplaceDigitalRoyalties` share |
+| `pagesReadAmount` | REAL | `MarketplacePagesReadRoyalties` share |
+| `convertedAmount` | REAL | `TotalRoyalties`, the same row in the base currency |
+| `updatedAt` | INTEGER | epoch ms |
+
+Sourced from `POST /reports/royalties/table/titles` once per marketplace, with
+`filterBy: {"MARKETPLACE": ["Amazon.com"]}`. The unfiltered table mixes native
+currencies, so it cannot label a per-title figure; the filtered response gives
+the storefront's own `TotalMarketplaceRoyalties` and its KENP share. This is what
+the royalties page shows under a title, and it is the only source that can give a
+KENP-only title a native amount (`USD 5.08` and `GBP 0.86` for one book) instead
+of a converted estimate. Rows are replaced per marketplace on re-sync; one failed
+storefront does not erase the others. Zero rows are kept in the snapshot and
+filtered by the read query.
+
+The converted-estimate tables are **month-grain**. The page's daily endpoints
 (`marketplaceHistogramV2`, `chart/tooltip/titles`) are not stored: no current view
 needs a daily converted royalty. If one ever does, those endpoints return a whole
 month of days in one request (see §2.9), and a day-grain table would sit alongside
@@ -1260,15 +1285,20 @@ horizontal carousel, one card per title:
 - Order is by the base-currency estimate when it has been synced: order royalties
   plus pages-read royalties, added into one number by Amazon. This is the only
   authoritative cross-currency total available, and it is what makes a KENP-only
-  title rank correctly. Months without estimates fall back to the old absolute
-  native sum. Ties fall back to the title, so the order never jitters between
-  recompositions or syncs.
+  title rank correctly. The native amounts under the cover are display-only and
+  never influence the order. If a title is missing while other titles have
+  estimates, it ranks last rather than mixing a native sum into the order; only a
+  month with no estimates at all falls back to the absolute native sum. Ties fall
+  back to the title, so the order never jitters between recompositions or syncs.
 - A card is the cached cover at 1:1.6 (120×192 dp), with the month's royalties
-  beneath it in body copy, one line per currency (`USD 1.48`). Native amounts stay
-  split by currency, the same rule as the tables, because they indicate regional
-  performance. A KENP-only title has no native row, so its card shows the estimate
-  in the base currency. Tapping the cover opens the same full-window viewer as the
-  Log rows; another tap dismisses it.
+  beneath it in body copy, one line per currency (`USD 5.08`, `GBP 0.86`). Native
+  amounts stay split by currency, the same rule as the tables, because they
+  indicate regional performance. They come from the royalties page's
+  per-marketplace `table/titles` snapshot, which includes KENP, so a KENP-only
+  title shows the dollars and pounds it actually earned rather than a converted
+  estimate. The order workbook is only a fallback for months captured before that
+  snapshot existed. Tapping the cover opens the same full-window viewer as the Log
+  rows; another tap dismisses it.
 - Titles with no royalty this month are left out rather than padded with zeros.
 - Arrows overlay each edge while there is more to scroll and step one card at a
   time; the row is also swipeable. Both ends carry a 48 dp gutter so an arrow does
@@ -2016,6 +2046,43 @@ context does not have to rediscover them.
 - Tests cover the component split, the omitted-side case and the proportional
   fallback. Unit tests, lint, debug build and the emulator check (light and dark)
   pass.
+
+**Carousel ranking audit (2026-12-15)**
+
+- Confirmed the Visual carousel already sorts by KDP's per-title converted
+  estimate (`table/titles` → `royalty_estimate_month`), not by the orders
+  workbook. The cards' native per-currency amounts are display-only and never
+  decide the order. (They were later changed from order-only workbook rows to the
+  royalties page's KENP-inclusive native totals; see the entry below.) Example
+  from the stored month: the second card showed USD 1.97 but ranked above the USD
+  1.48 card because its EUR estimate was 3.13 versus 1.38.
+- Tightened the one mixed case: when a month has estimates but a particular title
+  is missing from that response, the title now ranks last instead of being ranked
+  by its native-currency sum. A month with no estimates at all still falls back
+  to the native sum. Added a test with a large CAD native amount below a small
+  EUR estimate.
+
+**Native carousel amounts (2026-12-15)**
+
+- The Visual carousel now displays the royalties page's native per-title amounts,
+  including KENP, instead of the order workbook's order-only figures. The first
+  card shows `USD 5.08` and `GBP 0.86` rather than `EUR 5.77`; a mixed title shows
+  `USD 3.37` rather than `USD 1.97`.
+- `table/titles` is fetched once per marketplace with
+  `filterBy: {"MARKETPLACE": [...]}`. The filtered response carries
+  `TotalMarketplaceRoyalties`, `MarketplaceDigitalRoyalties` and
+  `MarketplacePagesReadRoyalties` in that storefront's currency, plus
+  `TotalRoyalties` converted.
+- Room version 6 adds `title_marketplace_estimate_month` via `MIGRATION_5_6`.
+  The raw responses are archived under `files/kdp/title-marketplaces/<month>/`
+  and replayed on start. Each storefront's rows are replaced independently, so a
+  failed request cannot erase the others.
+- The unfiltered converted estimate remains the ranking key. Display falls back to
+  the order workbook only when a month has no per-marketplace snapshot, and to the
+  converted estimate when a title has neither.
+- New `TitleMarketplaceEstimateParser` tests cover the native total, an omitted
+  zero component, format aggregation, a components-only row and a converted-only
+  row that is skipped. Unit tests, lint, debug build and the emulator check pass.
 
 **Royalties page data-source audit (2026-12-15)**
 

@@ -234,6 +234,54 @@ interface RoyaltyEstimateDao {
     suspend fun titleEstimatesForMonth(month: String): List<TitleRoyaltyRow>
 }
 
+/**
+ * Native-currency title estimates, one row per title and marketplace for a
+ * month. These are the amounts the royalties dashboard shows under a title,
+ * including its KENP share, so the Visual carousel can display dollars, pounds
+ * and euros side by side without deriving anything from the order workbook.
+ */
+@Dao
+interface TitleMarketplaceEstimateDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(rows: List<TitleMarketplaceEstimateMonthEntity>)
+
+    @Query(
+        """
+        DELETE FROM title_marketplace_estimate_month
+        WHERE month = :month AND marketplace = :marketplace
+        """,
+    )
+    suspend fun deleteMarketplace(month: String, marketplace: String)
+
+    @Query("SELECT COUNT(*) FROM title_marketplace_estimate_month WHERE month = :month")
+    suspend fun countForMonth(month: String): Int
+
+    @Query("SELECT COALESCE(MAX(updatedAt), 0) FROM title_marketplace_estimate_month")
+    fun observeLastUpdate(): Flow<Long>
+
+    /**
+     * One row per title and native currency, largest first. The title name
+     * comes from the workbook-derived title table, so a title that only ever
+     * appeared as KENP still has a label. Zero rows are filtered out; a title
+     * with no positive amount in any marketplace is left out of the carousel.
+     */
+    @Query(
+        """
+        SELECT e.asin AS asin,
+               COALESCE(MAX(t.title), e.asin) AS title,
+               e.currency AS currency,
+               SUM(e.amount) AS amount
+        FROM title_marketplace_estimate_month e
+        LEFT JOIN title t ON t.asin = e.asin
+        WHERE e.month = :month
+        GROUP BY e.asin, e.currency
+        HAVING SUM(e.amount) > 0
+        ORDER BY amount DESC
+        """,
+    )
+    suspend fun titleAmountsForMonth(month: String): List<TitleRoyaltyRow>
+}
+
 @Dao
 interface SummaryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)

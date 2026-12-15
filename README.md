@@ -127,12 +127,14 @@ Use the **Android 36** system image. The Android 37 image crashes on this machin
    on mobile data; use an unmetered connection.
 
 When the first sync finishes, Home opens in **Detail** with the monthly tables
-(current and projected); its **Visual** side is a carousel of this month's titles,
-ranked by KDP's base-currency estimate (orders plus KENP), each with its cover and
-per-currency amounts, followed by a **Top marketplaces** pie of the same month's
-royalty estimates in your base currency and a **Royalty sources** pie splitting
-them into Kindle+ reads and order sales, with each share's percentage and label in
-the legend.
+(current and projected). Its **Visual** side is a carousel of this month's titles,
+ranked by KDP's base-currency estimate (orders plus KENP). The native
+per-currency amounts under each cover are display-only and do not affect the
+order; they are the royalties page's own storefront totals, including KENP, so a
+KENP-only title still shows the dollars and pounds it earned. Below the carousel
+are two pies: **Top marketplaces**, the same month's royalty estimates by region,
+and **Royalty sources**, splitting them into Kindle+ reads and order sales, each
+with percentages and labels in the legend.
 Log shows the daily document; tap an orders or KENP badge to
 expand it into paid orders, free orders and KENP reads, and tap anywhere else to
 put the card away. The gear opens Settings, where the theme and the startup view

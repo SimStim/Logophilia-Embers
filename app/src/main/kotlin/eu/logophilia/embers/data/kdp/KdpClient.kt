@@ -14,6 +14,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import org.json.JSONArray
 import org.json.JSONObject
 
 sealed class KdpException(message: String) : Exception(message) {
@@ -126,11 +127,29 @@ class KdpClient(
         includeCatalogSize = false,
     )
 
+    /**
+     * One marketplace's slice of `table/titles`, in that storefront's native
+     * currency. The unfiltered table mixes currencies, so this is the only way
+     * to label a per-title amount correctly.
+     */
+    suspend fun downloadMonthTitleMarketplaceEstimates(
+        month: YearMonth,
+        marketplace: String,
+        session: RoyaltySession,
+    ): String = downloadRoyaltiesHistogram(
+        endpoint = ESTIMATES_ENDPOINT,
+        month = month,
+        session = session,
+        includeCatalogSize = true,
+        filterBy = JSONObject().put("MARKETPLACE", JSONArray().put(marketplace)),
+    )
+
     private suspend fun downloadRoyaltiesHistogram(
         endpoint: String,
         month: YearMonth,
         session: RoyaltySession,
         includeCatalogSize: Boolean,
+        filterBy: JSONObject = JSONObject(),
     ): String = withContext(Dispatchers.IO) {
         if (!networkGate()) throw KdpException.NotUnmetered
         if (cookieStore.load() == null) throw KdpException.NotConnected
@@ -142,7 +161,7 @@ class KdpClient(
             put("endDate", "${end}T23:59:59Z")
             put("preferredCurrency", session.baseCurrency)
             put("kenpRate", session.kenpRate)
-            put("filterBy", JSONObject())
+            put("filterBy", filterBy)
             if (includeCatalogSize) put("catalogSize", session.catalogSize)
         }.toString()
 

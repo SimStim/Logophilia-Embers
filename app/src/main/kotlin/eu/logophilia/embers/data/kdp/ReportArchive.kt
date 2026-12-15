@@ -13,6 +13,7 @@ import kotlinx.coroutines.withContext
  * files/kdp/
  *   estimates/2026-12.json                  (royalties table/titles response)
  *   marketplace/2026-12.json                (marketplaceOverviewV2 response)
+ *   title-marketplaces/2026-12/Amazon.com.json (table/titles filtered by store)
  *   orders/month-2026-11-01_2026-12-14.xlsx (monthly generic report)
  *   orders/day-2026-09-16_2026-12-14.xlsx   (90-day or incremental window)
  * ```
@@ -26,6 +27,7 @@ class ReportArchive(root: File) {
 
     private val estimatesDir = File(root, "estimates")
     private val marketplaceDir = File(root, "marketplace")
+    private val titleMarketplaceDir = File(root, "title-marketplaces")
     private val ordersDir = File(root, "orders")
 
     suspend fun hasEstimate(month: String): Boolean = withContext(Dispatchers.IO) {
@@ -70,6 +72,51 @@ class ReportArchive(root: File) {
             .toList()
     }
 
+    suspend fun hasTitleMarketplaceEstimate(month: String, marketplace: String): Boolean =
+        withContext(Dispatchers.IO) {
+            titleMarketplaceFile(month, marketplace).isFile
+        }
+
+    suspend fun writeTitleMarketplaceEstimate(
+        month: String,
+        marketplace: String,
+        body: String,
+    ) = withContext(Dispatchers.IO) {
+        writeAtomically(
+            titleMarketplaceFile(month, marketplace),
+            body.toByteArray(Charsets.UTF_8),
+        )
+    }
+
+    suspend fun readTitleMarketplaceEstimate(month: String, marketplace: String): String? =
+        withContext(Dispatchers.IO) {
+            titleMarketplaceFile(month, marketplace)
+                .takeIf { it.isFile }
+                ?.readText(Charsets.UTF_8)
+        }
+
+    /** Storefronts archived for a month, used by the rebuild-on-open replay. */
+    suspend fun archivedTitleMarketplaces(month: String): List<String> = withContext(Dispatchers.IO) {
+        val files = File(titleMarketplaceDir, month).listFiles().orEmpty()
+        files.asSequence()
+            .mapNotNull { file -> TITLE_MARKETPLACE_FILE.matchEntire(file.name)?.groupValues?.get(1) }
+            .sorted()
+            .toList()
+    }
+
+    suspend fun hasAnyTitleMarketplaceEstimate(month: String): Boolean =
+        archivedTitleMarketplaces(month).isNotEmpty()
+
+    /** Months with at least one archived per-marketplace title file, newest first. */
+    suspend fun archivedTitleMarketplaceMonths(): List<String> = withContext(Dispatchers.IO) {
+        val directories = titleMarketplaceDir.listFiles().orEmpty()
+        directories.asSequence()
+            .filter { it.isDirectory && MONTH.matches(it.name) }
+            .map { it.name }
+            .sortedDescending()
+            .toList()
+    }
+
     suspend fun writeOrder(
         grain: Grain,
         start: LocalDate,
@@ -97,6 +144,14 @@ class ReportArchive(root: File) {
         return File(marketplaceDir, "$month.json")
     }
 
+    private fun titleMarketplaceFile(month: String, marketplace: String): File {
+        require(MONTH.matches(month)) { "Invalid estimate month: $month" }
+        require(MARKETPLACE.matches(marketplace) && marketplace != "." && marketplace != "..") {
+            "Invalid marketplace id: $marketplace"
+        }
+        return File(File(titleMarketplaceDir, month), "$marketplace.json")
+    }
+
     private fun orderFile(grain: Grain, start: LocalDate, end: LocalDate): File =
         File(ordersDir, "${grain.name.lowercase()}-$start-$end.xlsx")
 
@@ -113,5 +168,7 @@ class ReportArchive(root: File) {
     private companion object {
         val MONTH = Regex("""\d{4}-\d{2}""")
         val ESTIMATE_FILE = Regex("""(\d{4}-\d{2})\.json""")
+        val MARKETPLACE = Regex("""[A-Za-z0-9][A-Za-z0-9 ._-]*""")
+        val TITLE_MARKETPLACE_FILE = Regex("""([A-Za-z0-9][A-Za-z0-9 ._-]*)\.json""")
     }
 }
