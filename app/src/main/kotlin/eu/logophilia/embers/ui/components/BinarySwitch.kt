@@ -46,6 +46,9 @@ import androidx.compose.ui.unit.dp
  * group of radio buttons, so TalkBack never has to interpret the switch as an
  * on/off setting. The switch is decorative for semantics but still accepts
  * touch.
+ *
+ * Set [compact] when the switch shares a row with a heading and needs to take
+ * less space: the labels use the body copy face and the track and thumb shrink.
  */
 @Composable
 fun BinarySwitch(
@@ -55,7 +58,9 @@ fun BinarySwitch(
     onSelect: (rightSelected: Boolean) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    compact: Boolean = false,
 ) {
+    val gap = if (compact) 6.dp else 10.dp
     Row(
         modifier = modifier.selectableGroup(),
         verticalAlignment = Alignment.CenterVertically,
@@ -65,19 +70,22 @@ fun BinarySwitch(
             label = leftLabel,
             selected = !rightSelected,
             enabled = enabled,
+            compact = compact,
             onClick = { onSelect(false) },
         )
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(gap))
         SwitchTrack(
             rightSelected = rightSelected,
             enabled = enabled,
+            compact = compact,
             onToggle = { onSelect(!rightSelected) },
         )
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(gap))
         OptionLabel(
             label = rightLabel,
             selected = rightSelected,
             enabled = enabled,
+            compact = compact,
             onClick = { onSelect(true) },
         )
     }
@@ -93,6 +101,7 @@ fun BinarySwitch(
 private fun SwitchTrack(
     rightSelected: Boolean,
     enabled: Boolean,
+    compact: Boolean,
     onToggle: () -> Unit,
 ) {
     val trackColor = if (enabled) {
@@ -105,9 +114,15 @@ private fun SwitchTrack(
     } else {
         MaterialTheme.colorScheme.surface
     }
+    val trackWidth = if (compact) 40.dp else 52.dp
+    val trackHeight = if (compact) 24.dp else 32.dp
+    val thumbSize = if (compact) 18.dp else 24.dp
+    val edge = if (compact) 3.dp else 4.dp
+    // The compact graphic steps below Material's 52×32 track, but the
+    // transparent tap target stays 48dp square so the minimum is preserved.
     Box(
         modifier = Modifier
-            .size(width = 52.dp, height = 48.dp)
+            .size(width = maxOf(trackWidth, 48.dp), height = 48.dp)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -119,19 +134,23 @@ private fun SwitchTrack(
     ) {
         Box(
             modifier = Modifier
-                .size(width = 52.dp, height = 32.dp)
+                .size(width = trackWidth, height = trackHeight)
                 .clip(RoundedCornerShape(percent = 50))
                 .background(trackColor),
             contentAlignment = Alignment.CenterStart,
         ) {
             val thumbOffset by animateDpAsState(
-                targetValue = if (rightSelected) 24.dp else 4.dp,
+                targetValue = if (rightSelected) {
+                    trackWidth - thumbSize - edge
+                } else {
+                    edge
+                },
                 label = "binary-switch-thumb",
             )
             Box(
                 modifier = Modifier
                     .offset(x = thumbOffset)
-                    .size(24.dp)
+                    .size(thumbSize)
                     .background(thumbColor, CircleShape),
             )
         }
@@ -143,6 +162,7 @@ private fun OptionLabel(
     label: String,
     selected: Boolean,
     enabled: Boolean,
+    compact: Boolean,
     onClick: () -> Unit,
 ) {
     val color = when {
@@ -159,9 +179,22 @@ private fun OptionLabel(
                 role = Role.RadioButton,
                 onClick = onClick,
             )
-            .padding(horizontal = 8.dp, vertical = 14.dp),
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            .padding(
+                horizontal = if (compact) 4.dp else 8.dp,
+                vertical = if (compact) 6.dp else 14.dp,
+            ),
+        style = if (compact) {
+            MaterialTheme.typography.bodyLarge
+        } else {
+            MaterialTheme.typography.titleSmall
+        },
+        fontWeight = if (compact) {
+            null
+        } else if (selected) {
+            FontWeight.SemiBold
+        } else {
+            FontWeight.Medium
+        },
         color = color,
     )
 }

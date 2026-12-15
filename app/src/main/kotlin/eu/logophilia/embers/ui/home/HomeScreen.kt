@@ -63,6 +63,8 @@ fun HomeScreen(
     connected: Boolean,
     visualSelected: Boolean,
     onVisualSelectedChange: (Boolean) -> Unit,
+    projectedSelected: Boolean,
+    onProjectedSelectedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxSize()) {
@@ -85,6 +87,8 @@ fun HomeScreen(
             DetailOverview(
                 state = state,
                 connected = connected,
+                projectedSelected = projectedSelected,
+                onProjectedSelectedChange = onProjectedSelectedChange,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -95,6 +99,8 @@ fun HomeScreen(
 private fun DetailOverview(
     state: HomeUiState,
     connected: Boolean,
+    projectedSelected: Boolean,
+    onProjectedSelectedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val overview = state.overview
@@ -124,17 +130,23 @@ private fun DetailOverview(
                     title = stringResource(R.string.home_overview_title),
                     previousMonth = overview.previousMonth,
                     currentMonth = overview.currentMonth,
-                    previous = overview.previous,
-                    current = overview.current,
-                    note = royaltyNote(overview),
-                )
-                OverviewCard(
-                    title = stringResource(R.string.home_estimate_title),
-                    previousMonth = overview.previousMonth,
-                    currentMonth = overview.currentMonth,
-                    previous = overview.previousEstimate,
-                    current = overview.currentEstimate,
-                    note = projectionNote(overview),
+                    previous = if (projectedSelected) {
+                        overview.previousEstimate
+                    } else {
+                        overview.previous
+                    },
+                    current = if (projectedSelected) {
+                        overview.currentEstimate
+                    } else {
+                        overview.current
+                    },
+                    note = if (projectedSelected) {
+                        projectionNote(overview)
+                    } else {
+                        royaltyNote(overview)
+                    },
+                    projectedSelected = projectedSelected,
+                    onProjectedSelectedChange = onProjectedSelectedChange,
                 )
             }
         }
@@ -149,6 +161,8 @@ private fun OverviewCard(
     previous: MonthlyTotals?,
     current: MonthlyTotals?,
     note: String?,
+    projectedSelected: Boolean,
+    onProjectedSelectedChange: (Boolean) -> Unit,
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val monthFormatter = remember(locale) {
@@ -167,11 +181,25 @@ private fun OverviewCard(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = title,
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                BinarySwitch(
+                    leftLabel = stringResource(R.string.home_view_current),
+                    rightLabel = stringResource(R.string.home_view_projected),
+                    rightSelected = projectedSelected,
+                    onSelect = onProjectedSelectedChange,
+                    compact = true,
+                )
+            }
 
             HeaderRow(
                 previous = previousMonth.format(monthFormatter).uppercase(locale),
@@ -459,6 +487,8 @@ private fun HomeLightPreview() {
             connected = true,
             visualSelected = false,
             onVisualSelectedChange = {},
+            projectedSelected = false,
+            onProjectedSelectedChange = {},
         )
     }
 }
@@ -472,6 +502,8 @@ private fun HomeDarkPreview() {
             connected = true,
             visualSelected = false,
             onVisualSelectedChange = {},
+            projectedSelected = false,
+            onProjectedSelectedChange = {},
         )
     }
 }
@@ -492,6 +524,8 @@ private fun HomeGrowthPreview() {
             connected = true,
             visualSelected = false,
             onVisualSelectedChange = {},
+            projectedSelected = false,
+            onProjectedSelectedChange = {},
         )
     }
 }

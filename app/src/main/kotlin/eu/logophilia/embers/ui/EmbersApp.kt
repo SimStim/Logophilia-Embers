@@ -89,6 +89,7 @@ fun EmbersApp(
     var homeVisual by rememberSaveable {
         mutableStateOf(settings.defaultView == DefaultView.HOME_VISUAL)
     }
+    var homeProjected by rememberSaveable { mutableStateOf(false) }
 
     val appContext = LocalContext.current.applicationContext
 
@@ -153,6 +154,8 @@ fun EmbersApp(
                         connected = connected,
                         visualSelected = homeVisual,
                         onVisualSelectedChange = { homeVisual = it },
+                        projectedSelected = homeProjected,
+                        onProjectedSelectedChange = { homeProjected = it },
                     )
 
                     EmbersSection.Logs -> LogScreen(

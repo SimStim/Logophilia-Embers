@@ -34,11 +34,12 @@
     <!-- =========================================================== Home ===== -->
     <string name="home_view_detail">Detail</string>
     <string name="home_view_visual">Visual</string>
+    <string name="home_view_current">current</string>
+    <string name="home_view_projected">projected</string>
     <string name="home_visual_empty">No title royalties this month.</string>
     <string name="home_carousel_previous">Previous title</string>
     <string name="home_carousel_next">Next title</string>
-    <string name="home_overview_title">Monthly Stats, Current</string>
-    <string name="home_estimate_title">Monthly Stats, Projected</string>
+    <string name="home_overview_title">Monthly Stats</string>
     <string name="home_estimate_note">Linear projection from the first %1$d of %2$d days.</string>
     <string name="home_change">Change (%)</string>
     <string name="home_row_kenp">KENP pages</string>
