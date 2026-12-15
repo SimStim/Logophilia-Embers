@@ -94,6 +94,33 @@ data class RoyaltyMonthEntity(
     val updatedAt: Long = 0L,
 )
 
+/**
+ * KDP's own per-title royalty estimate, including the KENP component, already
+ * converted to the account's base currency. This is a different snapshot from
+ * [RoyaltyMonthEntity]: those rows are the native-currency order detail, while
+ * these are the converted estimate the royalties page ranks titles by.
+ *
+ * [orderRoyalty] is everything that is not pages-read (ebook, print, tandem,
+ * audiobook); [pagesReadRoyalty] is the KENP share. [totalRoyalty] is their sum,
+ * stored so the carousel sort is a plain column aggregate.
+ */
+@Entity(
+    tableName = "royalty_estimate_month",
+    primaryKeys = ["month", "asin", "format", "currency"],
+    indices = [Index("month"), Index("asin")],
+)
+data class RoyaltyEstimateMonthEntity(
+    val month: String,
+    val asin: String,
+    val format: String,
+    val currency: String,
+    val orderRoyalty: Double = 0.0,
+    val pagesReadRoyalty: Double = 0.0,
+    val totalRoyalty: Double = 0.0,
+    val kenpRate: Double = 1.0,
+    val updatedAt: Long = 0L,
+)
+
 @Entity(tableName = "summary_month")
 data class SummaryMonthEntity(
     @androidx.room.PrimaryKey val month: String,

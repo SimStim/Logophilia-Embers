@@ -17,6 +17,15 @@ month's totals with last month's, plus a linear full-month projection.
   are read from disk afterwards, so they work offline and never spend mobile data.
   Each sync compares the CDN's `Last-Modified` with the cached file's timestamp and
   downloads only a missing or strictly newer cover.
+- Every Amazon source file is kept verbatim in the app's private files directory:
+  the daily and monthly workbooks, plus the royalties-page JSON. A rebuilt database
+  can replay them without downloading history again.
+- Royalty figures for the current month — and for the previous month until Amazon
+  finalises it — are KDP's own estimates, as they are on the royalties page. They
+  include an estimated KENP rate and are converted to the account's base currency;
+  the Visual carousel uses that combined order-plus-pages figure for ranking. The
+  cards still show the native per-currency amounts, because those indicate regional
+  performance. Months older than the previous one are final.
 
 ## Priorities
 
@@ -104,8 +113,8 @@ Use the **Android 36** system image. The Android 37 image crashes on this machin
 
 When the first sync finishes, Home opens in **Detail** with the monthly tables
 (current and projected); its **Visual** side is a carousel of this month's titles,
-ranked by royalty, each with its cover and per-currency amounts. Logs shows the
-daily document.
+ranked by KDP's base-currency estimate (orders plus KENP), each with its cover and
+per-currency amounts. Logs shows the daily document.
 
 The first tap on the tick before Amazon finishes signing in shows a short hint;
 the capture also happens automatically when the reports page loads.
@@ -127,7 +136,7 @@ local database. Back up any emulator data you want to keep before running it.
 ## Layout
 
 - `data/auth` — encrypted cookie store
-- `data/kdp` — report client and workbook parser
+- `data/kdp` — report client, workbook/royalty parsers, and the source-file archive
 - `data/cover` — ASIN-derived cover downloads, cached on disk
 - `data/net` — unmetered-connection gate for downloads
 - `data/sync` — resumable backfill engine and date planner

@@ -2,6 +2,7 @@ package eu.logophilia.embers.data
 
 import eu.logophilia.embers.data.db.DayTitleRow
 import eu.logophilia.embers.data.db.EmbersDatabase
+import eu.logophilia.embers.data.kdp.ParsedEstimateReport
 import eu.logophilia.embers.data.kdp.ParsedReport
 import java.io.InputStream
 import java.time.LocalDate
@@ -41,13 +42,36 @@ class EmbersRepository(val database: EmbersDatabase) {
 
     suspend fun ingest(input: InputStream): ParsedReport = ingestor.ingest(input)
 
+    suspend fun ingestEstimate(
+        month: String,
+        body: String,
+        fallbackCurrency: String? = null,
+        kenpRate: Double = 1.0,
+    ): ParsedEstimateReport =
+        ingestor.ingestEstimate(month, body, fallbackCurrency, kenpRate)
+
+    /** Months with orders or reads, newest first; the estimate walk uses these. */
+    suspend fun monthsWithActivity(): List<String> = database.activityDao().monthsWithActivity()
+
+    suspend fun hasEstimates(month: String): Boolean =
+        database.royaltyEstimateDao().countForMonth(month) > 0
+
     /**
-     * The current month's per-title royalties, ranked by the absolute sum of
-     * their currencies. No exchange rate is applied; the amounts stay split by
-     * currency for display.
+     * The current month's per-title royalties.
+     *
+     * Display stays in the native currencies when orders exist, because those
+     * show how each region performed. Ranking uses KDP's converted estimate
+     * (orders plus pages read) when it has been synced, so a KENP-only title can
+     * take its rightful place. Months without estimates keep the old absolute
+     * native sum.
      */
-    suspend fun monthlyTitleRoyalties(current: YearMonth = YearMonth.now()): List<TitleRoyalty> =
-        groupTitleRoyalties(database.royaltyDao().titleRoyaltiesForMonth(current.toString()))
+    suspend fun monthlyTitleRoyalties(current: YearMonth = YearMonth.now()): List<TitleRoyalty> {
+        val month = current.toString()
+        return groupTitleRoyalties(
+            rows = database.royaltyDao().titleRoyaltiesForMonth(month),
+            estimates = database.royaltyEstimateDao().titleEstimatesForMonth(month),
+        )
+    }
 
     /**
      * The current calendar month and the one before it, from the monthly

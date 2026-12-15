@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
@@ -11,17 +13,19 @@ import androidx.room.RoomDatabase
         ActivityMonthEntity::class,
         RoyaltyDayEntity::class,
         RoyaltyMonthEntity::class,
+        RoyaltyEstimateMonthEntity::class,
         SummaryMonthEntity::class,
         SummaryCurrencyEntity::class,
         TitleEntity::class,
         SyncStateEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class EmbersDatabase : RoomDatabase() {
     abstract fun activityDao(): ActivityDao
     abstract fun royaltyDao(): RoyaltyDao
+    abstract fun royaltyEstimateDao(): RoyaltyEstimateDao
     abstract fun summaryDao(): SummaryDao
     abstract fun titleDao(): TitleDao
     abstract fun syncStateDao(): SyncStateDao
@@ -29,8 +33,42 @@ abstract class EmbersDatabase : RoomDatabase() {
     companion object {
         private const val NAME = "embers.db"
 
+        /**
+         * Version 2 adds [RoyaltyEstimateMonthEntity]. The existing order and
+         * activity tables are untouched, so a device update keeps its history.
+         */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `royalty_estimate_month` (
+                        `month` TEXT NOT NULL,
+                        `asin` TEXT NOT NULL,
+                        `format` TEXT NOT NULL,
+                        `currency` TEXT NOT NULL,
+                        `orderRoyalty` REAL NOT NULL,
+                        `pagesReadRoyalty` REAL NOT NULL,
+                        `totalRoyalty` REAL NOT NULL,
+                        `kenpRate` REAL NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`month`, `asin`, `format`, `currency`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_royalty_estimate_month_month` " +
+                        "ON `royalty_estimate_month` (`month`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_royalty_estimate_month_asin` " +
+                        "ON `royalty_estimate_month` (`asin`)",
+                )
+            }
+        }
+
         fun build(context: Context): EmbersDatabase =
             Room.databaseBuilder(context.applicationContext, EmbersDatabase::class.java, NAME)
+                .addMigrations(MIGRATION_1_2)
                 .build()
     }
 }

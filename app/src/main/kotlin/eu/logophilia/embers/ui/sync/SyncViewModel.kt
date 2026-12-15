@@ -55,6 +55,19 @@ class SyncViewModel(
     private var syncJob: Job? = null
 
     init {
+        // Replay any archived estimates the database is missing even when the
+        // account is logged out: this is local, and it is how a test install or
+        // a rebuilt database is seeded.
+        viewModelScope.launch {
+            try {
+                engine.importArchivedEstimates()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // An unreadable archive must not stop the screens from opening.
+            }
+        }
+
         // The automatic sync on app open is a download too: skip it on a
         // metered or absent connection instead of letting the engine reject it.
         if (cookieStore.hasSession() && networkGate.isUnmetered()) sync()

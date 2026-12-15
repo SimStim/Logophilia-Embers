@@ -113,9 +113,11 @@ private object CoverCache {
      * The stored JPEGs are 313x500 and are shown up to 120x192 dp, so they are
      * decoded at native size: no subsampling, no upscaling in the carousel on a
      * 2x display. A byte budget is used instead of an entry count because a
-     * full-size bitmap is ~626 KB.
+     * full-size bitmap is ~626 KB. 64 MB holds about 100 covers, which is most
+     * single-author catalogues, while staying well inside an entry-level phone's
+     * memory class.
      */
-    private const val BUDGET_BYTES = 32 * 1024 * 1024
+    private const val BUDGET_BYTES = 64 * 1024 * 1024
 
     private val cache = object : LruCache<String, ImageBitmap>(BUDGET_BYTES) {
         override fun sizeOf(key: String, value: ImageBitmap): Int =

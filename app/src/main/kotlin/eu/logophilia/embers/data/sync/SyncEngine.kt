@@ -4,11 +4,15 @@ import eu.logophilia.embers.data.EmbersRepository
 import eu.logophilia.embers.data.cover.CoverStore
 import eu.logophilia.embers.data.db.SyncStateEntity
 import eu.logophilia.embers.data.db.SyncStateDao
+import eu.logophilia.embers.data.kdp.Grain
 import eu.logophilia.embers.data.kdp.KdpClient
 import eu.logophilia.embers.data.kdp.KdpException
+import eu.logophilia.embers.data.kdp.ReportArchive
 import java.time.Clock
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,16 +52,46 @@ class SyncEngine(
     private val client: KdpClient,
     private val stateDao: SyncStateDao,
     private val coverStore: CoverStore? = null,
+    private val archive: ReportArchive? = null,
     private val networkGate: () -> Boolean = { true },
     private val clock: Clock = Clock.systemDefaultZone(),
 ) {
 
     private val mutex = Mutex()
 
+    /** Separate from [mutex] so the start-up import can run while a sync is queued. */
+    private val archiveMutex = Mutex()
+
     private val _progress = MutableStateFlow<SyncProgress?>(null)
     val progress: StateFlow<SyncProgress?> = _progress.asStateFlow()
 
+    /**
+     * Replays archived estimate files for months the database does not have.
+     * This is the rebuild path after corruption, and how a local test install
+     * can pick up captured files without talking to Amazon. It is idempotent:
+     * months with rows are skipped.
+     */
+    suspend fun importArchivedEstimates() = archiveMutex.withLock {
+        val archive = archive ?: return@withLock
+        for (month in archive.archivedEstimateMonths()) {
+            currentCoroutineContext().ensureActive()
+            if (repository.hasEstimates(month)) continue
+            val body = archive.readEstimate(month) ?: continue
+            try {
+                repository.ingestEstimate(month, body)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // A bad file must not stop the other months or the app start.
+            }
+        }
+    }
+
     suspend fun sync(): SyncOutcome = mutex.withLock {
+        // Archives are local, so replay them even when the account is logged
+        // out or the link is metered.
+        importArchivedEstimates()
+
         // Downloads must never spend metered data; the UI disables Sync now,
         // and this gate also protects the automatic sync on app open.
         if (!networkGate()) return SyncOutcome.NotUnmetered
@@ -110,7 +144,9 @@ class SyncEngine(
             // revise, and one request covers it.
             val start = today.withDayOfMonth(1).minusMonths(1)
             _progress.value = SyncProgress(SyncPhase.READING, start = start, end = today)
-            repository.ingest(client.downloadMonth(start, today).inputStream())
+            val bytes = client.downloadMonth(start, today)
+            archive?.writeOrder(Grain.MONTH, start, today, bytes)
+            repository.ingest(bytes.inputStream())
         } else {
             // First seed: cover exactly the history the backwards day walk
             // found, in 12-month chunks, so an old account never asks for a
@@ -127,15 +163,81 @@ class SyncEngine(
                     chunkEnd.withDayOfMonth(1).minusMonths(MONTH_CHUNK_MONTHS - 1),
                 )
                 _progress.value = SyncProgress(SyncPhase.READING, start = chunkStart, end = chunkEnd)
-                repository.ingest(client.downloadMonth(chunkStart, chunkEnd).inputStream())
+                val bytes = client.downloadMonth(chunkStart, chunkEnd)
+                archive?.writeOrder(Grain.MONTH, chunkStart, chunkEnd, bytes)
+                repository.ingest(bytes.inputStream())
                 chunkEnd = chunkStart.minusDays(1)
             }
         }
+
+        // The workbook has now supplied the titles; fill in the converted
+        // estimates for every month that has activity.
+        syncEstimates(today)
 
         return state.copy(
             monthlySeedDone = true,
             lastMonthlySyncAt = now,
         ).also { stateDao.save(it) }
+    }
+
+    /**
+     * Walks the months with activity backwards and downloads the royalties-page
+     * estimate for each one that is missing. Old months are immutable snapshots
+     * once KDP finalises them; the current and previous month are always
+     * refreshed because Amazon can still revise them.
+     *
+     * A missing session or API error is not fatal: the estimate is an addition
+     * to the authoritative workbook data, and the next sync retries it.
+     */
+    private suspend fun syncEstimates(today: LocalDate) {
+        val archive = archive ?: return
+        val current = YearMonth.from(today)
+        val previous = current.minusMonths(1)
+
+        val months = repository.monthsWithActivity()
+            .mapNotNull { month -> runCatching { YearMonth.parse(month) }.getOrNull() }
+            .distinct()
+        if (months.isEmpty()) return
+
+        val wanted = mutableListOf<YearMonth>()
+        for (month in months) {
+            val fetch = when {
+                month == current || month == previous -> true
+                else -> !archive.hasEstimate(month.toString())
+            }
+            if (fetch) wanted += month
+        }
+        if (wanted.isEmpty()) return
+
+        currentCoroutineContext().ensureActive()
+        val session = try {
+            client.openRoyaltySession()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return
+        }
+
+        for (month in wanted) {
+            currentCoroutineContext().ensureActive()
+            try {
+                val body = client.downloadMonthEstimates(month, session)
+                archive.writeEstimate(month.toString(), body)
+                repository.ingestEstimate(
+                    month = month.toString(),
+                    body = body,
+                    fallbackCurrency = session.baseCurrency,
+                    kenpRate = session.kenpRate,
+                )
+            } catch (expired: KdpException.SessionExpired) {
+                // The whole session is gone; stop instead of failing each month.
+                return
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Keep the other months; a later sync retries this one.
+            }
+        }
     }
 
     private suspend fun walkDays(initial: SyncStateEntity): Pair<SyncStateEntity, Int> {
@@ -170,6 +272,7 @@ class SyncEngine(
                 end = end,
             )
             val bytes = client.downloadDay(start, end)
+            archive?.writeOrder(Grain.DAY, start, end, bytes)
 
             _progress.value = SyncProgress(
                 phase = SyncPhase.READING,
@@ -217,6 +320,7 @@ class SyncEngine(
                 end = end,
             )
             val bytes = client.downloadDay(start, end)
+            archive?.writeOrder(Grain.DAY, start, end, bytes)
 
             _progress.value = SyncProgress(
                 phase = SyncPhase.READING,

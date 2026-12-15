@@ -16,3 +16,13 @@
   range". The app deliberately does not claim a missing KDP account; it shows a
   connected-but-empty state instead. An HTTP 401/403 from the report endpoint is
   treated as an unambiguous refusal (`KdpException.NotAuthorized`).
+
+- [ ] **Full archive rebuild.** Estimate JSON is replayed automatically when the
+  database is missing a month, but the archived order workbooks are not yet
+  re-ingested. Add a rebuild path that replays `files/kdp/orders/*` in range order
+  when the activity tables are empty, then re-runs the estimate import.
+
+- [ ] **Marketplace-level estimates.** `POST /reports/royalties/marketplaceOverviewV2`
+  returns native and base-currency totals per marketplace. A future Detail
+  breakdown could store that alongside `summary_currency`; the carousel does not
+  need it.

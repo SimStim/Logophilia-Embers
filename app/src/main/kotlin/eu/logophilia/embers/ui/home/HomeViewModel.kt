@@ -10,6 +10,7 @@ import eu.logophilia.embers.data.db.EmbersDatabase
 import java.time.YearMonth
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
@@ -27,11 +28,14 @@ class HomeViewModel(
 ) : ViewModel() {
 
     /**
-     * Recomputes the monthly totals whenever sync state changes, so a finished
-     * sync refreshes the dashboard without reopening the app.
+     * Recomputes the monthly totals whenever sync state or the estimate table
+     * changes, so both a finished sync and an archive import refresh the
+     * dashboard without reopening the app.
      */
-    val state: StateFlow<HomeUiState> = database.syncStateDao()
-        .observe()
+    val state: StateFlow<HomeUiState> = combine(
+        database.syncStateDao().observe(),
+        database.royaltyEstimateDao().observeLastUpdate(),
+    ) { _, _ -> Unit }
         .map {
             val current = YearMonth.now()
             HomeUiState(

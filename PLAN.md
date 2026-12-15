@@ -239,6 +239,96 @@ identical bytes.
   only unmetered, so covers never spend mobile data and the UI never touches the
   network.
 
+### 2.9 Royalties page JSON (base currency, includes KENP)
+
+The royalties estimator workbook is **not** a source of per-title KENP money. Its
+10 sheets mirror the orders report: the order royalties are per title, the KENP
+sheet is pages only, and `Summary` carries one KENP-inclusive total per currency
+for the whole month. The per-title split exists only in the JSON behind
+`https://kdpreports.amazon.com/royalties`.
+
+The page shell embeds a CSRF token in its bootstrap JSON:
+
+```html
+<script id="__data__" type="application/json">
+  {"csrftoken": {"token": "..."}, ...}
+</script>
+```
+
+The token is sent as `X-Csrf-Token` on the JSON calls (it is not a cookie). The
+account's own preferences then give the base currency and pages-read adjustment:
+
+```
+GET /api/v2/reports/customerPreferences
+X-Csrf-Token: <token>
+
+{"royaltiesEstimatorSettings":{"currency":"EUR","pprAdjustmentRate":1}}
+```
+
+`currency` is the KDP user's base currency (EUR for this Estonian account). It is
+not assumed to be USD. `GET /metadata/customer/accountInfo` supplies `catalogSize`;
+it is optional because `0` also works.
+
+The table endpoint is synchronous — no poll, no presigned URL:
+
+```
+POST /reports/royalties/table/titles
+Cookie: <session>
+X-Csrf-Token: <token>
+Content-Type: application/json
+
+{
+  "startDate": "2026-12-01T00:00:00Z",
+  "endDate": "2026-12-31T23:59:59Z",
+  "preferredCurrency": "EUR",
+  "kenpRate": 1.0,
+  "filterBy": {},
+  "catalogSize": 30
+}
+```
+
+Response:
+
+```json
+{
+  "histogram": {
+    "data": [
+      {
+        "bin": "DIGITAL=B0GPXTV979:::",
+        "values": {
+          "TotalRoyalties": 5.77,
+          "DigitalRoyalties": 0.0,
+          "PagesReadRoyalties": 5.77
+        }
+      }
+    ],
+    "props": {
+      "preferredCurrency": "EUR",
+      "IsPPREstimated": "true"
+    }
+  }
+}
+```
+
+- `bin` is colon-separated format slots:
+  `DIGITAL=<asin>:PRINT=<asin>:HARDCOVER=<asin>:TANDEM=<asin>`. Usually only one
+  slot is filled; the leading non-empty one identifies the row.
+- `TotalRoyalties` is the converted row total. `PagesReadRoyalties` is the KENP
+  share. The order share is `TotalRoyalties - PagesReadRoyalties`, which keeps
+  print/audio/tandem money intact instead of assuming the row is an eBook.
+- `IsPPREstimated` is `true` for the current month and the month Amazon has not
+  finalised; `false` once final. This is the same policy every KDP user knows:
+  anything newer than about a month is estimated.
+- A `TANDEM=<id>` slot can carry a different ASIN for a paired edition. The app
+  attributes the row to the first non-empty slot; aggregating by title is the goal,
+  not reconstructing every edition pairing.
+- Metadata-integration accounts use bracketed internal title ids in `bin` rather
+  than ASINs. Those rows are ignored rather than guessed, because they cannot be
+  joined to the workbook's ASIN titles.
+- Amazon rotates `session-token` through `Set-Cookie`. Every Amazon response is
+  merged back into the stored cookie header, so a long backfill does not die on a
+  rotation.
+
 ---
 
 ## 3. Data model
@@ -315,11 +405,39 @@ colliding with a real day-1 row.
 | `netUnitsPaperback`, `netUnitsHardcover`, `netUnitsAudiobook` | REAL |
 | `kollBorrows` | REAL (nullable) |
 | `kenp` | REAL |
-| `royaltyJson` | TEXT — `{ "USD": 6.88, "GBP": 0.27, … }` |
 
-Used for checksums and for a future "month at a glance" header.
+`summary_currency` — one row per month and currency:
 
-### 3.4 Sync state
+| column | type | notes |
+|---|---|---|
+| `month` | TEXT | part of PK |
+| `currency` | TEXT | part of PK |
+| `royalty` | REAL | native-currency total from `Summary` |
+
+Used for checksums and the Detail tables.
+
+### 3.4 Converted estimates (Visual ranking)
+
+`royalty_estimate_month` — KDP's base-currency snapshot behind the royalties page:
+
+| column | type | notes |
+|---|---|---|
+| `month` | TEXT | `YYYY-MM`; part of PK |
+| `asin` | TEXT | leading format slot; part of PK |
+| `format` | TEXT | `DIGITAL`, `PRINT`, …; part of PK |
+| `currency` | TEXT | account base currency, e.g. `EUR`; part of PK |
+| `orderRoyalty` | REAL | `TotalRoyalties − PagesReadRoyalties` |
+| `pagesReadRoyalty` | REAL | KENP share |
+| `totalRoyalty` | REAL | `orderRoyalty + pagesReadRoyalty` |
+| `kenpRate` | REAL | `pprAdjustmentRate` used |
+| `updatedAt` | INTEGER | epoch ms |
+
+This is deliberately separate from `royalty_month`: those rows are the native order
+detail used for display, while these rows are the converted estimate used for
+ranking. The estimate is replaced per month on re-sync, never merged. A month with
+no rows but an archived JSON is a legitimate zero-royalty month.
+
+### 3.5 Sync state
 
 `sync_state` (single row)
 
@@ -423,6 +541,14 @@ to the month of the oldest active day, populate `activity_month`,
 old accounts; a brand-new account asks for one month. The daily refresh re-reads
 the previous month.
 
+The same step then walks **months with activity, newest first**, and fetches the
+royalties-page JSON for each month whose archive is missing. A month older than the
+previous calendar month is an immutable snapshot, so its archive is the "already
+downloaded" marker; the current and previous months are always refreshed because
+Amazon can still revise them. Months without orders or reads are skipped entirely.
+The estimate walk is best-effort: a missing session or an API error leaves the
+already-ingested workbook data alone and the next sync retries.
+
 **Step C — ingest.**
 
 Each workbook is parsed and merged on `Dispatchers.IO`. Orders and KENP share a
@@ -434,7 +560,31 @@ months are partial (e.g. 1–17 October). Only the MONTH report writes
 `summary_month`; the day walk would otherwise replace whole-month totals with
 fragments. This is guarded by an instrumented test.
 
-### 5.4 Pacing and failure
+Every workbook is also written byte-for-byte to the app's private archive before
+it is parsed, and the raw estimate JSON is archived next to it. On app start, any
+archived estimate month missing from the database is replayed; this is both the
+local-test seed path and the first step of rebuilding after corruption. Replaying
+is idempotent.
+
+### 5.4 Source archive
+
+```
+files/kdp/
+  estimates/2026-12.json
+  orders/month-2026-11-01_2026-12-14.xlsx
+  orders/day-2026-09-16_2026-12-14.xlsx
+```
+
+- Files are stored exactly as received; nothing is recompressed or transformed.
+- Order files are named by grain and requested range. Re-fetching the same range
+  overwrites it; historical months are never downloaded again once the backfill
+  is complete.
+- Estimate JSON is named by month. Presence is the download marker; a month that
+  legitimately has no royalties archives an empty histogram.
+- A few MB per year covers both families. The point is to allow a future parser or
+  view formula to be re-derived without asking Amazon to rebuild old reports.
+
+### 5.5 Pacing and failure
 
 - Poll every 5 s for `SCHEDULED`, up to 72 polls (~6 minutes).
 - A missing network or malformed response fails the run without touching stored
@@ -448,7 +598,7 @@ fragments. This is guarded by an instrumented test.
   stops with `NotUnmetered`; finished windows are already saved, so the next
   unmetered sync resumes from the cursor.
 
-### 5.5 Checksums
+### 5.6 Checksums
 
 Comparing parsed detail to `Summary` catches grain mistakes immediately:
 
@@ -620,26 +770,28 @@ the two projections with the same rule and colours; counts are printed rounded
 and royalties to two decimals. A footnote states how many days the projection
 used, and is omitted when the month is already complete.
 
-Per-currency lines are the intended view, not a stopgap. The Summary sheet lists
-royalties as separate per-currency columns and carries neither an exchange rate nor
-a converted figure, so no base-currency total is derivable from the stored data. A
-single total would need the KDP Payments page (which states royalties in the
-account's payment currency) or external reference rates applied per month, and it
-would hide the currency split that actually matters.
+Per-currency lines stay the Detail view. The Summary sheet lists royalties as
+separate native-currency columns and carries no exchange rate, so the Detail tables
+never invent a converted total. The royalties page does provide an authoritative
+converted figure per title — in the account's base currency and including an
+estimated KENP share — and that figure is the ranking key for the Visual carousel.
 
 #### The Visual carousel
 
-Visual ranks this month's titles by royalties and presents them as a horizontal
-carousel, one card per title:
+Visual ranks this month's titles by KDP's converted estimate and presents them as a
+horizontal carousel, one card per title:
 
-- Order is by the absolute royalty sum, largest first. Currencies are added as bare
-  numbers for the sort only; no exchange rate is applied. This is the right call for
-  the common case of a single marketplace. Ties fall back to the title, so the order
-  never jitters between recompositions or syncs.
+- Order is by the base-currency estimate when it has been synced: order royalties
+  plus pages-read royalties, added into one number by Amazon. This is the only
+  authoritative cross-currency total available, and it is what makes a KENP-only
+  title rank correctly. Months without estimates fall back to the old absolute
+  native sum. Ties fall back to the title, so the order never jitters between
+  recompositions or syncs.
 - A card is the cached cover at 1:1.6 (120×192 dp), with the month's royalties
-  beneath it in body copy, one line per currency (`USD 1.48`). The amounts stay
-  split by currency, the same rule as the tables; the sort sum is never displayed
-  as a converted total.
+  beneath it in body copy, one line per currency (`USD 1.48`). Native amounts stay
+  split by currency, the same rule as the tables, because they indicate regional
+  performance. A KENP-only title has no native row, so its card shows the estimate
+  in the base currency.
 - Titles with no royalty this month are left out rather than padded with zeros.
 - Arrows overlay each edge while there is more to scroll and step one card at a
   time; the row is also swipeable. Both ends carry a 48 dp gutter so an arrow does
@@ -799,7 +951,7 @@ app/
     auth/          CookieStore, CookieCrypto (AES-GCM, Android Keystore)
     cover/         CoverStore (ASIN-derived CDN covers, cached on disk)
     db/            Room entities, DAOs, database
-    kdp/           KdpClient (OkHttp), workbook parser, ParsedReport
+    kdp/           KdpClient (OkHttp), workbook + royalties parsers, ReportArchive
     net/           ConnectivityManagerGate, NetworkStatus
     sync/          SyncEngine, SyncPlanner
     xlsx/          XlsxArchive, SheetTable
@@ -857,6 +1009,20 @@ JVM:
 - `HomeMathTest` — change ratios (zero previous, first month, missing data), the
   100% growth boundary, royalty-currency union, covered days, the full-month
   projection (including February), and the no-days/no-data cases.
+
+- `TitleRoyaltyTest` — native grouping, converted-estimate ranking, KENP-only
+  titles shown in the base currency, and the native fallback when a month has no
+  estimate.
+
+- `RoyaltyEstimateParserTest` — order/pages split, print and tandem bins, metadata
+  ids skipped rather than guessed, missing `TotalRoyalties` components, and the
+  session-currency fallback.
+
+- `KdpClientParsingTest` — CSRF extraction from `__data__`, a sign-in page yielding
+  no token, and cookie rotation/expiry in the stored header.
+
+- `ReportArchiveTest` — estimate round trip, newest-first month listing, order file
+  naming, and a malformed month being rejected before it can escape the directory.
 
 Instrumented (in-memory Room):
 
@@ -976,8 +1142,11 @@ during daily use.
 15. **Sign-out keeps data** — disconnecting clears the encrypted session and WebView
     cookies only. Local sales data is deliberately retained; wiping it is not part
     of disconnect.
-16. **Per-currency royalties** — the per-currency view is the intended one, not a
-    gap. No base-currency total is planned without an authoritative rate source.
+16. **Per-currency display, base-currency ranking** — the Detail tables keep native
+    currencies, because the Summary sheet has no rate. The royalties page supplies
+    an authoritative per-title converted estimate (base currency, KENP included);
+    the Visual carousel uses it for ordering only. No external exchange rates and
+    no invented total.
 17. **Forecast** — the linear full-month projection is the only forecast. Charts and
     per-title dashboards stay out; Amazon Ads, if ever added, is a separate plan.
 18. **Covers by ASIN** — Amazon's image CDN is deterministic by ASIN, so no product
@@ -987,6 +1156,13 @@ during daily use.
     mobile data or add a loading state. Each sync compares the CDN's `Last-Modified`
     with the local file timestamp and re-downloads only when the cover is missing or
     strictly newer, so a publisher's new art arrives without re-fetching the rest.
+19. **Keep the source files** — every downloaded workbook and estimate JSON is
+    archived verbatim under `files/kdp/`. History is downloaded once; the archive
+    lets a future parser or view formula be re-derived and lets a corrupted
+    database be re-seeded without Amazon. The extra storage is a few MB per year.
+20. **No estimate badge** — the current month and the previous one are estimated as
+    a matter of Amazon policy, and every KDP user knows it. A per-card "est." label
+    is noise; the fact belongs in the product description, not on every figure.
 
 ---
 
@@ -1106,6 +1282,8 @@ context does not have to rediscover them.
 - Pull-to-refresh, sync cancel, automatic retry/backoff, in-app settings, a
   base-currency total and synthetic fixtures are no longer planned. A failed run
   leaves `lastSyncAt` untouched, so it does not arm the hourly cooldown.
+  (Superseded for ranking: the royalties page later supplied an authoritative
+  base-currency estimate; Detail still shows native currencies.)
 - Sign-out keeps the local sales data by design; there is no data-wipe action.
 - Sync now requires a validated unmetered network. The button is disabled on mobile
   data and the Sync screen explains why; the status follows network changes live.
@@ -1219,8 +1397,31 @@ context does not have to rediscover them.
 - Covers are now decoded at their native 313×500 with no `inSampleSize`, and drawn
   with `FilterQuality.High`. The old sampler targeted ~250 px for a 66 dp thumbnail,
   which left the 120×192 dp carousel card upscaling about 2×.
-- The bitmap cache is sized by bytes (32 MB) instead of 24 entries. A full-size
+- The bitmap cache is sized by bytes (64 MB) instead of 24 entries. A full-size
   cover is ~626 KB, so the current library (29 covers, ~18 MB) stays resident and
-  scrolling never re-decodes; larger libraries evict least-recently-used covers.
+  scrolling never re-decodes; 64 MB holds about 100 covers, and beyond that the
+  least-recently-used ones are evicted and re-decoded on demand.
 - With every cover decoded the emulator process shows ~16 MB native heap PSS and
   scrolls smoothly. Unit tests and lint pass.
+
+**Royalty estimates and base currency (2026-12-14)**
+
+- Confirmed the estimator workbook is not a per-title KENP source: same 10 sheets as
+  the orders report, KENP as pages only, and one monthly KENP-inclusive total per
+  currency in `Summary`.
+- Found the per-title split in the royalties page's JSON: CSRF token in `__data__`,
+  `customerPreferences` base currency (EUR here) and `pprAdjustmentRate`, then
+  `POST /reports/royalties/table/titles`. Each row splits into order and pages-read
+  money, already converted to the base currency.
+- Added `royalty_estimate_month` and a 1→2 migration. The existing database
+  migrated in place on the emulator with all 614 days and 29 titles intact.
+- Sync now walks months with activity backwards, fetches missing estimate months,
+  refreshes the current and previous month, and archives the raw JSON. Every
+  workbook is archived too, so history is downloaded once.
+- The Visual carousel ranks by the converted estimate (order + pages read) but
+  keeps native per-currency amounts on the cards. A KENP-only title now leads the
+  December carousel at EUR 5.77; the next two cards still show USD 1.97 and
+  USD 1.48.
+- Captured Sep–Dec 2026 EUR JSON was pushed into the app's archive and replayed on
+  start, exercising the same import path a rebuild uses. Unit tests, lint, build and
+  the on-device migration pass.

@@ -1,16 +1,20 @@
 package eu.logophilia.embers.data
 
+import androidx.room.withTransaction
 import eu.logophilia.embers.data.db.ActivityDayEntity
 import eu.logophilia.embers.data.db.ActivityMonthEntity
 import eu.logophilia.embers.data.db.EmbersDatabase
 import eu.logophilia.embers.data.db.RoyaltyDayEntity
+import eu.logophilia.embers.data.db.RoyaltyEstimateMonthEntity
 import eu.logophilia.embers.data.db.RoyaltyMonthEntity
 import eu.logophilia.embers.data.db.SummaryCurrencyEntity
 import eu.logophilia.embers.data.db.SummaryMonthEntity
 import eu.logophilia.embers.data.db.TitleEntity
 import eu.logophilia.embers.data.kdp.Grain
 import eu.logophilia.embers.data.kdp.KdpWorkbookParser
+import eu.logophilia.embers.data.kdp.ParsedEstimateReport
 import eu.logophilia.embers.data.kdp.ParsedReport
+import eu.logophilia.embers.data.kdp.RoyaltyEstimateParser
 import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -25,6 +29,43 @@ import kotlinx.coroutines.withContext
 class ReportIngestor(private val db: EmbersDatabase) {
 
     private val parser = KdpWorkbookParser()
+    private val estimateParser = RoyaltyEstimateParser()
+
+    /**
+     * Replaces one month's converted estimates with the given raw JSON. Re-sync
+     * deletes the month first so a title that disappeared from KDP cannot stay
+     * behind at its old amount.
+     */
+    suspend fun ingestEstimate(
+        month: String,
+        body: String,
+        fallbackCurrency: String? = null,
+        kenpRate: Double = 1.0,
+    ): ParsedEstimateReport = withContext(Dispatchers.IO) {
+        val report = estimateParser.parse(month, body, fallbackCurrency, kenpRate)
+        if (report.currency.isBlank()) return@withContext report
+
+        val now = System.currentTimeMillis()
+        val rows = report.rows.map { row ->
+            RoyaltyEstimateMonthEntity(
+                month = row.month,
+                asin = row.asin,
+                format = row.format,
+                currency = row.currency,
+                orderRoyalty = row.orderRoyalty,
+                pagesReadRoyalty = row.pagesReadRoyalty,
+                totalRoyalty = row.totalRoyalty,
+                kenpRate = report.kenpRate,
+                updatedAt = now,
+            )
+        }
+
+        db.withTransaction {
+            db.royaltyEstimateDao().deleteMonth(month)
+            if (rows.isNotEmpty()) db.royaltyEstimateDao().upsert(rows)
+        }
+        report
+    }
 
     suspend fun ingest(input: InputStream, grainHint: Grain? = null): ParsedReport =
         withContext(Dispatchers.IO) {

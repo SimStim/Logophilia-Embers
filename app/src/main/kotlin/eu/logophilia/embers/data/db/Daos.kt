@@ -75,6 +75,27 @@ interface ActivityDao {
 
     @Query("SELECT SUM(pagesRead) FROM activity_day WHERE substr(date, 1, 7) = :month")
     suspend fun pagesForMonth(month: String): Double?
+
+    /**
+     * Months that actually have orders or reads. The estimate API is asked only
+     * for these, so an account with long publication gaps does not spend a
+     * request per empty calendar month.
+     */
+    @Query(
+        """
+        SELECT DISTINCT month FROM (
+            SELECT month
+            FROM activity_month
+            WHERE paidUnits + freeUnits > 0 OR pagesRead > 0 OR pagesListened > 0
+            UNION
+            SELECT substr(date, 1, 7) AS month
+            FROM activity_day
+            WHERE paidUnits + freeUnits > 0 OR pagesRead > 0 OR pagesListened > 0
+        )
+        ORDER BY month DESC
+        """,
+    )
+    suspend fun monthsWithActivity(): List<String>
 }
 
 @Dao
@@ -96,6 +117,47 @@ interface RoyaltyDao {
         """,
     )
     suspend fun titleRoyaltiesForMonth(month: String): List<TitleRoyaltyRow>
+}
+
+/**
+ * The converted, KENP-inclusive estimates from the royalties page. Rows are
+ * keyed by format as well as ASIN because the API works in title/format bins,
+ * but every read here aggregates to one amount per title and currency.
+ */
+@Dao
+interface RoyaltyEstimateDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(rows: List<RoyaltyEstimateMonthEntity>)
+
+    @Query("DELETE FROM royalty_estimate_month WHERE month = :month")
+    suspend fun deleteMonth(month: String)
+
+    @Query("SELECT COUNT(*) FROM royalty_estimate_month WHERE month = :month")
+    suspend fun countForMonth(month: String): Int
+
+    @Query("SELECT COALESCE(MAX(updatedAt), 0) FROM royalty_estimate_month")
+    fun observeLastUpdate(): Flow<Long>
+
+    /**
+     * One row per title and currency, in the account's base currency. The title
+     * comes from the workbook-derived title table; a title that only ever
+     * appeared as KENP still has a name from the KENP sheet.
+     */
+    @Query(
+        """
+        SELECT e.asin AS asin,
+               COALESCE(MAX(t.title), e.asin) AS title,
+               e.currency AS currency,
+               SUM(e.totalRoyalty) AS amount
+        FROM royalty_estimate_month e
+        LEFT JOIN title t ON t.asin = e.asin
+        WHERE e.month = :month
+        GROUP BY e.asin, e.currency
+        HAVING SUM(e.totalRoyalty) > 0
+        ORDER BY amount DESC
+        """,
+    )
+    suspend fun titleEstimatesForMonth(month: String): List<TitleRoyaltyRow>
 }
 
 @Dao
