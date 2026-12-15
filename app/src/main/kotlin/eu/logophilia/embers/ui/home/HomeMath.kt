@@ -13,6 +13,18 @@ internal fun ratioOf(previous: Double?, current: Double?): Double? =
 /** 100% is flat; anything at or above it counts as growth. */
 internal fun isGrowth(ratio: Double?): Boolean = ratio != null && ratio >= 100.0
 
+/**
+ * Scales a series so its own peak is 1.0. Book trends overlays metrics that
+ * are not comparable in absolute units, so each line is normalised separately
+ * to compare shapes. An all-zero (or empty) series stays on the baseline;
+ * negative values are not expected and are clamped to zero.
+ */
+internal fun normaliseToPeak(values: List<Double>): List<Float> {
+    val peak = values.maxOrNull() ?: 0.0
+    if (peak <= 0.0) return List(values.size) { 0f }
+    return values.map { value -> (value / peak).toFloat().coerceIn(0f, 1f) }
+}
+
 /** Currencies with a non-zero value in either month, largest first. */
 internal fun royaltyCurrencies(
     previous: MonthlyTotals?,

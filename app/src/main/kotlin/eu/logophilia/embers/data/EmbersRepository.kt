@@ -168,6 +168,19 @@ class EmbersRepository(val database: EmbersDatabase) {
     }
 
     /**
+     * The last 30 days of daily workbook activity, today included, oldest first.
+     *
+     * The window always ends today and is always full: a delayed workbook or a
+     * brand-new account simply leaves days at zero. That is honest, because no
+     * row means no sale, so the chart can be drawn from the first install.
+     */
+    suspend fun bookTrend(today: LocalDate = LocalDate.now()): BookTrend {
+        val start = today.minusDays(BOOK_TREND_DAYS.toLong())
+        val rows = database.activityDao().dailyTotals(start.toString(), today.toString())
+        return BookTrend(trendDays(rows, start))
+    }
+
+    /**
      * The current calendar month and the one before it, from the monthly
      * summary, plus a linear projection of each to a whole month.
      *

@@ -34,18 +34,31 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import eu.logophilia.embers.R
+import eu.logophilia.embers.data.BookTrend
 import eu.logophilia.embers.data.MarketplaceRoyalty
 import eu.logophilia.embers.data.RoyaltySplit
 import eu.logophilia.embers.data.TitleRoyalty
@@ -73,6 +86,16 @@ private val ARROW_GUTTER = 48.dp
 
 private val ARROW_SIZE = 40.dp
 
+/** Plain holder so the root's layout coordinates never trigger recomposition. */
+private class WindowCoordinates {
+    var value: LayoutCoordinates? = null
+}
+
+/** Plain holder for the plot's window bounds, refreshed on every layout pass. */
+private class PlotWindowBounds {
+    var value: IntRect? = null
+}
+
 /**
  * Held off the screen edge so a curved display does not clip the arrow. Matches
  * the 20 dp content margin used by the rest of the app.
@@ -87,20 +110,61 @@ private val ARROW_TOP = CONTENT_PADDING + (COVER_HEIGHT - ARROW_SIZE) / 2
 
 /**
  * The Visual Home view: one horizontally scrolling card per title, ranked by
- * this month's absolute royalty sum, followed by a pie of the month's
- * royalties by marketplace and a second pie splitting them into order sales and
- * KENP reads. Each card shows only the cached cover and the per-currency
- * amounts; there is no exchange-rate conversion.
+ * this month's absolute royalty sum, followed by the 30-day Book trends chart
+ * and then a pie of the month's royalties by marketplace and a second pie
+ * splitting them into order sales and KENP reads. Each card shows only the
+ * cached cover and the per-currency amounts; there is no exchange-rate
+ * conversion.
  */
 @Composable
 internal fun VisualOverview(
     titleRoyalties: List<TitleRoyalty>,
     marketplaceRoyalties: List<MarketplaceRoyalty>,
     royaltySplit: RoyaltySplit,
+    bookTrend: BookTrend,
     loading: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier = modifier.fillMaxSize()) {
+    val scrollState = rememberScrollState()
+    var trendSelection by remember { mutableStateOf<Int?>(null) }
+    val rootCoordinates = remember { WindowCoordinates() }
+    val plotBounds = remember { PlotWindowBounds() }
+
+    // The popover is anchored to the plot, so a page scroll would leave it
+    // stranded. Close it as soon as the user starts moving the page.
+    LaunchedEffect(scrollState) {
+        snapshotFlow { scrollState.isScrollInProgress }.collect { scrolling ->
+            if (scrolling) trendSelection = null
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .onGloballyPositioned { rootCoordinates.value = it }
+            // Observe presses before the children handle them, but never
+            // consume: a tap outside the plot closes the popover and still
+            // performs its own action. The plot itself is exempt so a fresh
+            // swipe there keeps updating the date.
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.type != PointerEventType.Press) continue
+                        if (trendSelection == null) continue
+                        val position = event.changes.firstOrNull()?.position ?: continue
+                        val windowPosition =
+                            rootCoordinates.value?.localToWindow(position) ?: continue
+                        val bounds = plotBounds.value ?: continue
+                        val onPlot = windowPosition.x >= bounds.left &&
+                            windowPosition.x <= bounds.right &&
+                            windowPosition.y >= bounds.top &&
+                            windowPosition.y <= bounds.bottom
+                        if (!onPlot) trendSelection = null
+                    }
+                }
+            },
+    ) {
         // A marketplace that KDP reports at exactly zero had no activity at all.
         // A tiny nonzero amount (e.g. Germany's EUR 0.07) is real and stays.
         val positiveMarketplaceRoyalties = marketplaceRoyalties.filter { it.amount > 0.0 }
@@ -110,20 +174,10 @@ internal fun VisualOverview(
                 color = MaterialTheme.colorScheme.primary,
             )
 
-            titleRoyalties.isEmpty() && positiveMarketplaceRoyalties.isEmpty() -> Text(
-                text = stringResource(R.string.home_visual_empty),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(horizontal = 32.dp),
-            )
-
             else -> Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scrollState)
                     .padding(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
@@ -133,6 +187,14 @@ internal fun VisualOverview(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
+                BookTrendsCard(
+                    trend = bookTrend,
+                    selected = trendSelection,
+                    onSelect = { trendSelection = it },
+                    onDismiss = { trendSelection = null },
+                    onPlotBounds = { plotBounds.value = it },
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
                 if (positiveMarketplaceRoyalties.isNotEmpty()) {
                     MarketplacePie(
                         royalties = positiveMarketplaceRoyalties,
@@ -415,7 +477,7 @@ private fun PieLegendItem(
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "${formatPercent(percent)}%",
+                text = formatPercent(percent),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,

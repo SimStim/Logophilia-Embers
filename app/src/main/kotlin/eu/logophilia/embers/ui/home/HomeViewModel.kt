@@ -3,6 +3,7 @@ package eu.logophilia.embers.ui.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import eu.logophilia.embers.data.BookTrend
 import eu.logophilia.embers.data.EmbersRepository
 import eu.logophilia.embers.data.MarketplaceRoyalty
 import eu.logophilia.embers.data.MonthlyOverview
@@ -22,6 +23,7 @@ data class HomeUiState(
     val titleRoyalties: List<TitleRoyalty> = emptyList(),
     val marketplaceRoyalties: List<MarketplaceRoyalty> = emptyList(),
     val royaltySplit: RoyaltySplit = RoyaltySplit(0.0, 0.0),
+    val bookTrend: BookTrend = BookTrend(),
 ) {
     val isEmpty: Boolean get() = !loading && (overview?.isEmpty != false)
 }
@@ -35,14 +37,16 @@ class HomeViewModel(
      * Recomputes the monthly totals whenever sync state or any estimate table
      * changes, so a finished sync and an archive import both refresh the
      * dashboard without reopening the app. The native title-marketplace table
-     * drives the carousel, so it is observed alongside the converted estimates.
+     * drives the carousel, and the daily activity table drives Book trends, so
+     * both are observed alongside the converted estimates.
      */
     val state: StateFlow<HomeUiState> = combine(
         database.syncStateDao().observe(),
+        database.activityDao().observeLastUpdate(),
         database.royaltyEstimateDao().observeLastUpdate(),
         database.marketplaceEstimateDao().observeLastUpdate(),
         database.titleMarketplaceEstimateDao().observeLastUpdate(),
-    ) { _, _, _, _ -> Unit }
+    ) { _, _, _, _, _ -> Unit }
         .map {
             val current = YearMonth.now()
             HomeUiState(
@@ -51,6 +55,7 @@ class HomeViewModel(
                 titleRoyalties = repository.monthlyTitleRoyalties(current),
                 marketplaceRoyalties = repository.monthlyMarketplaceRoyalties(current),
                 royaltySplit = repository.monthlyRoyaltySplit(current),
+                bookTrend = repository.bookTrend(),
             )
         }
         .stateIn(

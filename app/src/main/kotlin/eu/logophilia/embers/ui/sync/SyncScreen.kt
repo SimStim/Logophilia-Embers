@@ -1,5 +1,6 @@
 package eu.logophilia.embers.ui.sync
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -36,9 +38,9 @@ import eu.logophilia.embers.data.net.NetworkStatus
 import eu.logophilia.embers.data.sync.SyncPhase
 import eu.logophilia.embers.data.sync.SyncProgress
 import eu.logophilia.embers.ui.theme.EmbersTheme
-import java.time.Instant
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
 
@@ -72,10 +74,9 @@ fun SyncScreen(
                     detail = stringResource(R.string.sync_connected_detail),
                     heading = true,
                 )
-                val timePattern = stringResource(R.string.format_time)
                 Text(
                     text = lastSyncAt?.let {
-                        stringResource(R.string.sync_last, formatTime(it, timePattern))
+                        stringResource(R.string.sync_last, lastSyncTime(it))
                     } ?: stringResource(R.string.sync_never),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -197,10 +198,10 @@ private fun progressText(progress: SyncProgress): String = when (progress.phase)
 
 @Composable
 private fun windowText(progress: SyncProgress, stringId: Int): String {
-    val dayFormatter = DateTimeFormatter.ofPattern(
-        stringResource(R.string.format_window_day),
-        LocalConfiguration.current.locales[0],
-    )
+    val locale = LocalConfiguration.current.locales[0]
+    val dayFormatter = remember(locale) {
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
+    }
     val start = progress.start?.format(dayFormatter).orEmpty()
     val end = progress.end?.format(dayFormatter).orEmpty()
     // The backwards walk does not know how many windows are left until it
@@ -244,10 +245,14 @@ private fun errorText(error: KdpException?): String = when (error) {
     }
 }
 
-private fun formatTime(epochMillis: Long, pattern: String): String =
-    DateTimeFormatter.ofPattern(pattern, Locale.getDefault())
-        .withZone(ZoneId.systemDefault())
-        .format(Instant.ofEpochMilli(epochMillis))
+/** The system's preferred clock format, including its 12/24-hour setting. */
+@Composable
+private fun lastSyncTime(epochMillis: Long): String {
+    val context = LocalContext.current
+    return remember(epochMillis, context) {
+        DateFormat.getTimeFormat(context).format(Date(epochMillis))
+    }
+}
 
 /**
  * Milliseconds until the next sync, recomputed once a second while the

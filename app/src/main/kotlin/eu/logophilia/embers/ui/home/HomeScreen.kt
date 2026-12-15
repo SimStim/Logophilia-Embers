@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import eu.logophilia.embers.R
@@ -39,7 +40,7 @@ import eu.logophilia.embers.ui.theme.EmbersTheme
 import eu.logophilia.embers.ui.theme.LightPositive
 import eu.logophilia.embers.ui.theme.LocalEmbersDarkTheme
 import java.time.YearMonth
-import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import kotlin.math.round
 
 /*
@@ -82,6 +83,7 @@ fun HomeScreen(
                 titleRoyalties = state.titleRoyalties,
                 marketplaceRoyalties = state.marketplaceRoyalties,
                 royaltySplit = state.royaltySplit,
+                bookTrend = state.bookTrend,
                 loading = state.loading,
                 modifier = Modifier.weight(1f),
             )
@@ -114,6 +116,7 @@ private fun DetailOverview(
             )
 
             overview == null || overview.isEmpty -> EmptyOverview(
+                month = overview?.currentMonth ?: YearMonth.now(),
                 connected = connected,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -129,7 +132,6 @@ private fun DetailOverview(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 OverviewCard(
-                    title = stringResource(R.string.home_overview_title),
                     previousMonth = overview.previousMonth,
                     currentMonth = overview.currentMonth,
                     previous = if (projectedSelected) {
@@ -157,7 +159,6 @@ private fun DetailOverview(
 
 @Composable
 private fun OverviewCard(
-    title: String,
     previousMonth: YearMonth,
     currentMonth: YearMonth,
     previous: MonthlyTotals?,
@@ -167,9 +168,7 @@ private fun OverviewCard(
     onProjectedSelectedChange: (Boolean) -> Unit,
 ) {
     val locale = LocalConfiguration.current.locales[0]
-    val monthFormatter = remember(locale) {
-        DateTimeFormatter.ofPattern("MMM", locale)
-    }
+    val monthName = currentMonth.month.getDisplayName(TextStyle.FULL, locale)
 
     Card(
         shape = RoundedCornerShape(20.dp),
@@ -189,7 +188,7 @@ private fun OverviewCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = title,
+                    text = monthName,
                     modifier = Modifier.weight(1f, fill = false),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -204,8 +203,12 @@ private fun OverviewCard(
             }
 
             HeaderRow(
-                previous = previousMonth.format(monthFormatter).uppercase(locale),
-                current = currentMonth.format(monthFormatter).uppercase(locale),
+                previous = previousMonth.month
+                    .getDisplayName(TextStyle.SHORT, locale)
+                    .uppercase(locale),
+                current = currentMonth.month
+                    .getDisplayName(TextStyle.SHORT, locale)
+                    .uppercase(locale),
             )
             RowDivider()
 
@@ -267,6 +270,8 @@ private fun HeaderCell(text: String, modifier: Modifier) {
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.End,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
     )
 }
 
@@ -416,7 +421,12 @@ private fun projectionNote(overview: MonthlyOverview): String? {
 }
 
 @Composable
-private fun EmptyOverview(connected: Boolean, modifier: Modifier = Modifier) {
+private fun EmptyOverview(
+    month: YearMonth,
+    connected: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val locale = LocalConfiguration.current.locales[0]
     Card(
         modifier = modifier,
         shape = RoundedCornerShape(20.dp),
@@ -431,7 +441,7 @@ private fun EmptyOverview(connected: Boolean, modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                text = stringResource(R.string.home_overview_title),
+                text = month.month.getDisplayName(TextStyle.FULL, locale),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )

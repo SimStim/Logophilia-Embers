@@ -50,6 +50,24 @@ class HomeMathTest {
     }
 
     @Test
+    fun `each trend series is normalised to its own peak`() {
+        assertEquals(
+            listOf(0f, 0.25f, 0.5f, 1f),
+            normaliseToPeak(listOf(0.0, 50.0, 100.0, 200.0)),
+        )
+        assertEquals(
+            listOf(1f, 0.5f, 0f),
+            normaliseToPeak(listOf(8.0, 4.0, 0.0)),
+        )
+    }
+
+    @Test
+    fun `an all-zero or empty trend stays on the baseline`() {
+        assertEquals(listOf(0f, 0f, 0f), normaliseToPeak(listOf(0.0, 0.0, 0.0)))
+        assertTrue(normaliseToPeak(emptyList()).isEmpty())
+    }
+
+    @Test
     fun `royalty currencies are unioned, non-zero, largest first`() {
         val previous = MonthlyTotals(royalties = mapOf("USD" to 18.63, "JPY" to 0.0))
         val current = MonthlyTotals(royalties = mapOf("GBP" to 0.27, "USD" to 6.88))

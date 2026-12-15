@@ -1,5 +1,6 @@
 package eu.logophilia.embers.ui.components
 
+import java.text.DecimalFormat
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -16,9 +17,14 @@ internal fun formatCount(value: Double): String {
     }
 }
 
-/** Up to two decimals, no symbol. Used for the change percentages. */
+/**
+ * A percentage in the system locale's own form, including its symbol and
+ * spacing (e.g. "16.1%" in the US, "16,1 %" in Germany). Values are already
+ * percentages, so the multiplier is left at 1 instead of the usual 100.
+ */
 internal fun formatPercent(value: Double): String =
-    NumberFormat.getNumberInstance(Locale.getDefault()).apply {
+    (NumberFormat.getPercentInstance(Locale.getDefault()) as DecimalFormat).apply {
+        multiplier = 1
         maximumFractionDigits = 2
     }.format(value)
 

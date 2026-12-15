@@ -1,5 +1,6 @@
 package eu.logophilia.embers.ui.log
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -87,9 +88,12 @@ fun LogScreen(
     onSelectMonth: (YearMonth) -> Unit,
     onLoadOlder: () -> Unit,
 ) {
-    val monthPattern = stringResource(R.string.format_month)
-    val monthFormatter = remember(monthPattern) {
-        DateTimeFormatter.ofPattern(monthPattern, Locale.getDefault())
+    val locale = LocalConfiguration.current.locales[0]
+    val monthFormatter = remember(locale) {
+        DateTimeFormatter.ofPattern(
+            DateFormat.getBestDateTimePattern(locale, "yMMM"),
+            locale,
+        )
     }
     val listState = rememberLazyListState()
 

@@ -122,3 +122,23 @@ val MarketplaceChartDark = listOf(
     Color(0xFFD99AA8),
     Color(0xFF7FB0CC),
 )
+
+/*
+ * Book trends draws three overlaid series. Cobalt and copper keep the metrics'
+ * existing meaning (reads and paid orders); the palette's green carries free
+ * orders. The light theme shades copper and green darker than the pie tokens so
+ * the 11 sp peak labels clear 4.5:1 on the card surface. The dark list lifts
+ * every line so all three stay distinct on cobalt, and the fills are
+ * translucent in the UI so overlaps remain legible.
+ */
+val TrendChartLight = listOf(
+    Color(0xFF416392), // cobalt
+    Color(0xFFA85A36), // deep copper
+    Color(0xFF3F6F52), // deep green
+)
+
+val TrendChartDark = listOf(
+    Color(0xFF8FB4E0),
+    Color(0xFFE0A07E),
+    Color(0xFF9CC49A),
+)

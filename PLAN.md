@@ -29,8 +29,9 @@ Sync downloads only over unmetered connections.
 
 ### Explicitly out of scope
 
-- Charts and per-title dashboards. The monthly comparison and its linear projection
-  are the only forecast, and they are in scope.
+- Per-title dashboards and charts beyond the Visual view's Book trends overlay.
+  The monthly comparison and its linear projection are the only forecast, and
+  they are in scope.
 - Pull-to-refresh and a cancel button. The Sync tab is the only refresh path, and a
   run is small enough to let finish; the app stays navigable.
 - Publishing data from other retailers. Amazon Ads would be a separate, future plan.
@@ -1265,15 +1266,17 @@ A left/right **Detail / Visual** switch sits centred above the content. Detail i
 the two tables described below; Visual is the monthly carousel described at the end
 of this section. The switch is a reusable control (§8.4), not a one-off.
 
-The first overview is **Monthly Stats, Current**, a four-column comparison of the
-previous and current calendar months:
+The first overview is headed with the current month's full name (e.g.
+**December**), followed by the **Current** switch, and is a four-column
+comparison of the previous and current calendar months:
 
 - Rows: KENP pages, Ebooks (paid), Ebooks (free), Royalties.
-- The month columns show the monthly Summary aggregates, headed by the three-letter
-  month code (`NOV`, `DEC`).
-- **Change (%)** is `current × 100 / previous`: 100% is flat, below 100% is a decline
-  (red), 100% or more is growth (green). A zero previous month shows `—`. The
-  heading carries the unit, so cells print the number only (`66.67`, not `66.67%`).
+- The month columns show the monthly Summary aggregates, headed by the
+  locale's short month names, uppercased (`NOV`, `DEC`).
+- The **Change** column is `current × 100 / previous`: 100% is flat, below 100%
+  is a decline (red), 100% or more is growth (green). A zero previous month
+  shows `—`. Each cell prints the number with the locale's percent symbol
+  (`66.67%`, `66,67 %`).
 - Royalties are never summed across currencies. The Royalties row expands to one
   indented line per currency (`USD`, `GBP`, …), each with its own two amounts and
   percentage; a currency absent in a month shows `—`.
@@ -1282,9 +1285,9 @@ previous and current calendar months:
   Only the column headings use the small label tier (Comfortaa).
 - When both months are empty, the card says there are no monthly totals yet.
 
-The second overview, **Monthly Stats, Projected**, repeats the same four-column
-table with each month scaled to a full month: `total ÷ days covered × days in
-month`. Days covered run from the first of the month through the newest day the
+The second overview, the same card with **Projected** selected, repeats the
+four-column table with each month scaled to a full month: `total ÷ days covered ×
+days in month`. Days covered run from the first of the month through the newest day the
 sync fetched (KDP sheets are sparse and this app treats an absent day as zero,
 so the requested window end is the denominator). A finished month comes back
 unchanged; a month still in progress is projected. The percentage column compares
@@ -1334,7 +1337,26 @@ horizontal carousel, one card per title:
 - Covers use the same local cache as the log; a missing file falls back to the
   placeholder tile. Nothing is fetched from the network for this view.
 
-Below the carousel, **Top marketplaces** shows the same month's royalty share by
+Below the carousel, **Book trends** overlays three daily workbook series over
+the last 30 days, today included: **Kindle+** pages read, paid orders and free
+orders. Days run oldest to newest; the x-axis names only -30 (at the left edge)
+and -15 (at the midpoint), both left-aligned on the point they mark, with "days"
+at the right. Every absent day is a real zero, so the x-axis stays continuous
+and a delayed today simply reads zero. The y-axis is labelled "units" inside the
+plot. Each series is divided by its own peak, so all three peaks meet the top
+and the chart compares shape rather than magnitude. Fills are 20% translucent
+and the lines are hairlines, drawn cobalt/copper/green (lifted in dark mode) so
+overlapping areas remain readable. A single-line legend under the chart names
+them. The chart is always drawn, even for a brand-new account: no row means no
+sale, so a short history is an honest zero baseline rather than a reason to
+hide the card. Tapping a day opens a Log-style card with a long-form date, then
+Kindle+ reads, paid orders and free orders for that day; swiping horizontally
+inside the plot moves the card from day to day without lifting the finger. Every
+line is always present, so zero values are shown as zeros and the card always
+has four lines. The card closes on a tap anywhere outside the plot (including
+the card itself) or on a page scroll.
+
+Below Book trends, **Top marketplaces** shows the same month's royalty share by
 marketplace as a pie chart, largest region first. The values come from KDP's
 `marketplaceOverviewV2` estimate — `TotalRoyaltiesInPreferredCurrency`, which is
 order royalties plus KENP already converted to the account's base currency. This is
@@ -1731,8 +1753,8 @@ during daily use.
     the Visual carousel uses it for ordering only. No external exchange rates and
     no invented total.
 17. **Forecast** — the linear full-month projection is the only forecast. Beyond the
-    Visual marketplace pie, charts and per-title dashboards stay out; Amazon Ads, if
-    ever added, is a separate plan.
+    Visual marketplace pie and Book trends overlay, charts and per-title dashboards
+    stay out; Amazon Ads, if ever added, is a separate plan.
 18. **Covers by ASIN** — Amazon's image CDN is deterministic by ASIN, so no product
     search or scrape is involved. Covers are downloaded during the unmetered sync
     and cached on disk; the Log view only ever reads the cache and falls back to a
@@ -2162,3 +2184,33 @@ context does not have to rediscover them.
   native block and a genuine native zero. `ReportIngestorTest` covers the native
   Detail totals and the workbook fallback. Unit tests, lint, debug build and the
   emulator (Detail and Visual) pass.
+
+**Book trends chart (2026-12-15)**
+
+- Added **Book trends** between the Visual carousel and the marketplace pie. It
+  overlays Kindle+ pages read, paid orders and free orders for the last 30 days,
+  today included, taken from the same daily `activity_day` workbook rows as the
+  Log view and matching the first three Detail metrics.
+- Each series is normalised to its own peak, so all three shapes meet the chart
+  top. Fills are translucent (20%) and lines are hairlines, allowing overlapping
+  areas to remain visible. The legend is one horizontal line; no peak values are
+  printed on the chart.
+- The x-axis names -30 and -15, left-aligned on their points, with "days" at
+  the right; the y-axis caption "units" sits inside the plot.
+- The chart is always drawn. A delayed today, a short history or a brand-new
+  account is just zeros, because no workbook row means no sale; sparse days fill
+  as zeros so the x-axis stays continuous.
+- Tapping a day opens a non-focusable Log-style card anchored above the plot:
+  a long-form date (matching the Log's BSR card), then Kindle+ reads, paid
+  orders and free orders, always all four lines including zeros. A horizontal
+  swipe inside the plot moves the card from day to day without lifting the
+  finger; a tap anywhere outside the plot, including on the card itself, or a
+  page scroll closes it.
+- All displayed dates and times now use the system locale's own formats instead
+  of custom patterns: long dates in the Log and the chart popover, medium dates
+  on the Sync screen, short month names in the Home headers, a locale-ordered
+  month/year in the Log pager, and the system clock format for the last sync.
+- No schema change or sync change was needed: the new DAO reads
+  `activity_day.dailyTotals` and `observeLastUpdate`, and the Home view model
+  recomputes when that table changes. New pure tests cover normalisation and
+  zero-filling. Unit tests pass.

@@ -28,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -91,10 +90,8 @@ fun EmbersApp(
     }
     var homeProjected by rememberSaveable { mutableStateOf(false) }
 
-    val appContext = LocalContext.current.applicationContext
-
     val logViewModel: LogViewModel = viewModel(
-        factory = LogViewModel.factory(repository, appContext),
+        factory = LogViewModel.factory(repository),
     )
     val logState by logViewModel.state.collectAsStateWithLifecycle()
 
@@ -113,7 +110,7 @@ fun EmbersApp(
     val networkStatus by syncViewModel.networkStatus.collectAsStateWithLifecycle()
 
     val syncScreenViewModel: SyncScreenViewModel = viewModel(
-        factory = SyncScreenViewModel.factory(repository, cookieStore, database, appContext),
+        factory = SyncScreenViewModel.factory(repository, cookieStore, database),
     )
     val syncScreenState by syncScreenViewModel.state.collectAsStateWithLifecycle()
 

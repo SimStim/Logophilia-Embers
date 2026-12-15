@@ -1,16 +1,15 @@
 package eu.logophilia.embers.ui.log
 
-import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import eu.logophilia.embers.R
 import eu.logophilia.embers.data.EmbersRepository
 import eu.logophilia.embers.data.TitleBsr
 import eu.logophilia.embers.data.db.DayTitleRow
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,13 +20,11 @@ import kotlinx.coroutines.flow.stateIn
 
 class LogViewModel(
     private val repository: EmbersRepository,
-    context: Context,
 ) : ViewModel() {
 
-    private val labelFormat = DateTimeFormatter.ofPattern(
-        context.getString(R.string.format_day),
-        Locale.getDefault(),
-    )
+    /** The system's long date order, e.g. "28 November 2026" in the UK. */
+    private val labelFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG)
+        .withLocale(Locale.getDefault())
 
     /** Null means "follow the newest month"; a tap pins a month. */
     private val selectedMonth = MutableStateFlow<YearMonth?>(null)
@@ -125,11 +122,11 @@ class LogViewModel(
             .sortedByDescending { it.date }
 
     companion object {
-        fun factory(repository: EmbersRepository, context: Context): ViewModelProvider.Factory =
+        fun factory(repository: EmbersRepository): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                    LogViewModel(repository, context) as T
+                    LogViewModel(repository) as T
             }
     }
 }

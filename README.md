@@ -132,7 +132,10 @@ ranked by KDP's base-currency estimate (orders plus KENP). The native
 per-currency amounts under each cover are display-only and do not affect the
 order; they are the royalties page's own storefront totals, including KENP, so a
 KENP-only title still shows the dollars and pounds it earned. Below the carousel
-are two pies: **Top marketplaces**, the same month's royalty estimates by region,
+is **Book trends**, three normalised 30-day lines for Kindle+ pages, paid orders
+and free orders, filled translucently so overlaps stay readable. Tap or swipe
+across the chart to read a day's exact values in a small popover. Below that are
+two pies: **Top marketplaces**, the same month's royalty estimates by region,
 and **Royalty sources**, splitting them into Kindle+ reads and order sales, each
 with percentages and labels in the legend.
 Log shows the daily document; tap an orders or KENP badge to

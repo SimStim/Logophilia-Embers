@@ -36,17 +36,20 @@
     <string name="home_view_visual">Visual</string>
     <string name="home_view_current">current</string>
     <string name="home_view_projected">projected</string>
-    <string name="home_visual_empty">No title royalties this month.</string>
     <string name="home_carousel_previous">Previous title</string>
     <string name="home_carousel_next">Next title</string>
     <string name="home_marketplaces_title">Top marketplaces</string>
     <string name="home_royalty_sources_title">Royalty sources</string>
     <string name="home_royalty_kindle">Kindle+</string>
     <string name="home_royalty_orders">Orders</string>
+    <string name="home_trends_title">Book trends</string>
+    <string name="home_trends_units">units</string>
+    <string name="home_trends_days">days</string>
+    <string name="home_trends_day_offset">-%1$d</string>
+    <string name="home_trends_description">Book trends over the last %1$d days. Kindle+ peak %2$s, paid orders peak %3$s, free orders peak %4$s.</string>
     <string name="home_marketplace_unknown">Unknown marketplace</string>
-    <string name="home_overview_title">Monthly Stats</string>
     <string name="home_estimate_note">Linear projection from the first %1$d of %2$d days.</string>
-    <string name="home_change">Change (%)</string>
+    <string name="home_change">Change</string>
     <string name="home_row_kenp">KENP pages</string>
     <string name="home_row_ebooks_paid">Orders (paid)</string>
     <string name="home_row_ebooks_free">Orders (free)</string>
@@ -176,13 +179,4 @@
     <string name="settings_about">About</string>
     <string name="settings_version">Version %1$s</string>
     <string name="settings_privacy">Data stays on this device. Sales figures are never uploaded.</string>
-
-    <!-- ================================================= Date & time =====
-         DateTimeFormatter patterns. Keep them short and locale-neutral;
-         Locale.getDefault() is applied when they are used. -->
-    <string name="format_month">MMM yyyy</string>
-    <string name="format_day">d MMMM yyyy</string>
-    <string name="format_short_date">d MMM yyyy</string>
-    <string name="format_window_day">d MMM yyyy</string>
-    <string name="format_time">HH:mm</string>
 </resources>

@@ -36,6 +36,14 @@ data class RoyaltySplitRow(
     val pagesRead: Double,
 )
 
+/** One day's totals across every title and marketplace, used by Book trends. */
+data class DailyActivityRow(
+    val date: String,
+    val paidUnits: Double,
+    val freeUnits: Double,
+    val pagesRead: Double,
+)
+
 /** Aggregated row used by the daily log: one title on one day, across marketplaces. */
 data class DayTitleRow(
     val date: String,
@@ -67,6 +75,27 @@ interface ActivityDao {
 
     @Query("SELECT COUNT(DISTINCT date) FROM activity_day")
     suspend fun countDistinctDays(): Int
+
+    @Query("SELECT COALESCE(MAX(updatedAt), 0) FROM activity_day")
+    fun observeLastUpdate(): Flow<Long>
+
+    /**
+     * One row per day with the three workbook totals Book trends draws. Days
+     * absent from the sheet are not returned; the caller fills them with zero.
+     */
+    @Query(
+        """
+        SELECT date,
+               COALESCE(SUM(paidUnits), 0.0) AS paidUnits,
+               COALESCE(SUM(freeUnits), 0.0) AS freeUnits,
+               COALESCE(SUM(pagesRead), 0.0) AS pagesRead
+        FROM activity_day
+        WHERE date BETWEEN :start AND :end
+        GROUP BY date
+        ORDER BY date
+        """,
+    )
+    suspend fun dailyTotals(start: String, end: String): List<DailyActivityRow>
 
     @Query(
         """

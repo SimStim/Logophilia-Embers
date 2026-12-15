@@ -1,15 +1,14 @@
 package eu.logophilia.embers.ui.sync
 
-import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import eu.logophilia.embers.R
 import eu.logophilia.embers.data.EmbersRepository
 import eu.logophilia.embers.data.auth.CookieStore
 import eu.logophilia.embers.data.db.EmbersDatabase
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Locale
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -31,7 +30,6 @@ class SyncScreenViewModel(
     repository: EmbersRepository,
     cookieStore: CookieStore,
     database: EmbersDatabase,
-    private val context: Context,
 ) : ViewModel() {
 
     /**
@@ -59,8 +57,10 @@ class SyncScreenViewModel(
 
     private fun formatDay(raw: String): String? =
         runCatching {
-            val pattern = context.getString(R.string.format_short_date)
-            LocalDate.parse(raw).format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
+            LocalDate.parse(raw).format(
+                DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+                    .withLocale(Locale.getDefault()),
+            )
         }.getOrNull()
 
     companion object {
@@ -68,11 +68,10 @@ class SyncScreenViewModel(
             repository: EmbersRepository,
             cookieStore: CookieStore,
             database: EmbersDatabase,
-            context: Context,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                SyncScreenViewModel(repository, cookieStore, database, context) as T
+                SyncScreenViewModel(repository, cookieStore, database) as T
         }
     }
 }
