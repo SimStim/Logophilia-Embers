@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -49,6 +50,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
@@ -360,32 +362,47 @@ private fun TitleRow(
         Spacer(Modifier.width(14.dp))
 
         // The rank is a link inside the title paragraph so it wraps with the
-        // title. The popup is anchored to the paragraph's bounds.
+        // title. The popup is anchored to the paragraph, but only the link's own
+        // bounds count as inside: a tap on the rest of the title dismisses it.
         val titleCoordinates = remember { WindowCoordinates() }
+        val titleLayout = remember { TextLayoutHolder() }
         val linkColor = MaterialTheme.colorScheme.primary
         val bsr = row.bsr
+        val bsrLabel = bsr?.let { "#$it" }
         val titleText = buildAnnotatedString {
             append(row.title)
-            if (bsr != null) {
+            if (bsrLabel != null) {
                 append(" ")
                 withLink(
                     LinkAnnotation.Clickable(
                         tag = "bsr",
                         styles = TextLinkStyles(style = SpanStyle(color = linkColor)),
                     ) { _ ->
-                        titleCoordinates.value?.boundsInWindow()?.let { bounds ->
+                        val layout = titleLayout.value
+                        val coordinates = titleCoordinates.value
+                        if (layout != null && coordinates != null) {
+                            val start = row.title.length + 1
+                            val linkRect = layout
+                                .getPathForRange(start, start + bsrLabel.length)
+                                .getBounds()
+                            val topLeft = coordinates.localToWindow(
+                                Offset(linkRect.left, linkRect.top),
+                            )
+                            val bottomRight = coordinates.localToWindow(
+                                Offset(linkRect.right, linkRect.bottom),
+                            )
                             onBsrClick(
                                 IntRect(
-                                    left = bounds.left.toInt(),
-                                    top = bounds.top.toInt(),
-                                    right = bounds.right.toInt(),
-                                    bottom = bounds.bottom.toInt(),
+                                    left = topLeft.x.toInt(),
+                                    top = topLeft.y.toInt(),
+                                    right = bottomRight.x.toInt(),
+                                    bottom = bottomRight.y.toInt(),
                                 ),
                             )
                         }
                     },
                 ) {
-                    append("#$bsr")
+                    append(bsrLabel)
                 }
             }
         }
@@ -400,6 +417,7 @@ private fun TitleRow(
                 text = titleText,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
+                onTextLayout = { titleLayout.value = it },
             )
             if (bsrOpen) BsrDatePopup(row)
         }
@@ -450,6 +468,11 @@ private fun orderLabel(paid: Double, free: Double): String =
 /** Plain holder so the root's layout coordinates never trigger recomposition. */
 private class WindowCoordinates {
     var value: LayoutCoordinates? = null
+}
+
+/** Plain holder for the title's text layout, read only when the link is tapped. */
+private class TextLayoutHolder {
+    var value: TextLayoutResult? = null
 }
 
 /**
