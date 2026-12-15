@@ -19,7 +19,7 @@
     <string name="app_name_short">Embers</string>
     <!-- Intentionally blank: a blank tagline means "no subtitle", and the top
          bar and About dialog omit the line entirely instead of reserving space. -->
-    <string name="app_tagline"></string>
+    <string name="app_tagline"/>
 
     <!-- ====================================================== Navigation ===== -->
     <string name="tab_home">Home</string>
@@ -65,7 +65,7 @@
     <string name="legend_sample_title">Federation: The Complete Cycle</string>
     <string name="legend_orders">0+5</string>
     <string name="legend_kenp">327</string>
-    <string name="legend_body">One row per title, per day. Copper shows orders as paid+free units; cobalt shows KENP pages read.</string>
+    <string name="legend_body">One row per title, per day. Copper shows orders as paid+free units; cobalt shows KENP pages read. Tap a badge for the expanded figures.</string>
 
     <string name="privacy_note">No account. No cloud. No analytics.</string>
 
@@ -84,6 +84,20 @@
     <string name="log_month_title">Jump to month</string>
     <string name="log_month_year_previous">Previous year</string>
     <string name="log_month_year_next">Next year</string>
+
+    <plurals name="log_paid_orders">
+        <item quantity="one">%1$s paid order</item>
+        <item quantity="other">%1$s paid orders</item>
+    </plurals>
+    <plurals name="log_free_orders">
+        <item quantity="one">%1$s free order</item>
+        <item quantity="other">%1$s free orders</item>
+    </plurals>
+    <plurals name="log_kenp_reads">
+        <item quantity="one">%1$s KENP read</item>
+        <item quantity="other">%1$s KENP reads</item>
+    </plurals>
+    <string name="metric_details_open">Show details</string>
 
     <!-- =========================================================== Sync ===== -->
     <string name="sync_now">Sync now</string>

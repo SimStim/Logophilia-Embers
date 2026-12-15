@@ -1,5 +1,6 @@
 package eu.logophilia.embers.ui.log
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +24,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,12 +36,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import eu.logophilia.embers.R
 import eu.logophilia.embers.ui.components.BookCover
 import eu.logophilia.embers.ui.components.KenpChip
@@ -93,9 +110,29 @@ fun LogScreen(
     // layout briefly reports a short list, which would otherwise preload months
     // before anyone scrolled.
     var userScrolled by remember { mutableStateOf(false) }
+    // One metric popover at a time. The row key identifies which title owns it;
+    // the badge group's window bounds tell an outside tap from a tap on the
+    // badges themselves.
+    var openDetailsKey by remember { mutableStateOf<String?>(null) }
+    var openAnchorBounds by remember { mutableStateOf<IntRect?>(null) }
+    val windowCoordinates = remember { WindowCoordinates() }
+
+    fun closeDetails() {
+        openDetailsKey = null
+        openAnchorBounds = null
+    }
+
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress }
-            .collect { scrolling -> if (scrolling) userScrolled = true }
+            .collect { scrolling ->
+                if (scrolling) {
+                    userScrolled = true
+                    closeDetails()
+                }
+            }
+    }
+    LaunchedEffect(state.selectedMonth) {
+        closeDetails()
     }
 
     // The "older month" footer sits just above the privacy note; when it comes
@@ -113,72 +150,112 @@ fun LogScreen(
         if (reachedEnd && state.hasMoreOlder && userScrolled) onLoadOlder()
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        if (state.months.isNotEmpty()) {
-            MonthNavigator(
-                months = state.months,
-                selected = shownMonth,
-                monthFormatter = monthFormatter,
-                onSelectMonth = onSelectMonth,
-            )
-            Spacer(Modifier.height(4.dp))
-        }
-
-        when {
-            state.loading -> Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-            }
-
-            state.isEmpty -> EmptyLog(
-                modifier = Modifier.fillMaxSize(),
-                connected = connected,
-                onConnect = onConnect,
-                onOpenSync = onOpenSync,
-            )
-
-            else -> LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                state = listState,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    start = 20.dp,
-                    end = 20.dp,
-                    top = 8.dp,
-                    bottom = 28.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                items(state.days) { day ->
-                    DayCard(day)
-                }
-                if (state.hasMoreOlder) {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 12.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(22.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { windowCoordinates.value = it }
+            // Observe taps before the children handle them, but never consume:
+            // an outside tap closes the popover and still performs its own
+            // action, so navigation is never blocked. The loop stays installed
+            // for the screen's lifetime, because restarting a pointer input in
+            // the middle of a gesture would drop that gesture's tap.
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.type != PointerEventType.Press) continue
+                        if (openDetailsKey == null) continue
+                        val position = event.changes.firstOrNull()?.position ?: continue
+                        val windowPosition =
+                            windowCoordinates.value?.localToWindow(position) ?: continue
+                        val bounds = openAnchorBounds
+                        val onBadges = bounds != null &&
+                            windowPosition.x >= bounds.left &&
+                            windowPosition.x <= bounds.right &&
+                            windowPosition.y >= bounds.top &&
+                            windowPosition.y <= bounds.bottom
+                        if (!onBadges) closeDetails()
                     }
                 }
-                item {
-                    Text(
-                        text = stringResource(R.string.privacy_note),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp, bottom = 8.dp),
-                    )
+            },
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (state.months.isNotEmpty()) {
+                MonthNavigator(
+                    months = state.months,
+                    selected = shownMonth,
+                    monthFormatter = monthFormatter,
+                    onSelectMonth = onSelectMonth,
+                )
+                Spacer(Modifier.height(4.dp))
+            }
+
+            when {
+                state.loading -> Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                }
+
+                state.isEmpty -> EmptyLog(
+                    modifier = Modifier.fillMaxSize(),
+                    connected = connected,
+                    onConnect = onConnect,
+                    onOpenSync = onOpenSync,
+                )
+
+                else -> LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    state = listState,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        start = 20.dp,
+                        end = 20.dp,
+                        top = 8.dp,
+                        bottom = 28.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    items(state.days) { day ->
+                        DayCard(
+                            day = day,
+                            openDetailsKey = openDetailsKey,
+                            onChipClick = { key ->
+                                if (openDetailsKey != key) openAnchorBounds = null
+                                openDetailsKey = key
+                            },
+                            onAnchorBounds = { key, bounds ->
+                                if (openDetailsKey == key) openAnchorBounds = bounds
+                            },
+                        )
+                    }
+                    if (state.hasMoreOlder) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 12.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(22.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
+                    item {
+                        Text(
+                            text = stringResource(R.string.privacy_note),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp, bottom = 8.dp),
+                        )
+                    }
                 }
             }
         }
@@ -186,7 +263,12 @@ fun LogScreen(
 }
 
 @Composable
-private fun DayCard(day: LogDaySection) {
+private fun DayCard(
+    day: LogDaySection,
+    openDetailsKey: String?,
+    onChipClick: (String) -> Unit,
+    onAnchorBounds: (String, IntRect) -> Unit,
+) {
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
@@ -216,7 +298,13 @@ private fun DayCard(day: LogDaySection) {
                         RowDivider()
                         Spacer(Modifier.height(12.dp))
                     }
-                    TitleRow(row)
+                    val key = "${day.date}|${row.asin}"
+                    TitleRow(
+                        row = row,
+                        detailsOpen = openDetailsKey == key,
+                        onChipClick = { onChipClick(key) },
+                        onAnchorBounds = { bounds -> onAnchorBounds(key, bounds) },
+                    )
                 }
             }
         }
@@ -224,7 +312,12 @@ private fun DayCard(day: LogDaySection) {
 }
 
 @Composable
-private fun TitleRow(row: LogTitleRow) {
+private fun TitleRow(
+    row: LogTitleRow,
+    detailsOpen: Boolean,
+    onChipClick: () -> Unit,
+    onAnchorBounds: (IntRect) -> Unit,
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top,
@@ -241,15 +334,41 @@ private fun TitleRow(row: LogTitleRow) {
             color = MaterialTheme.colorScheme.onSurface,
         )
 
-        Column(
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+        // Both chips are one target: either opens the same details card, and
+        // the popup is standing on their shared column.
+        Box(
+            modifier = Modifier.onGloballyPositioned {
+                if (!detailsOpen) return@onGloballyPositioned
+                val bounds = it.boundsInWindow()
+                onAnchorBounds(
+                    IntRect(
+                        left = bounds.left.toInt(),
+                        top = bounds.top.toInt(),
+                        right = bounds.right.toInt(),
+                        bottom = bounds.bottom.toInt(),
+                    ),
+                )
+            },
         ) {
-            if (row.units > 0.0) {
-                OrdersChip(orderLabel(row.paidUnits, row.freeUnits))
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (row.units > 0.0) {
+                    OrdersChip(
+                        text = orderLabel(row.paidUnits, row.freeUnits),
+                        onClick = onChipClick,
+                    )
+                }
+                if (row.pages > 0.0) {
+                    KenpChip(
+                        text = formatCount(row.pages),
+                        onClick = onChipClick,
+                    )
+                }
             }
-            if (row.pages > 0.0) {
-                KenpChip(formatCount(row.pages))
+            if (detailsOpen) {
+                MetricDetailsPopup(row)
             }
         }
     }
@@ -257,6 +376,117 @@ private fun TitleRow(row: LogTitleRow) {
 
 private fun orderLabel(paid: Double, free: Double): String =
     "${formatCount(paid)}+${formatCount(free)}"
+
+/** Plain holder so the root's layout coordinates never trigger recomposition. */
+private class WindowCoordinates {
+    var value: LayoutCoordinates? = null
+}
+
+/**
+ * The compact card next to a title's chips. It is a non-focusable popup, not a
+ * dialog: it has no scrim and does not consume taps meant for the rest of the
+ * screen, so navigation stays available while it is open.
+ */
+@Composable
+private fun MetricDetailsPopup(row: LogTitleRow) {
+    val density = LocalDensity.current
+    val positionProvider = remember(density) {
+        MetricDetailsPositionProvider(
+            gap = with(density) { 8.dp.roundToPx() },
+            margin = with(density) { 8.dp.roundToPx() },
+        )
+    }
+
+    Popup(
+        popupPositionProvider = positionProvider,
+        properties = PopupProperties(focusable = false),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shadowElevation = 6.dp,
+            border = BorderStroke(
+                width = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+            ),
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                if (row.units > 0.0) {
+                    MetricDetailLine(
+                        text = pluralStringResource(
+                            R.plurals.log_paid_orders,
+                            row.paidUnits.toInt(),
+                            formatCount(row.paidUnits),
+                        ),
+                    )
+                    MetricDetailLine(
+                        text = pluralStringResource(
+                            R.plurals.log_free_orders,
+                            row.freeUnits.toInt(),
+                            formatCount(row.freeUnits),
+                        ),
+                    )
+                }
+                if (row.pages > 0.0) {
+                    MetricDetailLine(
+                        text = pluralStringResource(
+                            R.plurals.log_kenp_reads,
+                            row.pages.toInt(),
+                            formatCount(row.pages),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetricDetailLine(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+}
+
+/**
+ * Prefer the space just above the chips, right-aligned to them; fall back below
+ * or to the nearest edge so the card is never clipped by the window.
+ */
+private class MetricDetailsPositionProvider(
+    private val gap: Int,
+    private val margin: Int,
+) : PopupPositionProvider {
+
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset {
+        val maxX = (windowSize.width - popupContentSize.width - margin).coerceAtLeast(margin)
+        val aligned = when (layoutDirection) {
+            LayoutDirection.Ltr -> anchorBounds.right - popupContentSize.width
+            LayoutDirection.Rtl -> anchorBounds.left
+        }
+        val x = aligned.coerceIn(margin, maxX)
+
+        val maxY = (windowSize.height - popupContentSize.height - margin).coerceAtLeast(margin)
+        val above = anchorBounds.top - gap - popupContentSize.height
+        val below = anchorBounds.bottom + gap
+        val y = when {
+            above >= margin -> above
+            below <= maxY -> below
+            else -> maxY
+        }
+        return IntOffset(x, y)
+    }
+}
 
 @Composable
 private fun EmptyLog(

@@ -1,7 +1,7 @@
 # Logophilia Embers
 
-A small Android app for reading KDP sales, currently sideloaded. It replaces
-Publisher Champ with a quiet daily log — one card per day, one row per title,
+A small Android app for reading KDP sales, currently sideloaded. It replaces the
+previous app with a quiet daily log — one card per day, one row per title,
 orders and KENP as colour-coded badges — and a Home dashboard that compares this
 month's totals with last month's, plus a linear full-month projection.
 
@@ -41,7 +41,7 @@ Battery use is a first-class constraint. Embers is meant to sit idle without net
 or background work: every screen reads the local Room database, and network traffic
 happens only during a sync (manual, or the once-per-open automatic sync). Do not add
 polling, periodic wake-ups, background workers, long-lived connections, or a
-foreground service. For comparison, Publisher Champ was observed draining roughly
+foreground service. For comparison, the previous app was observed draining roughly
 35–40% more battery overnight than the next-highest app; Embers must stay far below
 that.
 
@@ -122,8 +122,10 @@ Use the **Android 36** system image. The Android 37 image crashes on this machin
 When the first sync finishes, Home opens in **Detail** with the monthly tables
 (current and projected); its **Visual** side is a carousel of this month's titles,
 ranked by KDP's base-currency estimate (orders plus KENP), each with its cover and
-per-currency amounts. Log shows the daily document. The gear opens Settings,
-where the theme and the startup view can be changed.
+per-currency amounts. Log shows the daily document; tap an orders or KENP badge to
+expand it into paid orders, free orders and KENP reads, and tap anywhere else to
+put the card away. The gear opens Settings, where the theme and the startup view
+can be changed.
 
 The first tap on the tick before Amazon finishes signing in shows a short hint;
 the capture also happens automatically when the reports page loads.

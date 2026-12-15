@@ -1,6 +1,6 @@
 # Logophilia Embers — build plan
 
-A small Android app that replaces Publisher Champ for reading KDP sales data.
+A small Android app that replaces the previous app for reading KDP sales data.
 No accounts, no cloud, no telemetry. Local data only, with each publisher's own
 KDP session; the app ships no personal or sales data.
 
@@ -352,8 +352,9 @@ key rather than accumulating.
 **Counting note.** One ASIN is one row in `title`; a book with two ASINs counts
 twice. The live account currently has **28 distinct titles but 29 ASINs**, because
 *Snow on a Summer Night* exists as both `B0G4XT5299` (Idoru Toei) and `B0H34QQ8L9`
-(Eduard Pech), and both have activity. Publisher Champ's "28 books" and the app's
-"29 titles" are therefore the same data counted by different keys, not a sync gap.
+(Eduard Pech), and both have activity. The previous app's "28 books" and this
+app's "29 titles" are therefore the same data counted by different keys, not a sync
+gap.
 The local-data summary reports the ASIN count.
 
 ### 3.2 Daily grain (used by the log view)
@@ -727,6 +728,13 @@ About lives in a modal opened by tapping the wordmark/name in the top bar.
   - **KENP badge**: cobalt chip, page count only: `327`. Light mode uses white
     text; dark mode inverts to the website's light cobalt with deep-cobalt text.
   - If a title had both, show both chips side by side.
+  - Tapping either badge opens one compact card for that title and day, one fact
+    per line: `0 paid orders`, `1 free order`, `44 KENP reads` (only the groups the
+    row has). The card is a non-focusable popup with no scrim, so the rest of the
+    screen and the bottom bar stay usable. Tapping the open badge again leaves it
+    open; tapping the row's other badge also keeps it. Any other tap closes it
+    without swallowing that tap, as do scrolling and a month change. Opening
+    another row's badge replaces it.
   - Rows are ordered by combined units, then KENP pages, descending.
 - Days with no activity are simply absent (never a "no data" error row).
 - Empty state: the wordmark card ("Your log starts here"), a "How entries read" legend
@@ -1273,7 +1281,7 @@ context does not have to rediscover them.
   now follows the discovered start in 12-month chunks.
 - Removed the debug seed import and all seed assets; no build variant seeds the
   database. Only git-ignored parser fixtures remain for tests.
-- Confirmed 29 ASINs vs Publisher Champ's 28 books: *Snow on a Summer Night* has two
+- Confirmed 29 ASINs vs the previous app's 28 books: *Snow on a Summer Night* has two
   ASINs, both active.
 
 **Home dashboard (2026-12-14)**
