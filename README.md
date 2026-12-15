@@ -11,6 +11,9 @@ month's totals with last month's, plus a linear full-month projection.
   theme defaults to the system and the startup view to Home (Detail). A sun/moon
   button in the top bar toggles directly between explicit light and dark (moon in
   light mode, sun in dark mode); System is available only on the Settings page.
+- Dark mode follows the website's cobalt palette: Rich Gold marks active and selected
+  controls, Ultimate Gray marks muted text, and Douglas Fir remains the light theme's
+  growth accent.
 - The only credential is Amazon's post-login **session cookie**, encrypted with a
   device-bound Android Keystore key. The password is only ever typed into
   Amazon's own page inside the app's WebView.

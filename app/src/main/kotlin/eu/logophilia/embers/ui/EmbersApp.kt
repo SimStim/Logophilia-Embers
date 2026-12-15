@@ -15,6 +15,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -296,6 +297,11 @@ private fun EmbersNavigationBar(
                         )
                     },
                     label = { Text(stringResource(section.labelRes)) },
+                    // Keep the selected label on the same ink as its icon. In
+                    // dark mode that is Rich Gold, not the default onSurface.
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedTextColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ),
                 )
             }
     }

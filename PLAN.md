@@ -723,7 +723,8 @@ About lives in a modal opened by tapping the wordmark/name in the top bar.
     the same top edge. The cover is cached from the ASIN during sync; until then a
     quiet monogram holds the place.
   - **Orders badge**: copper chip, dark ink text, paid+free units: `0+5`.
-  - **KENP badge**: cobalt chip, white text, pages only: `327`.
+  - **KENP badge**: cobalt chip, page count only: `327`. Light mode uses white
+    text; dark mode inverts to the website's light cobalt with deep-cobalt text.
   - If a title had both, show both chips side by side.
   - Rows are ordered by combined units, then KENP pages, descending.
 - Days with no activity are simply absent (never a "no data" error row).
@@ -829,8 +830,9 @@ horizontal carousel, one card per title:
 
 ## 8. Design system
 
-Brand-derived, not a copy of the website. Both light and dark themes. Contrast checked
-numerically against WCAG 2.1.
+Brand-derived. The light theme is the warm brand palette; the dark theme follows the
+website's cobalt ladder, so it no longer uses Douglas Fir as its background. Both
+themes are contrast-checked numerically against WCAG 2.1.
 
 ### 8.1 Palette
 
@@ -840,42 +842,51 @@ brand palette but adjusted to pass WCAG AA. Verified ratios in the last column.
 
 | M3 role | Light | Dark | Checked |
 |---|---|---|---|
-| `primary` | Deep PMS265 `#6F43A8` | Light PMS265 `#C3ABE6` | on background **5.50** / **4.85** |
-| `onPrimary` | `#FFFFFF` | `#2A0A4A` | on primary **6.90** / **8.29** |
-| `primaryContainer` | `#E9DDFF` | `#4B2A73` | |
-| `onPrimaryContainer` | `#2A0A4A` | `#E9DDFF` | **13.10** / **8.65** |
-| `secondary` (KENP) | Cobalt `#416392` | Light cobalt `#9DBBE4` | on background **4.89** / **5.02** |
-| `onSecondary` | `#FFFFFF` | `#0B2440` | on secondary **6.13** |
-| `secondaryContainer` | `#D7E3F7` | `#1F3C5C` | |
-| `onSecondaryContainer` | `#0B2440` | `#D7E3F7` | **12.10** / **8.72** |
-| `tertiary` (orders text) | Deep copper `#7A4A2E` | Light copper `#E0B49B` | on background **5.88** / **5.26** |
+| `primary` | Deep PMS265 `#6F43A8` | Rich Gold `#C8B273` | on background **5.50** / **6.19** |
+| `onPrimary` | `#FFFFFF` | Deep cobalt `#1E2E46` | on primary **6.90** / **6.19** |
+| `primaryContainer` | `#E9DDFF` | `#60522E` | |
+| `onPrimaryContainer` | `#2A0A4A` | `#F4E4B8` | **13.10** / **6.06** |
+| `secondary` (KENP) | Cobalt `#416392` | Light cobalt `#C8DEF8` | on background **4.89** / **9.38** |
+| `onSecondary` | `#FFFFFF` | `#1E2E46` | on secondary **6.13** / **9.94** |
+| `secondaryContainer` | `#D7E3F7` | `#355179` | |
+| `onSecondaryContainer` | `#0B2440` | Rich Gold `#C8B273` | **12.10** / **3.87** (icon), **5.02** (label) |
+| `tertiary` (orders text) | Deep copper `#7A4A2E` | Light copper `#E0B49B` | on background **5.88** / **6.86** |
 | `onTertiary` | `#FFFFFF` | `#3A1B0C` | **7.38** / **8.32** |
 | `tertiaryContainer` | `#F6D9C8` | `#4A2A1A` | |
-| `onTertiaryContainer` | `#2E1406` | `#F6D9C8` | **12.86** |
-| `error` | Deep rhodamine `#A81F5E` | `#FFB1CE` | on background **5.54** / **5.86** |
+| `onTertiaryContainer` | `#2E1406` | `#F6D9C8` | **12.86** / **9.58** |
+| `error` | Deep rhodamine `#A81F5E` | `#FFB1CE` | on background **5.54** / **7.64** |
 | `onError` | `#FFFFFF` | `#4A0025` | **6.95** / **9.43** |
-| `background` | Pearled Ivory `#F0E4D2` | Douglas Fir `#36482E` | |
-| `onBackground` | Ink `#1C1B1F` | Ivory `#F0E4D2` | **13.65** / **7.88** |
-| `surface` | `#FAF4EA` | `#2C3B26` | |
-| `onSurface` | `#1C1B1F` | `#F0E4D2` | **15.66** / **9.50** |
-| `surfaceVariant` | `#E7DCCB` | `#465841` | |
-| `onSurfaceVariant` | `#5F5A53` | `#C9C5BD` | **6.24** / **6.93** |
-| `outline` | `#8A8075` | `#9A948A` | 3.54 / 3.29 (UI only) |
-| `outlineVariant` | `#D6C8B4` | `#5A6B54` | |
+| `background` | Pearled Ivory `#F0E4D2` | Deep cobalt `#20324E` | |
+| `onBackground` | Ink `#1C1B1F` | Warm ivory `#FAF6EE` | **13.65** / **11.97** |
+| `surface` | `#FAF4EA` | Cobalt `#2A4061` | |
+| `onSurface` | `#1C1B1F` | `#FAF6EE` | **15.66** / **9.72** |
+| `surfaceVariant` | `#E7DCCB` | Cobalt `#2A4061` | |
+| `onSurfaceVariant` | `#5F5A53` | Ultimate Gray lifted `#A9ABAD` | **6.24** / **4.55** |
+| `outline` | `#8A8075` | Ultimate Gray `#939597` | 3.54 / 3.49 (UI only) |
+| `outlineVariant` | `#D6C8B4` | `#4C6E9E` | |
+
+Dark mode follows the website's cobalt ladder: `#20324E` background, `#2A4061` cards and
+`#355179` selected navigation container, with `#1E2E46` as the deepest container. Rich
+Gold is the active/selected ink (nav icon, selected label, section labels, radio buttons,
+primary buttons); Ultimate Gray is the muted-text grey, lifted slightly to `#A9ABAD` so
+it still passes AA on the cobalt surfaces. Douglas Fir stays as the light theme's growth
+accent.
 
 Metric chips encode data, so they keep fixed colours in both themes rather than swapping
 roles:
 
-- **KENP chip** — fill `secondary` (`#416392`), text `#FFFFFF` (**6.13**). In dark mode
-  the chip is low-contrast against the background, so add a 1 dp `secondary`-tinted border
-  or use `secondaryContainer` with `onSecondaryContainer` for the chip.
+- **KENP chip** — light mode: fill `secondary` (`#416392`), text `#FFFFFF`
+  (**6.13**). Dark mode: fill `#C8DEF8` (the website's light cobalt) with `#1E2E46`
+  text (**9.94**), because cobalt-on-cobalt would disappear on the new background.
+  Custom tokens: `DarkKenpChip` / `OnDarkKenpChip`.
 - **Orders chip** — fill Orders Copper `#C47E5A`, text `#24211C` (**4.95**). This is a
   custom token, not `tertiary` (which is the darker text colour).
 - **Free-units marker** — Rich Gold `#C8B273` fill with `#24211C` text (**7.69**), used
   only when a title has free units and we need to distinguish them.
 - **Growth text** — change percentages at or above 100% use Douglas Fir `#36482E` on
-  light surfaces (**9.04**) and a lightened fir `#B9D3A9` on dark (**7.36**). Decline
-  uses the `error` role. Custom tokens: `LightPositive` / `DarkPositive`.
+  light surfaces (**9.04**) and a lightened fir `#B9D3A9` on the dark cobalt surface
+  (**6.46**). Decline uses the `error` role. Custom tokens: `LightPositive` /
+  `DarkPositive`.
 
 Rules that fall out of the numbers:
 
@@ -883,7 +894,8 @@ Rules that fall out of the numbers:
   so never small text.
 - `tertiary` is the dark copper for **text**; `#C47E5A` is the chip fill. Don't swap them.
 - `#E44C9A` (bright rhodamine) is a dark-theme accent only and never carries small text.
-- Gold is a fill, never text on ivory (1.66).
+- Rich Gold is dark-mode **active ink** (6.19 on the background, 5.02 on a card) and a
+  fill in light mode. Never use it for small text on ivory (1.66).
 
 Material 3 component conventions to follow throughout:
 
@@ -1269,8 +1281,8 @@ context does not have to rediscover them.
   converted total, so no base-currency figure is derivable from stored data.
 - Table rows use body copy (EB Garamond 18 sp) throughout; only the column headings
   use the label tier. The projected card notes how many days it used.
-- Change percentages are Douglas Fir at 100% or more and error red below, verified by
-  sampling rendered pixels in both themes.
+- Change percentages are Douglas Fir (or the lifted dark tint) at 100% or more and
+  error red below, verified by sampling rendered pixels in both themes.
 - Projection coverage comes from `sync_state.newestDayFetched`, falling back to the
   newest stored day; a zero previous month yields `—`, never a division.
 

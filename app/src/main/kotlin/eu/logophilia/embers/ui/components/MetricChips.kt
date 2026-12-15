@@ -9,7 +9,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import eu.logophilia.embers.ui.theme.DarkKenpChip
 import eu.logophilia.embers.ui.theme.KenpCobalt
+import eu.logophilia.embers.ui.theme.LocalEmbersDarkTheme
+import eu.logophilia.embers.ui.theme.OnDarkKenpChip
 import eu.logophilia.embers.ui.theme.OnKenpCobalt
 import eu.logophilia.embers.ui.theme.OnOrdersCopper
 import eu.logophilia.embers.ui.theme.OrdersCopper
@@ -47,10 +50,11 @@ fun OrdersChip(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 fun KenpChip(text: String, modifier: Modifier = Modifier) {
+    val dark = LocalEmbersDarkTheme.current
     MetricChip(
         text = text,
-        background = KenpCobalt,
-        contentColor = OnKenpCobalt,
+        background = if (dark) DarkKenpChip else KenpCobalt,
+        contentColor = if (dark) OnDarkKenpChip else OnKenpCobalt,
         modifier = modifier,
     )
 }
