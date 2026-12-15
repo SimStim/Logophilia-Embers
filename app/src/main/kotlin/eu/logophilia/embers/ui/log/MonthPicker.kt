@@ -1,8 +1,6 @@
 package eu.logophilia.embers.ui.log
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.logophilia.embers.R
@@ -57,38 +54,39 @@ fun MonthNavigator(
     val newest = months.firstOrNull()
     var pickerOpen by rememberSaveable { mutableStateOf(false) }
 
-    Box(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            // 20 dp matches the day cards' horizontal inset, so Oldest and
-            // Newest line up with the card borders rather than the screen edge.
+            // 20 dp matches the day cards' horizontal inset, so the edge jumps
+            // sit on the card borders rather than the screen edge.
             .padding(horizontal = 20.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.align(Alignment.CenterStart),
-            verticalAlignment = Alignment.CenterVertically,
+        IconButton(
+            onClick = { oldest?.let(onSelectMonth) },
+            enabled = index < months.lastIndex,
         ) {
-            EdgeJump(
-                label = stringResource(R.string.log_month_oldest),
-                enabled = index < months.lastIndex,
-                onClick = { oldest?.let(onSelectMonth) },
+            Icon(
+                painter = painterResource(R.drawable.ic_first_page),
+                contentDescription = stringResource(R.string.log_month_oldest),
             )
-            Spacer(Modifier.width(4.dp))
-            IconButton(
-                onClick = { older?.let(onSelectMonth) },
-                enabled = older != null,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_chevron_left),
-                    contentDescription = stringResource(R.string.log_month_previous),
-                )
-            }
+        }
+        // Both are 48 dp targets; the gap keeps an edge jump from being hit
+        // when the user meant the adjacent month step.
+        Spacer(Modifier.width(20.dp))
+        IconButton(
+            onClick = { older?.let(onSelectMonth) },
+            enabled = older != null,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron_left),
+                contentDescription = stringResource(R.string.log_month_previous),
+            )
         }
 
-        TextButton(
-            onClick = { pickerOpen = true },
-            modifier = Modifier.align(Alignment.Center),
-        ) {
+        Spacer(Modifier.weight(1f))
+
+        TextButton(onClick = { pickerOpen = true }) {
             Text(
                 text = selected.format(monthFormatter),
                 style = MaterialTheme.typography.titleMedium,
@@ -99,24 +97,25 @@ fun MonthNavigator(
             )
         }
 
-        Row(
-            modifier = Modifier.align(Alignment.CenterEnd),
-            verticalAlignment = Alignment.CenterVertically,
+        Spacer(Modifier.weight(1f))
+
+        IconButton(
+            onClick = { newer?.let(onSelectMonth) },
+            enabled = newer != null,
         ) {
-            IconButton(
-                onClick = { newer?.let(onSelectMonth) },
-                enabled = newer != null,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_chevron_right),
-                    contentDescription = stringResource(R.string.log_month_next),
-                )
-            }
-            Spacer(Modifier.width(4.dp))
-            EdgeJump(
-                label = stringResource(R.string.log_month_newest),
-                enabled = index > 0,
-                onClick = { newest?.let(onSelectMonth) },
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron_right),
+                contentDescription = stringResource(R.string.log_month_next),
+            )
+        }
+        Spacer(Modifier.width(20.dp))
+        IconButton(
+            onClick = { newest?.let(onSelectMonth) },
+            enabled = index > 0,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_last_page),
+                contentDescription = stringResource(R.string.log_month_newest),
             )
         }
     }
@@ -132,32 +131,6 @@ fun MonthNavigator(
             },
         )
     }
-}
-
-/**
- * A text-only jump control flush with the month bar's edge. A TextButton would
- * add its 58 dp minimum width and centre the label, which pushed Oldest and
- * Newest off the card border; a bare clickable Text keeps the label exactly on
- * the edge.
- */
-@Composable
-private fun EdgeJump(
-    label: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    Text(
-        text = label,
-        style = MaterialTheme.typography.labelLarge,
-        color = if (enabled) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-        },
-        modifier = Modifier
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(vertical = 12.dp),
-    )
 }
 
 @Composable

@@ -23,7 +23,7 @@
 
     <!-- ====================================================== Navigation ===== -->
     <string name="tab_home">Home</string>
-    <string name="tab_logs">Logs</string>
+    <string name="tab_logs">Log</string>
     <string name="tab_sync">Sync</string>
     <string name="action_close">Close</string>
 
@@ -74,9 +74,9 @@
     <!-- ========================================================== Months ===== -->
     <string name="log_month_previous">Previous month</string>
     <string name="log_month_next">Next month</string>
-    <string name="log_month_oldest">Oldest</string>
+    <string name="log_month_oldest">Oldest month</string>
     <string name="log_month_pick">Choose month</string>
-    <string name="log_month_newest">Newest</string>
+    <string name="log_month_newest">Newest month</string>
     <string name="log_month_title">Jump to month</string>
     <string name="log_month_year_previous">Previous year</string>
     <string name="log_month_year_next">Next year</string>
@@ -131,7 +131,7 @@
     <string name="settings_default_view_detail">Opens when the app starts.</string>
     <string name="settings_default_home_detail">Home (Detail)</string>
     <string name="settings_default_home_visual">Home (Visual)</string>
-    <string name="settings_default_logs">Logs</string>
+    <string name="settings_default_logs">Log</string>
     <string name="settings_default_sync">Sync</string>
     <string name="settings_default_settings">Settings</string>
 

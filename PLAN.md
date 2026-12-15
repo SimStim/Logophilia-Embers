@@ -686,7 +686,7 @@ publishing account.
 Three bottom-bar destinations, mirroring Hermes:
 
 - **Home** (default) — the dashboard: two monthly-stat tables, current and projected.
-- **Logs** — the daily document.
+- **Log** — the daily document.
 - **Sync** — connection state, sync now, disconnect, and local-data summary.
 
 About lives in a modal opened by tapping the wordmark/name in the top bar.
@@ -696,19 +696,19 @@ About lives in a modal opened by tapping the wordmark/name in the top bar.
 - Top bar: "Logophilia Embers" (the long name, since the logo does not fit there) and
   the tagline; tapping either opens About.
 - The page body starts directly under the top bar, so no screen heading is repeated.
-- A **month pager**: the selected month is centred, with **Oldest** flush left and
-  **Newest** flush right, both aligned to the day cards' edges rather than the screen
-  edge. One chevron sits just inside each edge label, so the month in the middle
-  stays uncluttered. Tapping the month opens a year selector plus a 3×4 month grid
-  for direct jumps; the edge labels jump to the first and last stored month, and
-  months with no activity are disabled in the grid. This replaces the old
-  horizontal chip row, which needed a lot of swiping and would not scale to accounts
-  with years of history.
+- A **month pager**: the selected month is centred, with a **first-page** glyph
+  (`|<`) flush left and a **last-page** glyph (`>|`) flush right, both aligned to the
+  day cards' edges rather than the screen edge. One chevron sits just inside each edge
+  glyph, separated by a 20 dp gap so the 48 dp targets cannot be confused. Tapping the
+  month opens a year selector plus a 3×4 month grid for direct jumps; the edge glyphs
+  jump to the first and last stored month, and months with no activity are disabled in
+  the grid. This replaces the old horizontal chip row, which needed a lot of swiping
+  and would not scale to accounts with years of history.
 - **Continuous history**: reaching the bottom of the list appends the next older month
   in place, and repeats until the first stored month. A small spinner marks the
   boundary. The month pager follows the list: when a day from another month reaches
-  the top of the viewport, the pager shows that month. **Newest** (enabled when the
-  shown month is not the newest) returns to the top.
+  the top of the viewport, the pager shows that month. The last-page glyph (enabled
+  when the shown month is not the newest) returns to the top.
 - A scrolling **document**: one card per day, **newest first**. The date header is
   not sticky.
   - Header: the weekday in the label tier (`SUNDAY`) above `13 December 2026` in
@@ -924,7 +924,7 @@ Material 3 component conventions to follow throughout:
 - Body copy has one size: **18 sp / 26 sp line**. Book titles, status lines, paragraphs
   and notes all use it; no mixing of body sizes.
 - The small label tier (11–14 sp) is reserved for navigation and decoration: the
-  Oldest/Newest jumps, weekday, chips, section labels and the privacy footnote.
+  month-pager glyphs, weekday, chips, section labels and the privacy footnote.
 - Headings: display 32 sp, card/section title 18 sp, top-bar app name 22 sp. The day
   header is `titleMedium` (18 sp), the same size as body copy.
 - Numeric values use the body face. No tabular-figure feature is enabled; figures are
@@ -1076,10 +1076,11 @@ is the only data path, and no build variant seeds the database.
 6. Wait <1 h → Sync now is disabled and a live countdown shows time remaining;
    wait ≥1 h → the button enables and the sync runs.
 7. Sign out → cookie wiped, WebView cookies cleared, data retained.
-8. Month pager: Oldest/Newest jump to the ends, arrows step one month, the label
-   opens the year/month grid, and months without data are disabled.
+8. Month pager: the first-page/last-page glyphs jump to the ends, arrows step one
+   month, the label opens the year/month grid, and months without data are disabled.
 9. Scroll to the bottom of the log: the previous month appends, again at each new
-   bottom, until 2 Aug 2024; Newest then returns to the top of December 2026.
+   bottom, until 2 Aug 2024; the last-page glyph then returns to the top of December
+   2026.
 10. App opens on Home; About shows the wordmark with **Embers** beneath it.
 11. On mobile data, Sync now is disabled and the unmetered note is visible; switching
     to Wi-Fi enables it without a reload.
@@ -1144,7 +1145,7 @@ during daily use.
     projects each month to a full month by linear scaling from the days the sync has
     covered.
 11. **Default view** — Home (Detail) by default, so the dashboard is the first thing
-    seen. Settings can change it to Home (Visual), Logs, Sync, or Settings; the
+    seen. Settings can change it to Home (Visual), Log, Sync, or Settings; the
     choice applies on the next fresh launch.
 12. **Unmetered-only sync** — report downloads require a validated, unmetered active
     network, mirroring Hermes. Sync now is disabled otherwise; on mobile data the
@@ -1314,7 +1315,7 @@ context does not have to rediscover them.
   Wi-Fi, which made the emulator's cellular link the active metered network.
 - The instrumentation runner uninstalled the app and wiped its database. Restored the
   pre-wipe copy (1,844 activity rows, 614 days, 2 Aug 2024 – 13 Dec 2026) and
-  re-checked Home, Logs and the Sync summary. The fixtures alone carry full monthly
+  re-checked Home, Log and the Sync summary. The fixtures alone carry full monthly
   totals but only 90 daily days, which is why the Sync count briefly read 120 days
   from 1 Dec 2025.
 
@@ -1343,7 +1344,7 @@ context does not have to rediscover them.
 - Decided not to claim a "no KDP account" state: KDP shares Amazon credentials and
   a shopping account can enter KDP with an empty profile, so it is not
   distinguishable from an author with no sales. Added connected-but-empty copy for
-  Home and Logs, and mapped HTTP 401/403 to `KdpException.NotAuthorized`.
+  Home and Log, and mapped HTTP 401/403 to `KdpException.NotAuthorized`.
 - Added `TODO.md` for multi-locale KDP endpoints and the non-KDP detection
   question. Added a granularity note to §2.7 and the v36 emulator workflow to
   README.

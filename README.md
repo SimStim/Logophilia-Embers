@@ -7,7 +7,7 @@ month's totals with last month's, plus a linear full-month projection.
 
 - No account, no cloud, no telemetry. Everything lives in a local Room database.
 - Settings are local too: the theme can be light, dark, or follow the system, and
-  the app can open on Home (Detail), Home (Visual), Logs, Sync, or Settings. The
+  the app can open on Home (Detail), Home (Visual), Log, Sync, or Settings. The
   theme defaults to the system and the startup view to Home (Detail). A sun/moon
   button in the top bar toggles directly between explicit light and dark (moon in
   light mode, sun in dark mode); System is available only on the Settings page.
@@ -121,7 +121,7 @@ Use the **Android 36** system image. The Android 37 image crashes on this machin
 When the first sync finishes, Home opens in **Detail** with the monthly tables
 (current and projected); its **Visual** side is a carousel of this month's titles,
 ranked by KDP's base-currency estimate (orders plus KENP), each with its cover and
-per-currency amounts. Logs shows the daily document. The gear opens Settings,
+per-currency amounts. Log shows the daily document. The gear opens Settings,
 where the theme and the startup view can be changed.
 
 The first tap on the tick before Amazon finishes signing in shows a short hint;
