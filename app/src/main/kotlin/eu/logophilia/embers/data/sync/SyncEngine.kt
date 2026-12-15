@@ -1,9 +1,13 @@
 package eu.logophilia.embers.data.sync
 
 import eu.logophilia.embers.data.EmbersRepository
+import eu.logophilia.embers.data.author.AuthorCentralClient
+import eu.logophilia.embers.data.author.AuthorCentralException
+import eu.logophilia.embers.data.author.SalesRankHistory
 import eu.logophilia.embers.data.cover.CoverStore
 import eu.logophilia.embers.data.db.SyncStateEntity
 import eu.logophilia.embers.data.db.SyncStateDao
+import eu.logophilia.embers.data.db.TitleBsrEntity
 import eu.logophilia.embers.data.kdp.Grain
 import eu.logophilia.embers.data.kdp.KdpClient
 import eu.logophilia.embers.data.kdp.KdpException
@@ -12,6 +16,7 @@ import java.time.Clock
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -21,7 +26,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-enum class SyncPhase { MONTHLY, DOWNLOADING, READING, FINISHING, COVERS }
+enum class SyncPhase { MONTHLY, DOWNLOADING, READING, RANKS, FINISHING, COVERS }
 
 data class SyncProgress(
     val phase: SyncPhase,
@@ -52,6 +57,7 @@ class SyncEngine(
     private val client: KdpClient,
     private val stateDao: SyncStateDao,
     private val coverStore: CoverStore? = null,
+    private val authorClient: AuthorCentralClient? = null,
     private val archive: ReportArchive? = null,
     private val networkGate: () -> Boolean = { true },
     private val clock: Clock = Clock.systemDefaultZone(),
@@ -112,6 +118,16 @@ class SyncEngine(
             state = seedMonthlyIfNeeded(walked, now)
             state = state.copy(lastSyncAt = now)
             stateDao.save(state)
+
+            // Sales Rank is auxiliary: a missing Author Central session, an
+            // unclaimed book, or a page change must never fail the KDP sync.
+            try {
+                syncSalesRanks()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Keep the successful report sync; the next run retries ranks.
+            }
             _progress.value = SyncProgress(SyncPhase.FINISHING)
 
             // Covers are best-effort: they are already deterministic by ASIN,
@@ -129,6 +145,116 @@ class SyncEngine(
             _progress.value = null
         }
     }
+
+    /**
+     * Fetches the best paid historical Sales Rank for every ASIN the app knows.
+     *
+     * New ASINs ask for Author Central's full history once. ASINs already in
+     * `title_bsr` ask only for the past year, because that is enough to pick up
+     * revisions and recent activity without re-downloading a decade of points.
+     * A user who leaves the app unopened for longer than a year can therefore
+     * miss the middle of the range; the already-stored best is never lost.
+     */
+    private suspend fun syncSalesRanks() {
+        val author = authorClient ?: return
+        if (!author.hasSession()) return
+        if (!networkGate()) return
+
+        val asins = repository.rankedAsins()
+            .map { it.trim().uppercase(Locale.ROOT) }
+            .filter(::looksLikeAsin)
+            .distinct()
+        if (asins.isEmpty()) return
+
+        val previous = repository.bsrByAsin()
+        val unchecked = asins.filter { it !in previous }
+        val checked = asins.filter { it in previous }
+
+        _progress.value = SyncProgress(SyncPhase.RANKS)
+
+        val authorId = try {
+            author.authorId()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return
+        } ?: return
+
+        val today = today()
+        val groups = buildList {
+            if (unchecked.isNotEmpty()) {
+                add(unchecked to AuthorCentralClient.FULL_HISTORY_START)
+            }
+            if (checked.isNotEmpty()) {
+                add(checked to today.minusYears(1))
+            }
+        }
+        val steps = groups.sumOf { (group, _) ->
+            (group.size + MAX_ASINS_PER_REQUEST - 1) / MAX_ASINS_PER_REQUEST
+        }
+        var step = 0
+
+        for ((group, start) in groups) {
+            for (chunk in group.chunked(MAX_ASINS_PER_REQUEST)) {
+                currentCoroutineContext().ensureActive()
+                if (!networkGate()) return
+                _progress.value = SyncProgress(SyncPhase.RANKS, step + 1, steps)
+                try {
+                    val histories = author.fetchSalesRank(chunk, authorId, start, today)
+                    // An empty map means the response shape changed or the
+                    // request was not really answered. Do not turn a
+                    // never-fetched title into a permanently "checked" one.
+                    if (histories.isNotEmpty()) {
+                        val fetchedAt = clock.millis()
+                        repository.upsertBsr(
+                            chunk.map { asin ->
+                                mergeBsr(asin, histories[asin], previous[asin], fetchedAt)
+                            },
+                        )
+                    }
+                } catch (expired: AuthorCentralException.SessionExpired) {
+                    // The KDP session works, but Author Central rejected it.
+                    // Leave the stored ranks alone and let the next sync retry.
+                    return
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Keep the other chunks; the next sync retries this one.
+                }
+                step++
+            }
+        }
+        _progress.value = SyncProgress(SyncPhase.RANKS, step, steps)
+    }
+
+    private fun mergeBsr(
+        asin: String,
+        history: SalesRankHistory?,
+        previous: TitleBsrEntity?,
+        fetchedAt: Long,
+    ): TitleBsrEntity {
+        val best = history?.bestPaid()
+        val previousRank = previous?.bestPaidRank
+        return if (best != null && (previousRank == null || best.rank < previousRank)) {
+            TitleBsrEntity(
+                asin = asin,
+                bestPaidRank = best.rank,
+                bestPaidDate = best.date.toString(),
+                fetchedAt = fetchedAt,
+            )
+        } else {
+            TitleBsrEntity(
+                asin = asin,
+                bestPaidRank = previousRank,
+                bestPaidDate = previous?.bestPaidDate,
+                fetchedAt = fetchedAt,
+            )
+        }
+    }
+
+    /** Real ASINs are ten alphanumerics; skip KENP's `title:` placeholders and ISBN-13s. */
+    private fun looksLikeAsin(value: String): Boolean =
+        value.length == 10 && value.all { it.isLetterOrDigit() }
 
     private suspend fun seedMonthlyIfNeeded(state: SyncStateEntity, now: Long): SyncStateEntity {
         val stale = state.lastMonthlySyncAt == null || now - state.lastMonthlySyncAt > DAY_MS
@@ -373,5 +499,6 @@ class SyncEngine(
         const val MIN_INTERVAL_MS = 60L * 60L * 1000L
         private const val DAY_MS = 24L * 60L * 60L * 1000L
         private const val MONTH_CHUNK_MONTHS = 12L
+        private const val MAX_ASINS_PER_REQUEST = 50
     }
 }

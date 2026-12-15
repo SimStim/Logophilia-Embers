@@ -1,5 +1,6 @@
 package eu.logophilia.embers.data.kdp
 
+import eu.logophilia.embers.data.auth.mergeCookieHeader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

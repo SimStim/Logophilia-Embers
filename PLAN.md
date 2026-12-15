@@ -453,6 +453,22 @@ no rows but an archived JSON is a legitimate zero-royalty month.
 | `sessionCookieCount` | INTEGER | diagnostics only |
 | `schemaVersion` | INTEGER | |
 
+### 3.6 Best paid Sales Rank
+
+`title_bsr` — one row per ASIN, refreshed by the sync from Author Central:
+
+| column | type | notes |
+|---|---|---|
+| `asin` | TEXT PK | |
+| `bestPaidRank` | INTEGER, nullable | lowest paid historical rank seen |
+| `bestPaidDate` | TEXT, nullable | `YYYY-MM-DD` of that rank |
+| `fetchedAt` | INTEGER | epoch ms of the last successful Author Central response |
+
+New ASINs fetch Author Central's full history (`2009-10-01` onward) once; ASINs
+already present in this table refresh the past year. A title with no paid history
+keeps a null rank and the UI shows "BSR not available". Free-promotion days are
+ignored because their rank scale is different.
+
 ---
 
 ## 4. Parsing rules

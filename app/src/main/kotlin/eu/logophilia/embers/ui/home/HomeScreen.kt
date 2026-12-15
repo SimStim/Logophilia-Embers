@@ -80,6 +80,7 @@ fun HomeScreen(
         if (visualSelected) {
             VisualOverview(
                 titleRoyalties = state.titleRoyalties,
+                bsr = state.bsr,
                 loading = state.loading,
                 modifier = Modifier.weight(1f),
             )

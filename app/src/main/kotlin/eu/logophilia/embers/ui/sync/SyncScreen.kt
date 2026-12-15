@@ -178,6 +178,15 @@ private fun progressText(progress: SyncProgress): String = when (progress.phase)
     SyncPhase.MONTHLY -> stringResource(R.string.sync_progress_monthly)
     SyncPhase.DOWNLOADING -> windowText(progress, R.string.sync_progress_download)
     SyncPhase.READING -> windowText(progress, R.string.sync_progress_read)
+    SyncPhase.RANKS -> if (progress.steps > 0) {
+        stringResource(
+            R.string.sync_progress_ranks,
+            progress.step,
+            progress.steps,
+        )
+    } else {
+        stringResource(R.string.sync_progress_ranks_open)
+    }
     SyncPhase.FINISHING -> stringResource(R.string.sync_progress_finishing)
     SyncPhase.COVERS -> stringResource(
         R.string.sync_progress_covers,

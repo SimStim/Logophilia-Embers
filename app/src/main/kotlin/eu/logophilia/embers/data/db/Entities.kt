@@ -152,6 +152,21 @@ data class TitleEntity(
     val updatedAt: Long = 0L,
 )
 
+/**
+ * The best paid historical Sales Rank per ASIN, maintained across syncs.
+ *
+ * [bestPaidRank] is the lowest number seen, not the latest rank; [fetchedAt] is
+ * only advanced after a successful Author Central response, so a failed request
+ * never turns a good rank into "not available".
+ */
+@Entity(tableName = "title_bsr")
+data class TitleBsrEntity(
+    @androidx.room.PrimaryKey val asin: String,
+    val bestPaidRank: Int? = null,
+    val bestPaidDate: String? = null,
+    val fetchedAt: Long = 0L,
+)
+
 @Entity(tableName = "sync_state")
 data class SyncStateEntity(
     @androidx.room.PrimaryKey val id: Int = 1,

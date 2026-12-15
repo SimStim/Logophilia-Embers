@@ -3,6 +3,7 @@ package eu.logophilia.embers
 import android.app.Application
 import eu.logophilia.embers.data.EmbersRepository
 import eu.logophilia.embers.data.auth.CookieStore
+import eu.logophilia.embers.data.author.AuthorCentralClient
 import eu.logophilia.embers.data.cover.CoverStore
 import eu.logophilia.embers.data.db.EmbersDatabase
 import eu.logophilia.embers.data.kdp.KdpClient
@@ -37,12 +38,17 @@ class EmbersApplication : Application() {
         KdpClient(cookieStore, networkGate::isUnmetered)
     }
 
+    private val authorCentralClient: AuthorCentralClient by lazy {
+        AuthorCentralClient(cookieStore)
+    }
+
     val syncEngine: SyncEngine by lazy {
         SyncEngine(
             repository = repository,
             client = kdpClient,
             stateDao = database.syncStateDao(),
             coverStore = coverStore,
+            authorClient = authorCentralClient,
             archive = reportArchive,
             networkGate = networkGate::isUnmetered,
         )

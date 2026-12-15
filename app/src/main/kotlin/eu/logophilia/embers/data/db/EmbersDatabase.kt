@@ -17,9 +17,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SummaryMonthEntity::class,
         SummaryCurrencyEntity::class,
         TitleEntity::class,
+        TitleBsrEntity::class,
         SyncStateEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class EmbersDatabase : RoomDatabase() {
@@ -28,6 +29,7 @@ abstract class EmbersDatabase : RoomDatabase() {
     abstract fun royaltyEstimateDao(): RoyaltyEstimateDao
     abstract fun summaryDao(): SummaryDao
     abstract fun titleDao(): TitleDao
+    abstract fun titleBsrDao(): TitleBsrDao
     abstract fun syncStateDao(): SyncStateDao
 
     companion object {
@@ -66,9 +68,29 @@ abstract class EmbersDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Version 3 adds [TitleBsrEntity]. Sales-rank history is auxiliary, so
+         * the table starts empty and the next sync fills it.
+         */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `title_bsr` (
+                        `asin` TEXT NOT NULL,
+                        `bestPaidRank` INTEGER,
+                        `bestPaidDate` TEXT,
+                        `fetchedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`asin`)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
         fun build(context: Context): EmbersDatabase =
             Room.databaseBuilder(context.applicationContext, EmbersDatabase::class.java, NAME)
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }

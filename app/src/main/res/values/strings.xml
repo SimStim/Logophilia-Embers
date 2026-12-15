@@ -37,6 +37,8 @@
     <string name="home_view_current">current</string>
     <string name="home_view_projected">projected</string>
     <string name="home_visual_empty">No title royalties this month.</string>
+    <string name="home_bsr_best">Best paid BSR #%1$s</string>
+    <string name="home_bsr_unavailable">BSR not available</string>
     <string name="home_carousel_previous">Previous title</string>
     <string name="home_carousel_next">Next title</string>
     <string name="home_overview_title">Monthly Stats</string>
@@ -115,6 +117,8 @@
     <string name="sync_progress_download_open">Asking KDP for %1$s – %2$s…</string>
     <string name="sync_progress_read_open">Reading %1$s – %2$s…</string>
     <string name="sync_progress_finishing">Almost there…</string>
+    <string name="sync_progress_ranks">Checking sales ranks (%1$d of %2$d)…</string>
+    <string name="sync_progress_ranks_open">Checking sales ranks…</string>
     <string name="sync_progress_covers">Checking covers (%1$d of %2$d)…</string>
 
     <string name="sync_complete">Sync complete</string>

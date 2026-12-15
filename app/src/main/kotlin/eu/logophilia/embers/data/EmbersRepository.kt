@@ -2,12 +2,14 @@ package eu.logophilia.embers.data
 
 import eu.logophilia.embers.data.db.DayTitleRow
 import eu.logophilia.embers.data.db.EmbersDatabase
+import eu.logophilia.embers.data.db.TitleBsrEntity
 import eu.logophilia.embers.data.kdp.ParsedEstimateReport
 import eu.logophilia.embers.data.kdp.ParsedReport
 import java.io.InputStream
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 data class LibrarySummary(
     val days: Int,
@@ -32,6 +34,27 @@ class EmbersRepository(val database: EmbersDatabase) {
 
     /** ASINs seen in any report, used to fetch the matching covers after a sync. */
     suspend fun trackedAsins(): List<String> = database.titleDao().allAsins()
+
+    /** Every ASIN anywhere in the database, used by the Sales Rank sync. */
+    suspend fun rankedAsins(): List<String> = database.titleDao().allKnownAsins()
+
+    /** Existing best-paid ranks, keyed by ASIN, for the sync's range choice and merge. */
+    suspend fun bsrByAsin(): Map<String, TitleBsrEntity> =
+        database.titleBsrDao().all().associateBy { it.asin }
+
+    suspend fun upsertBsr(rows: List<TitleBsrEntity>) = database.titleBsrDao().upsert(rows)
+
+    fun observeBsr(): Flow<List<TitleBsr>> =
+        database.titleBsrDao().observeAll().map { rows ->
+            rows.map { row ->
+                TitleBsr(
+                    asin = row.asin,
+                    bestPaidRank = row.bestPaidRank,
+                    bestPaidDate = row.bestPaidDate,
+                    fetchedAt = row.fetchedAt,
+                )
+            }
+        }
 
     suspend fun librarySummary(): LibrarySummary = LibrarySummary(
         days = database.activityDao().countDistinctDays(),

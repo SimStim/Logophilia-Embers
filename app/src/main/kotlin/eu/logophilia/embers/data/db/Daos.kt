@@ -191,6 +191,35 @@ interface TitleDao {
 
     @Query("SELECT asin FROM title")
     suspend fun allAsins(): List<String>
+
+    /**
+     * Every ASIN that appears anywhere in the local data, not only the titles
+     * with a non-blank display name. Sales Rank sync filters out KENP's
+     * `title:` placeholders and ISBN-13 values afterwards.
+     */
+    @Query(
+        """
+        SELECT asin FROM title
+        UNION SELECT asin FROM activity_day
+        UNION SELECT asin FROM activity_month
+        UNION SELECT asin FROM royalty_day
+        UNION SELECT asin FROM royalty_month
+        UNION SELECT asin FROM royalty_estimate_month
+        """,
+    )
+    suspend fun allKnownAsins(): List<String>
+}
+
+@Dao
+interface TitleBsrDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(rows: List<TitleBsrEntity>)
+
+    @Query("SELECT * FROM title_bsr")
+    suspend fun all(): List<TitleBsrEntity>
+
+    @Query("SELECT * FROM title_bsr")
+    fun observeAll(): Flow<List<TitleBsrEntity>>
 }
 
 @Dao
