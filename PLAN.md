@@ -6,7 +6,7 @@ KDP session; the app ships no personal or sales data.
 
 Status: **milestones 1–6 and the added Home and unmetered-sync milestones are
 complete; 7 is code-complete but the Play/business account is external.** Version is
-`0.0.1 (1)`. The full history was live-verified on
+`0.0.2 (2)`. The full history was live-verified on
 2026-12-14; the first sync walks backwards for general distribution. Home carries
 the two monthly-stat tables (current and projected); the log is the daily document.
 Sync downloads only over unmetered connections.
@@ -1058,19 +1058,34 @@ to the month of the oldest active day, populate `activity_month`,
 old accounts; a brand-new account asks for one month. The daily refresh re-reads
 the previous month.
 
-The same step then walks **months with activity, newest first** and fetches the
+**Step C — royalty estimates (every sync, independent of the monthly seed).**
+
+After the seed, walk **months with activity, newest first** and fetch the
 royalties-page JSON for each month whose archive is missing. Two endpoints are
 requested per month: `table/titles` (per-title converted estimate) and
-`marketplaceOverviewV2` (per-marketplace converted estimate). Both are
-range-aggregated over the calendar month, so the stored rows are monthly; the
-page's daily histogram and tooltip endpoints are not fetched. A month older than
-the previous calendar month is an immutable snapshot, so its archive is the
-"already downloaded" marker; the current and previous months are always refreshed
-because Amazon can still revise them. Months without orders or reads are skipped
-entirely. The estimate walk is best-effort: a missing session or an API error
-leaves the already-ingested workbook data alone and the next sync retries.
+`marketplaceOverviewV2` (per-marketplace converted estimate), plus one
+`table/titles` slice per storefront. All are range-aggregated over the calendar
+month, so the stored rows are monthly; the page's daily histogram and tooltip
+endpoints are not fetched. A month older than the previous calendar month is an
+immutable snapshot, so its archive is the "already downloaded" marker; the
+current and previous months are always refreshed because Amazon can still revise
+them. Months without orders or reads are skipped entirely.
 
-**Step C — ingest.**
+This walk deliberately sits **outside** the 24-hour monthly-seed gate: a run whose
+estimates failed (expired session, network, a changed endpoint) is retried by the
+very next sync instead of waiting for the daily monthly refresh. The walk is
+best-effort: an API error leaves the already-ingested workbook data alone and the
+next sync retries.
+
+The estimates API is the one endpoint family that is not a file download, and it
+rejects requests that do not look like the web app's own XHR calls: a bare GET
+returns **400 with an empty body**. Every JSON call therefore sends
+`X-Csrf-Token`, `X-Requested-With: XMLHttpRequest`, `Referer` (the royalties
+page) and `Origin`, not just the cookie and CSRF token. A 400 here is silent by
+design and used to leave the estimate tables empty while the workbook data
+looked complete.
+
+**Step D — ingest.**
 
 Each workbook is parsed and merged on `Dispatchers.IO`. Orders and KENP share a
 key and are combined into one `activity_day` row (absolute values, upsert), so
@@ -1410,8 +1425,11 @@ measured from their unclipped position rather than their clipped window bounds.
 The order is stored with the app's
 settings and survives tab switches and restarts. A card that is hidden for the
 current month (an empty carousel, a zero pie) keeps its slot and returns in the
-same place. TalkBack exposes **Move up** and **Move down** actions on the grabber
-for users who cannot drag.
+same place. When the month has activity but KDP's royalty estimate never arrived,
+the two estimate-driven pies would be hidden with no trace; a one-line note under
+the view toggle says so and promises the next sync retry, so a best-effort
+estimate failure is never mistaken for zero royalties. TalkBack exposes **Move up**
+and **Move down** actions on the grabber for users who cannot drag.
 
 ### 7.4 Sync tab
 
@@ -1421,8 +1439,10 @@ for users who cannot drag.
   says "Sync only available over unmetered connections." Offline, the button is
   disabled without extra copy. The status follows network changes live; no reload.
 - Progress: "Building your monthly history…", "Asking KDP for 1 Dec – 13 Dec (2 of 5)…",
-  "Reading 1 Dec – 13 Dec (2 of 5)…", "Almost there…". The backwards walk does not know
-  the window count until it finds the first sale, so it reports an open range.
+  "Reading 1 Dec – 13 Dec (2 of 5)…", "Fetching royalty estimates (1 of 29 months)…",
+  "Checking sales ranks…", "Checking covers (3 of 29)…", "Almost there…". The backwards
+  walk does not know the window count until it finds the first sale, so it reports an
+  open range.
 - Honest copy about what is happening. The sync runs while the screen is open; there is
   no cancel control, and the app stays navigable while a small run finishes.
 - On failure: a plain-language cause (session expired / Amazon busy / bad range). Sync
@@ -1793,6 +1813,13 @@ during daily use.
 20. **No estimate badge** — the current month and the previous one are estimated as
     a matter of Amazon policy, and every KDP user knows it. A per-card "est." label
     is noise; the fact belongs in the product description, not on every figure.
+21. **Estimates retry on every sync, and speak the page's XHR dialect** — the
+    estimates walk runs after the monthly seed but is not inside its 24-hour gate,
+    so a failed run is retried immediately instead of a day later. The JSON
+    endpoints require the same headers as the web app's own AJAX calls
+    (`X-Csrf-Token`, `X-Requested-With`, `Referer`, `Origin`); without them Amazon
+    answers 400 with an empty body, which the best-effort design would otherwise
+    swallow silently.
 
 ---
 

@@ -178,6 +178,11 @@ fun SyncScreen(
 @Composable
 private fun progressText(progress: SyncProgress): String = when (progress.phase) {
     SyncPhase.MONTHLY -> stringResource(R.string.sync_progress_monthly)
+    SyncPhase.ESTIMATES -> stringResource(
+        R.string.sync_progress_estimates,
+        progress.step,
+        progress.steps,
+    )
     SyncPhase.DOWNLOADING -> windowText(progress, R.string.sync_progress_download)
     SyncPhase.READING -> windowText(progress, R.string.sync_progress_read)
     SyncPhase.RANKS -> if (progress.steps > 0) {

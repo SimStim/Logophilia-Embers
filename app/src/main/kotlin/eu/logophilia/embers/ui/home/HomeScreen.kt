@@ -82,6 +82,16 @@ fun HomeScreen(
                 .padding(horizontal = 20.dp, vertical = 4.dp),
         )
         if (visualSelected) {
+            if (state.estimatesMissing) {
+                Text(
+                    text = stringResource(R.string.home_estimates_missing),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             VisualOverview(
                 titleRoyalties = state.titleRoyalties,
                 marketplaceRoyalties = state.marketplaceRoyalties,

@@ -26,7 +26,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-enum class SyncPhase { MONTHLY, DOWNLOADING, READING, RANKS, FINISHING, COVERS }
+enum class SyncPhase { MONTHLY, ESTIMATES, DOWNLOADING, READING, RANKS, FINISHING, COVERS }
 
 data class SyncProgress(
     val phase: SyncPhase,
@@ -152,6 +152,10 @@ class SyncEngine(
             // discovered start instead of a hard-coded floor.
             val (walked, windows) = walkDays(state)
             state = seedMonthlyIfNeeded(walked, now)
+            // Estimates sit outside the 24-hour monthly-seed gate: a run that
+            // failed (session, network, a changed endpoint) must be retried by
+            // the next sync, not only after the daily monthly refresh.
+            syncEstimates(today())
             state = state.copy(lastSyncAt = now)
             stateDao.save(state)
 
@@ -167,9 +171,16 @@ class SyncEngine(
             _progress.value = SyncProgress(SyncPhase.FINISHING)
 
             // Covers are best-effort: they are already deterministic by ASIN,
-            // and a failure here must never fail a successful report sync.
-            coverStore?.syncCovers(repository.trackedAsins()) { done, total ->
-                _progress.value = SyncProgress(SyncPhase.COVERS, step = done, steps = total)
+            // and a failure here must never fail a successful report sync —
+            // which would also show a failure next to an armed cooldown.
+            try {
+                coverStore?.syncCovers(repository.trackedAsins()) { done, total ->
+                    _progress.value = SyncProgress(SyncPhase.COVERS, step = done, steps = total)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Keep the successful report sync; the next run retries covers.
             }
 
             return SyncOutcome.Success(windows)
@@ -332,9 +343,8 @@ class SyncEngine(
             }
         }
 
-        // The workbook has now supplied the titles; fill in the converted
-        // estimates for every month that has activity.
-        syncEstimates(today)
+        // The workbook has now supplied the titles; syncEstimates fills in the
+        // converted estimates for every month that has activity.
 
         return state.copy(
             monthlySeedDone = true,
@@ -410,10 +420,15 @@ class SyncEngine(
         // the resume marker, so it must not exist until the database write has
         // committed; a kill between the two then causes only a harmless refetch,
         // never a month that looks complete while a row is missing.
-        for (month in wanted) {
+        for ((index, month) in wanted.withIndex()) {
             currentCoroutineContext().ensureActive()
             var sessionExpired = false
             val refresh = month == current || month == previous
+            _progress.value = SyncProgress(
+                phase = SyncPhase.ESTIMATES,
+                step = index + 1,
+                steps = wanted.size,
+            )
 
             if (month in titleMonths) {
                 try {

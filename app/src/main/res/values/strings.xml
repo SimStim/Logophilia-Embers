@@ -60,6 +60,7 @@
     <string name="home_row_royalties">Royalties</string>
     <string name="home_empty">No monthly totals yet. Connect KDP and sync to fill this in.</string>
     <string name="home_empty_connected">No KDP sales yet. If you expected totals here, check that you signed in with the account you publish under.</string>
+    <string name="home_estimates_missing">Royalty estimates for this month haven\'t arrived, so the marketplace and royalty-source cards are hidden. The next sync will ask KDP again.</string>
     <string name="home_royalty_note">Royalties stay in their own currencies; each percentage compares that currency with the previous month.</string>
 
     <!-- ==================================================== Empty log ===== -->
@@ -124,6 +125,7 @@
     <string name="sync_connect_detail">Sign in to pull your KDP reports</string>
 
     <string name="sync_progress_monthly">Building your monthly history…</string>
+    <string name="sync_progress_estimates">Fetching royalty estimates (%1$d of %2$d months)…</string>
     <string name="sync_progress_download">Asking KDP for %1$s – %2$s (%3$d of %4$d)…</string>
     <string name="sync_progress_read">Reading %1$s – %2$s (%3$d of %4$d)…</string>
     <string name="sync_progress_download_open">Asking KDP for %1$s – %2$s…</string>

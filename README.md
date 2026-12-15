@@ -42,7 +42,9 @@ month's totals with last month's, plus a linear full-month projection.
   include an estimated KENP rate and are converted to the account's base currency;
   the Visual carousel uses that combined order-plus-pages figure for ranking. The
   cards still show the native per-currency amounts, because those indicate regional
-  performance. Months older than the previous one are final.
+  performance. Months older than the previous one are final. Estimates are fetched
+  for every month with activity, and a month that failed is retried by the next
+  sync rather than waiting for the daily refresh.
 
 ## Priorities
 
@@ -75,7 +77,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 The signed APK is at `app/build/outputs/apk/release/app-release.apk`
-(currently `0.0.1 (1)`); release artifacts are staged in the Nextcloud `Apps/`
+(currently `0.0.2 (2)`); release artifacts are staged in the Nextcloud `Apps/`
 folder as `LogophiliaEmbers-<version>.apk`. Release signing reads `keystore.properties` from the
 repository root. The actual keystore and password file live outside the repo,
 next to Hermes' (in `Documents/keystores/`):
@@ -139,7 +141,10 @@ and free orders, filled translucently so overlaps stay readable. Tap or swipe
 across the chart to read a day's exact values in a small popover. Below that are
 two pies: **Top marketplaces**, the same month's royalty estimates by region,
 and **Royalty sources**, splitting them into Kindle+ reads and order sales, each
-with percentages and labels in the legend. A grabber at the top-right of every
+with percentages and labels in the legend. If KDP has not sent this month's
+royalty estimate yet, the pies stay hidden and a line under the view toggle says
+so; the next sync asks again rather than showing an invented zero. A grabber at
+the top-right of every
 card lets you drag it into a new order, which is remembered across launches.
 Log shows the daily document; tap an orders or KENP badge to
 expand it into paid orders, free orders and KENP reads, and tap anywhere else to

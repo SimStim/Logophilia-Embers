@@ -24,6 +24,12 @@ data class HomeUiState(
     val marketplaceRoyalties: List<MarketplaceRoyalty> = emptyList(),
     val royaltySplit: RoyaltySplit = RoyaltySplit(0.0, 0.0),
     val bookTrend: BookTrend = BookTrend(),
+    /**
+     * True when the current month has workbook activity but KDP's royalty
+     * estimate never arrived. The two estimate-driven pies are hidden in that
+     * case, and the Visual page says so instead of silently dropping them.
+     */
+    val estimatesMissing: Boolean = false,
 ) {
     val isEmpty: Boolean get() = !loading && (overview?.isEmpty != false)
 }
@@ -49,13 +55,16 @@ class HomeViewModel(
     ) { _, _, _, _, _ -> Unit }
         .map {
             val current = YearMonth.now()
+            val overview = repository.monthlyOverview(current)
+            val marketplaces = repository.monthlyMarketplaceRoyalties(current)
             HomeUiState(
                 loading = false,
-                overview = repository.monthlyOverview(current),
+                overview = overview,
                 titleRoyalties = repository.monthlyTitleRoyalties(current),
-                marketplaceRoyalties = repository.monthlyMarketplaceRoyalties(current),
+                marketplaceRoyalties = marketplaces,
                 royaltySplit = repository.monthlyRoyaltySplit(current),
                 bookTrend = repository.bookTrend(),
+                estimatesMissing = !overview.current.isEmpty && marketplaces.isEmpty(),
             )
         }
         .stateIn(

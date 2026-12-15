@@ -296,6 +296,10 @@ class KdpClient(
     private fun getJson(url: String, token: String): JSONObject {
         val request = amazonRequest(url)
             .header("X-Csrf-Token", token)
+            .header("X-Requested-With", "XMLHttpRequest")
+            .header("Content-Type", "application/json")
+            .header("Referer", ROYALTIES_PAGE)
+            .header("Origin", BASE_URL)
             .get()
             .build()
         return executeAmazon(request).use { response ->
