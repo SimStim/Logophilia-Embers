@@ -329,6 +329,304 @@ Response:
   merged back into the stored cookie header, so a long backfill does not die on a
   rotation.
 
+### 2.10 Author Central (`author.amazon.com`)
+
+Author Central is a separate host that shares the Amazon/KDP session; the app
+stores no second credential. Only `/api/v3/salesRank` is used today. The rest of
+this section records what was verified against the live account on 2026-12-14/15,
+including endpoints and payloads that no current milestone uses, so a future
+feature does not have to rediscover them.
+
+#### Identity and session
+
+`GET https://author.amazon.com/marketingAndReports/salesRank` returns the page
+shell. Its bootstrap is a JSON `<script id="__data__">` block (the same pattern as
+KDP) with these top-level keys, observed live:
+
+`a2c_config`, `account`, `author`, `csrftoken`, `domain`, `i18n`, `preferences`,
+`sitewide_notification`, `tld_marketplace`, `weblabs`.
+
+- `author` is an object keyed by author id. Each value contains `amazonAuthorId`,
+  `asin` (the author page's ASIN), `iridiumId`, `name`, `localizedNames`,
+  `deceased`.
+- `account.claims` is an array of author identities. Each claim carries
+  `amazonAuthorId`; the page marks one `current`, and older ones may be
+  `approved`. Use the `current` claim, falling back to the first `approved` one.
+  Do not merge multiple claims: linked pseudonyms are deliberately treated as
+  separate authors.
+- `account` also carries `customerId`, `createdAt`, `locale`,
+  `isEmailConfirmed`, `acceptedTerms`.
+- `csrftoken` exists in this bootstrap and is required by the KDP royalties
+  calls, but **not** by `/api/v3/salesRank`.
+- The observed author-id shape is
+  `amzn1.amazonauthor.author.v1.<opaque lowercase suffix>`. Parse it from the
+  page every sync; never hard-code it.
+
+The cookie header captured for KDP works as-is for `author.amazon.com`; visiting
+Author Central only adds host-specific bookkeeping cookies. Requests send
+`Accept: application/json, text/plain, */*`, an `en-US` `Accept-Language`, the
+sales-rank page as `Referer`, and a desktop Chrome user agent.
+
+A missing or expired session is not reliably signalled by the status code: the
+client follows a redirect to `www.amazon.com/ap/signin` and receives **HTML with
+HTTP 200**. Treat a body whose first non-space character is `<` as
+`SessionExpired`. `401` and `403` also mean the session is gone. Merge every
+`Set-Cookie` back into the stored header, because Amazon rotates `session-token`.
+
+#### Endpoints found
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/marketingAndReports/salesRank` | GET | Page shell and `__data__` identity bootstrap |
+| `/api/v3/salesRank` | GET | Daily paid/free Sales Rank history per ASIN; used by the app |
+| `/api/titlesetsFaceout` | GET | All author titles with display titles and cover URLs |
+| `/api/titleset/bindings/{titleSetAsin}` | GET | Detail for one title set: bindings, authors, reviews |
+| `/api/profileImage/{amazonAuthorId}` | GET | Author profile image; not used |
+
+All endpoints are plain `GET`s with the session cookie; none of the ones used so
+far needs a CSRF token or a JSON body.
+
+#### Sales Rank history
+
+```
+GET /api/v3/salesRank
+  ?amazonAuthorId=<id>
+  &marketplaceId=ATVPDKIKX0DER
+  &startDate=2009-10-01T00:00:00Z
+  &endDate=2026-12-14T23:59:59Z
+  &bookAsins=B0...&bookAsins=B0...
+```
+
+- `bookAsins` is **repeated** once per ASIN. A comma-separated list is not
+  accepted.
+- `startDate`/`endDate` are UTC calendar days; the end date uses `23:59:59Z`.
+- `FULL_HISTORY_START` is Author Central's own `2009-10-01` floor for "All
+  Available".
+- A batch of 28 ASINs worked in one request (528 KB for full history). The app
+  chunks at 50. The true maximum was not probed.
+
+Response:
+
+```json
+{
+  "data": {
+    "B0GPXTV979": {
+      "dataPoints": [
+        {"date": "2026-02-28T00:00:00Z", "historicalSalesRank": 15968, "salesRankType": "FREE"},
+        {"date": "2026-03-01T00:00:00Z", "historicalSalesRank": 223822, "salesRankType": "PAID"}
+      ]
+    }
+  }
+}
+```
+
+- One point per day. `date` is an ISO instant at midnight UTC; only the first ten
+  characters are the calendar day.
+- `salesRankType` was observed as `PAID` or `FREE`. Free-promotion days use a
+  different scale (the example above ranks *better* than the paid days), so the
+  best-paid calculation must filter to `PAID`. Do not treat a free rank as the
+  book's sales rank.
+- An unknown, unclaimed or not-yet-published ASIN is not an error: HTTP 200 with
+  `{"data":{"<asin>":{"dataPoints":[]}}}`. That is an authoritative "no points".
+- In the account's full-history response the oldest point was 2024-10-05, even
+  though the request started at the 2009 floor: the books did not exist earlier.
+- The `data` object is keyed by ASIN. Do not assume response order or that every
+  requested ASIN appears.
+- A parse failure should be treated as a failed request, not as "no data".
+  `SalesRankParser` returns an empty map for malformed JSON, and the sync guards
+  against marking never-fetched ASINs as checked in that case.
+
+#### Title catalogue (`titlesetsFaceout`)
+
+```
+GET /api/titlesetsFaceout
+  ?amazonAuthorId=<id>
+  &marketplace=ATVPDKIKX0DER
+  &sort=popularity
+```
+
+Returns a JSON array, one row per book/title set (not one per format):
+
+```json
+{
+  "asin": "B0DFJ2RNBC",
+  "title": "The Pitch Science Fiction 4Q2024 (The Pitch Science Fiction 2024 Book 3)",
+  "titleSetAsin": "B0DFMCNLPV",
+  "image": {"src": "https://m.media-amazon.com/images/I/....jpg", "width": 313, "height": 500, "isPlaceholder": false},
+  "authors": null,
+  "uniqueAuthorNames": null,
+  "isbn13": null,
+  "binding": null,
+  "bindingType": "kindle_meta_binding",
+  "format": null,
+  "fileSize": null,
+  "numPages": null,
+  "language": null,
+  "publisher": null,
+  "publicationDate": {"millis": 1727740800000, "precision": "SECOND"},
+  "runtime": null,
+  "salesRank": 448348,
+  "glProductGroupType": "gl_digital_ebook_purchase"
+}
+```
+
+- `title` is the **Amazon display title**, not necessarily the KDP report title.
+  It may append a generated `(<series> Book <n>)` or `(<series>)` suffix, and it
+  may omit it entirely. See the series notes below.
+- Most metadata fields are null in this listing; use the bindings endpoint for
+  authors, format, pages, publisher and reviews.
+- `titleSetAsin` identifies the title set used by the bindings endpoint. It is
+  per book/format group, **not** a series id.
+- `salesRank` here is a current snapshot, not the historical series.
+- The Author Central catalogue and the local KDP title set need not match. Join
+  by ASIN (10 alphanumeric characters); skip `title:` KENP placeholders and
+  13-digit ISBNs.
+
+#### Title-set bindings
+
+```
+GET /api/titleset/bindings/{titleSetAsin}?marketplace=ATVPDKIKX0DER
+```
+
+- The path takes `titleSetAsin`, not the product ASIN. Passing a product ASIN
+  returns **404**; read `titleSetAsin` from `titlesetsFaceout` first.
+
+Response:
+
+```json
+{
+  "books": {
+    "B0DFJ2RNBC": {
+      "asin": "B0DFJ2RNBC",
+      "marketplace": "ATVPDKIKX0DER",
+      "title": "The Pitch Science Fiction 4Q2024 (The Pitch Science Fiction 2024 Book 3)",
+      "titleSetAsin": "B0DFMCNLPV",
+      "image": {"src": "https://m.media-amazon.com/images/I/....jpg", "width": 313, "height": 500, "isPlaceholder": false},
+      "authors": [
+        {"asin": "B0F6L351SY", "name": "Eduard Pech", "role": "author"},
+        {"name": "Frederik Pohl", "role": "author"},
+        {"asin": "B0F6L351SY", "name": "Eduard Pech", "role": "editor"}
+      ],
+      "uniqueAuthorNames": ["Eduard Pech", "Frederik Pohl", "..."],
+      "isbn13": null,
+      "binding": null,
+      "bindingType": "kindle_meta_binding",
+      "format": "mobipocket_ebook",
+      "fileSize": "3924",
+      "numPages": "610",
+      "language": "english",
+      "publisher": "Logophilia",
+      "publicationDate": {"millis": 1727740800000, "precision": "SECOND"},
+      "runtime": null,
+      "reviews": {"numReviews": 1, "avgReview": 3.0},
+      "salesRank": 448348,
+      "salesRankTypeFreeOrPaid": "PAID",
+      "glProductGroupType": "gl_digital_ebook_purchase"
+    }
+  },
+  "sortedBindingList": ["B0DFJ2RNBC"]
+}
+```
+
+- One title set can contain several bindings (Kindle, paperback, hardcover);
+  `books` is keyed by product ASIN and `sortedBindingList` gives their order.
+- `authors` includes roles such as `author`, `illustrator` and `editor`; a name
+  may appear more than once with different roles. Some entries have their own
+  `asin`, others do not.
+- Numeric-looking fields (`fileSize`, `numPages`) arrive as strings.
+- No payload exposes a series name or series id. `titleSetAsin` is not it.
+
+#### Profile image
+
+`GET /api/profileImage/{amazonAuthorId}` returns the author image. Not used;
+covers are fetched from the image CDN by book ASIN instead.
+
+#### Adjacent Amazon signal
+
+The public product page `https://www.amazon.com/dp/<asin>` sometimes contains a
+`Part of: <series> (N books)` widget (desktop HTML also carries
+`seriesTitleContainer`). Example: `B0H11ZYBHT` shows
+`Part of: The Pitch Science Fiction 2026 (5 books)`. This is the closest thing to
+an authoritative series statement found, but:
+
+- it is not an Author Central endpoint;
+- it needs one request per ASIN and is brittle to page-layout changes;
+- the block is absent on some titles even when the Author Central display title
+  still carries a series suffix, so absence is not proof of "not in a series".
+
+#### Series metadata, as observed
+
+The series suffix is generated for the Amazon display title; it is not a field in
+any of the JSON payloads above. The local `title` table comes from KDP reports
+and does **not** contain the suffix:
+
+| Source | Example |
+|---|---|
+| KDP report / local DB | `The Pitch Science Fiction 4Q2024` |
+| Author Central `title` | `The Pitch Science Fiction 4Q2024 (The Pitch Science Fiction 2024 Book 3)` |
+
+On the 28-title Author Central catalogue:
+
+- 14 titles end with a parenthetical.
+- 11 describe 3 real series: `The Pitch Science Fiction 2024` (3 books),
+  `The Pitch Science Fiction 2025` (4 books) and `The Pitch Science Fiction
+  2026` (4 titles).
+- 3 are edition labels, not series: `Carmilla (Illustrated)`,
+  `Der Tunnel (German Edition)`, `Buch der Tatsachen für Erwachsene (German
+  Edition)`.
+- `Book n` is inconsistent: the 2024 quarterlies carry `Book 1`–`Book 3`, the
+  2025 quarterlies `Book 1`–`Book 4`, while all four 2026 quarterlies say only
+  `(The Pitch Science Fiction 2026)`.
+- The annuals are bare: `The Pitch Science Fiction 2024`, `…2025`, `…2026` have
+  no suffix in Author Central. The 2026 annual is nonetheless shown by Amazon
+  as part of `The Pitch Science Fiction 2026 (5 books)`, so a suffix parser
+  misses it.
+- Series membership can change. `The Pitch Science Fiction 4Q2024` still has the
+  Author Central suffix, but its product page currently has no `Part of` widget.
+- `Panopticon: Lensmen Series Unexpurgated` names a series in its subtitle but has
+  no parenthetical at all.
+
+A conservative parser would therefore: take the last balanced parenthetical,
+strip a trailing `Book|Vol.|Volume|Episode|Part <n>` marker (capturing the index),
+reject a denylist of edition phrases (`Illustrated`, `Annotated`, `German
+Edition`, `Large Print`, `Unabridged`, `Box Set`, `Omnibus`, …), and store the raw
+parenthetical alongside the parsed name and its source. It should be treated as a
+best-effort attribute, refreshed on every sync like Sales Rank, never as
+authoritative data. If series ever becomes a first-class feature, first look for
+the KDP series-management API behind the bookshelf's series UI; the bookshelf page
+contains series-management UI and GraphQL configuration, but its internal calls
+were not explored. Amazon's `Part of` widget is the fallback.
+
+The series idea was considered and explicitly deferred on 2026-12-15; it is not
+part of the current milestones.
+
+#### Practical reproduction
+
+For a one-off probe, capture the browser's cookie header while signed in to
+Author Central, then call any endpoint directly. No CSRF token or referer chain
+is needed for these GETs beyond the headers above:
+
+```sh
+curl -sS \
+  -H "Cookie: <captured header>" \
+  -H 'Accept: application/json, text/plain, */*' \
+  -H 'Referer: https://author.amazon.com/marketingAndReports/salesRank' \
+  'https://author.amazon.com/api/v3/salesRank?bookAsins=B0...&amazonAuthorId=<id>&marketplaceId=ATVPDKIKX0DER&startDate=2024-01-01T00:00:00Z&endDate=2026-12-14T23:59:59Z'
+```
+
+#### Gotchas
+
+- The author id belongs to the current claim. Linked accounts/pseudonyms have
+  their own ids, so the page's `current` claim is the only reliable choice; do
+  not merge claims.
+- `marketplaceId` is fixed to the US (`ATVPDKIKX0DER`) today. Other marketplaces
+  will need their own ids, and localized display titles use localized volume
+  words (`Band 3`), so any title parsing is marketplace-specific.
+- Do not infer a missing Author Central catalogue from an empty response; an
+  empty `dataPoints` list is valid data.
+- Keep full-history requests batched and infrequent. They are small enough for
+  this catalogue but grow with the number of books and the number of days.
+
 ---
 
 ## 3. Data model

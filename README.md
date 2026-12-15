@@ -29,7 +29,9 @@ month's totals with last month's, plus a linear full-month projection.
   local catalogue. New ASINs ask for the full history once; later syncs refresh the
   past year. The Log view appends the best paid rank to the date's title as `#…`
   and tapping it shows the day that rank was reached; when Author Central has no
-  paid history for that edition, nothing is appended.
+  paid history for that edition, nothing is appended. The actual endpoints and
+  payloads behind Author Central — including the title catalogue, bindings and
+  the deferred series-metadata findings — are documented in `PLAN.md` §2.10.
 - Every Amazon source file is kept verbatim in the app's private files directory:
   the daily and monthly workbooks, plus the royalties-page JSON. A rebuilt database
   can replay them without downloading history again.
