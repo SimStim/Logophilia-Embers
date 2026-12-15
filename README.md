@@ -130,8 +130,9 @@ When the first sync finishes, Home opens in **Detail** with the monthly tables
 (current and projected); its **Visual** side is a carousel of this month's titles,
 ranked by KDP's base-currency estimate (orders plus KENP), each with its cover and
 per-currency amounts, followed by a **Top marketplaces** pie of the same month's
-royalty estimates in your base currency, with each region's percentage and country
-name in the legend.
+royalty estimates in your base currency and a **Royalty sources** pie splitting
+them into Kindle+ reads and order sales, with each share's percentage and label in
+the legend.
 Log shows the daily document; tap an orders or KENP badge to
 expand it into paid orders, free orders and KENP reads, and tap anywhere else to
 put the card away. The gear opens Settings, where the theme and the startup view

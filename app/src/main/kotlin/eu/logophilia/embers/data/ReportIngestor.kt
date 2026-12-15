@@ -91,6 +91,8 @@ class ReportIngestor(private val db: EmbersDatabase) {
                 marketplace = row.marketplace,
                 currency = report.currency,
                 amount = row.amount,
+                orderAmount = row.orderAmount,
+                pagesReadAmount = row.pagesReadAmount,
                 updatedAt = now,
             )
         }

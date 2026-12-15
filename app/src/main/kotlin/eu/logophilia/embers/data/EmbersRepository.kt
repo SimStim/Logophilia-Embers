@@ -90,6 +90,10 @@ class EmbersRepository(val database: EmbersDatabase) {
     suspend fun hasMarketplaceEstimates(month: String): Boolean =
         database.marketplaceEstimateDao().countForMonth(month) > 0
 
+    /** False when the month predates the order/pages-read split columns. */
+    suspend fun hasMarketplaceComponents(month: String): Boolean =
+        database.marketplaceEstimateDao().countMissingComponents(month) == 0
+
     /**
      * The current month's per-title royalties.
      *
@@ -121,6 +125,21 @@ class EmbersRepository(val database: EmbersDatabase) {
         groupMarketplaceRoyalties(
             database.marketplaceEstimateDao().rowsForMonth(current.toString()),
         )
+
+    /**
+     * The current month's royalties split into order sales and KENP reads,
+     * from the same base-currency marketplace estimate as the pie. That keeps
+     * the two pies' totals identical instead of mixing in the native workbook.
+     */
+    suspend fun monthlyRoyaltySplit(
+        current: YearMonth = YearMonth.now(),
+    ): RoyaltySplit {
+        val row = database.marketplaceEstimateDao().splitForMonth(current.toString())
+        return RoyaltySplit(
+            orders = row.orders,
+            kindleUnlimited = row.pagesRead,
+        )
+    }
 
     /**
      * The current calendar month and the one before it, from the monthly

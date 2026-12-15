@@ -9,7 +9,6 @@ import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -48,9 +47,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.logophilia.embers.R
 import eu.logophilia.embers.data.MarketplaceRoyalty
+import eu.logophilia.embers.data.RoyaltySplit
 import eu.logophilia.embers.data.TitleRoyalty
 import eu.logophilia.embers.data.marketplaceCountryName
 import eu.logophilia.embers.ui.components.BookCover
+import eu.logophilia.embers.ui.components.RowDivider
 import eu.logophilia.embers.ui.components.formatMoney
 import eu.logophilia.embers.ui.components.formatPercent
 import eu.logophilia.embers.ui.theme.LocalEmbersDarkTheme
@@ -87,13 +88,15 @@ private val ARROW_TOP = CONTENT_PADDING + (COVER_HEIGHT - ARROW_SIZE) / 2
 /**
  * The Visual Home view: one horizontally scrolling card per title, ranked by
  * this month's absolute royalty sum, followed by a pie of the month's
- * royalties by marketplace. Each card shows only the cached cover and the
- * per-currency amounts; there is no exchange-rate conversion.
+ * royalties by marketplace and a second pie splitting them into order sales and
+ * KENP reads. Each card shows only the cached cover and the per-currency
+ * amounts; there is no exchange-rate conversion.
  */
 @Composable
 internal fun VisualOverview(
     titleRoyalties: List<TitleRoyalty>,
     marketplaceRoyalties: List<MarketplaceRoyalty>,
+    royaltySplit: RoyaltySplit,
     loading: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -133,6 +136,12 @@ internal fun VisualOverview(
                 if (positiveMarketplaceRoyalties.isNotEmpty()) {
                     MarketplacePie(
                         royalties = positiveMarketplaceRoyalties,
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                }
+                if (royaltySplit.total > 0.0) {
+                    RoyaltySourcePie(
+                        split = royaltySplit,
                         modifier = Modifier.padding(horizontal = 20.dp),
                     )
                 }
@@ -217,8 +226,9 @@ private fun RoyaltyCarousel(
     }
 }
 
-private data class MarketplaceSlice(
-    val royalty: MarketplaceRoyalty,
+private data class PieSlice(
+    val label: String,
+    val amount: Double,
     val color: Color,
 )
 
@@ -238,10 +248,70 @@ private fun MarketplacePie(
     } else {
         MarketplaceChartLight
     }
+    val fallbackName = stringResource(R.string.home_marketplace_unknown)
     val slices = royalties.mapIndexed { index, royalty ->
-        MarketplaceSlice(royalty, palette[index % palette.size])
+        val name = royalty.marketplace
+            .takeIf { it.isNotBlank() }
+            ?.let(::marketplaceCountryName)
+            ?: fallbackName
+        PieSlice(name, royalty.amount, palette[index % palette.size])
     }
-    val total = slices.sumOf { it.royalty.amount }
+    RoyaltyPieCard(
+        title = stringResource(R.string.home_marketplaces_title),
+        slices = slices,
+        modifier = modifier,
+    )
+}
+
+/**
+ * The same month's royalties split into KENP (Kindle+) reads and order sales.
+ * Both shares come from the marketplace estimate, so this pie's total matches
+ * the marketplace pie exactly.
+ */
+@Composable
+private fun RoyaltySourcePie(
+    split: RoyaltySplit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = if (LocalEmbersDarkTheme.current) {
+        MarketplaceChartDark
+    } else {
+        MarketplaceChartLight
+    }
+    val slices = listOf(
+        PieSlice(
+            label = stringResource(R.string.home_royalty_kindle),
+            amount = split.kindleUnlimited,
+            color = palette[0],
+        ),
+        PieSlice(
+            label = stringResource(R.string.home_royalty_orders),
+            amount = split.orders,
+            color = palette[1],
+        ),
+    )
+    RoyaltyPieCard(
+        title = stringResource(R.string.home_royalty_sources_title),
+        slices = slices,
+        modifier = modifier,
+    )
+}
+
+/**
+ * One pie card: a title, then a fixed 50/50 split between the pie and a
+ * left-aligned legend. Both cards use the same weights, so every pie renders at
+ * the same size regardless of how wide its labels are. Legend rows are
+ * separated by the same rule the Detail tables use.
+ */
+@Composable
+private fun RoyaltyPieCard(
+    title: String,
+    slices: List<PieSlice>,
+    modifier: Modifier = Modifier,
+) {
+    val visible = slices.filter { it.amount > 0.0 }
+    if (visible.isEmpty()) return
+    val total = visible.sumOf { it.amount }
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -257,7 +327,7 @@ private fun MarketplacePie(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
-                text = stringResource(R.string.home_marketplaces_title),
+                text = title,
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -267,40 +337,39 @@ private fun MarketplacePie(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RoyaltyPie(
-                    slices = slices,
+                    slices = visible,
                     modifier = Modifier
                         .weight(1f)
                         .aspectRatio(1f),
                 )
-                Column(
-                    modifier = Modifier.width(IntrinsicSize.Max),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    slices.forEach { slice ->
+                Column(modifier = Modifier.weight(1f)) {
+                    visible.forEachIndexed { index, slice ->
+                        if (index > 0) RowDivider()
                         val percent = if (total > 0.0) {
-                            slice.royalty.amount * 100.0 / total
+                            slice.amount * 100.0 / total
                         } else {
                             0.0
                         }
-                        MarketplaceLegendItem(slice, percent)
+                        PieLegendItem(
+                            slice = slice,
+                            percent = percent,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp),
+                        )
                     }
                 }
             }
-            Text(
-                text = stringResource(R.string.home_marketplaces_note),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
 
 @Composable
 private fun RoyaltyPie(
-    slices: List<MarketplaceSlice>,
+    slices: List<PieSlice>,
     modifier: Modifier = Modifier,
 ) {
-    val total = slices.sumOf { it.royalty.amount }.toFloat()
+    val total = slices.sumOf { it.amount }.toFloat()
     val outline = MaterialTheme.colorScheme.outlineVariant
     val empty = MaterialTheme.colorScheme.surfaceVariant
 
@@ -310,7 +379,7 @@ private fun RoyaltyPie(
         } else {
             var startAngle = -90f
             slices.forEach { slice ->
-                val sweep = slice.royalty.amount.toFloat() / total * 360f
+                val sweep = slice.amount.toFloat() / total * 360f
                 drawArc(
                     color = slice.color,
                     startAngle = startAngle,
@@ -329,14 +398,13 @@ private fun RoyaltyPie(
 }
 
 @Composable
-private fun MarketplaceLegendItem(slice: MarketplaceSlice, percent: Double) {
-    val fallbackName = stringResource(R.string.home_marketplace_unknown)
-    val name = slice.royalty.marketplace
-        .takeIf { it.isNotBlank() }
-        ?.let(::marketplaceCountryName)
-        ?: fallbackName
-
+private fun PieLegendItem(
+    slice: PieSlice,
+    percent: Double,
+    modifier: Modifier = Modifier,
+) {
     Row(
+        modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -345,7 +413,7 @@ private fun MarketplaceLegendItem(slice: MarketplaceSlice, percent: Double) {
                 .size(12.dp)
                 .background(slice.color, CircleShape),
         )
-        Column {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = "${formatPercent(percent)}%",
                 style = MaterialTheme.typography.bodyLarge,
@@ -353,7 +421,7 @@ private fun MarketplaceLegendItem(slice: MarketplaceSlice, percent: Double) {
                 maxLines = 1,
             )
             Text(
-                text = name,
+                text = slice.label,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

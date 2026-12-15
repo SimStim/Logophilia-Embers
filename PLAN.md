@@ -376,9 +376,10 @@ same range (€14.21).
 per month:
 
 - `marketplaceOverviewV2` → `marketplace_estimate_month` (`month`, `marketplace`,
-  `currency`, `amount`, `updatedAt`). `amount` is
-  `TotalRoyaltiesInPreferredCurrency`: orders plus KENP, in the account base
-  currency.
+  `currency`, `amount`, `orderAmount`, `pagesReadAmount`, `updatedAt`). `amount`
+  is `TotalRoyaltiesInPreferredCurrency`: orders plus KENP, in the account base
+  currency. The two shares are the converted order and pages-read components;
+  they feed the Royalty sources pie.
 - `table/titles` → `royalty_estimate_month` (`month`, `asin`, `format`,
   `currency`, `orderRoyalty`, `pagesReadRoyalty`, `kenpRate`, `updatedAt`).
   `orderRoyalty` is `TotalRoyalties - PagesReadRoyalties`.
@@ -823,7 +824,7 @@ colliding with a real day-1 row.
 
 Used for checksums and the Detail tables.
 
-### 3.4 Converted estimates (Visual ranking and marketplace pie)
+### 3.4 Converted estimates (Visual ranking and pies)
 
 `royalty_estimate_month` — KDP's base-currency snapshot behind the royalties page:
 
@@ -853,6 +854,8 @@ the account base currency:
 | `marketplace` | TEXT | storefront id, e.g. `Amazon.co.uk`; part of PK |
 | `currency` | TEXT | account base currency from the response |
 | `amount` | REAL | `TotalRoyaltiesInPreferredCurrency` (orders + KENP) |
+| `orderAmount` | REAL | `MarketplaceDigitalRoyaltiesInPreferredCurrency` share |
+| `pagesReadAmount` | REAL | `MarketplacePagesReadRoyaltiesInPreferredCurrency` share |
 | `updatedAt` | INTEGER | epoch ms |
 
 Sourced from `POST /reports/royalties/marketplaceOverviewV2`. The value is the one
@@ -862,6 +865,14 @@ a tiny page read still keeps its row, and the view decides what to draw. Exactly
 zero rows are omitted from the pie and legend; a tiny nonzero estimate is drawn
 even when KDP rounds it to 0.00. Replaced per month on re-sync, like the title
 estimates.
+
+`orderAmount` and `pagesReadAmount` are the two shares of `amount`. They feed the
+second Visual pie (**Royalty sources**), which splits the same month's royalties
+into Kindle+ reads and order sales. Because both pies read this one table, their
+totals agree exactly; the per-title estimate is not used for the split. KDP omits
+a component that is zero, so the parser fills the missing side from the total. A
+row that carries only a total falls back to a proportional split by the native
+components, or order-only when those are absent too.
 
 Both converted-estimate tables are **month-grain**. The page's daily endpoints
 (`marketplaceHistogramV2`, `chart/tooltip/titles`) are not stored: no current view
@@ -1279,17 +1290,27 @@ order royalties plus KENP already converted to the account's base currency. This
 the figure the royalties dashboard prints, so the pie no longer sums native order
 rows and understates read-heavy regions.
 
-The pie takes the width left over beside the legend, and the legend is a single
-column to its right sized to its widest row. Each row shows the region's percentage
-in body Garamond at the title's size, with the country name (`United Kingdom`,
-`Germany`, `Australia`) in small print beneath it, in the slice's colour. Storefront
-ids are mapped to country names in the data layer.
+The card splits its content width 50/50: the pie fills the left half at a 1:1
+ratio, and the legend is a left-aligned column on the right. Both cards use the
+same split, so their pies are always the same size regardless of how wide a
+label is. Entries are separated by the same `RowDivider` used by the Detail
+tables, spanning the legend column's full width. Each row shows the region's
+percentage in body Garamond at the title's size, with the country name (`United
+Kingdom`, `Germany`, `Australia`) in small print beneath it, in the slice's
+colour. Storefront ids are mapped to country names in the data layer.
 
 A marketplace that KDP reports at exactly zero had no activity and is left out of
 both the pie and the legend. A tiny nonzero estimate is real and stays: Germany at
 EUR 0.07 still appears as 0.46% (or similar) even though KDP rounds it to 0.00 in
 some views. The whole Visual side scrolls vertically when the legend grows beyond
 the screen.
+
+Below it, **Royalty sources** uses the same layout and the same rows to split the
+month's royalties into **Kindle+** (KENP pages read) and **Orders**. The two shares
+come from `MarketplaceDigitalRoyaltiesInPreferredCurrency` and
+`MarketplacePagesReadRoyaltiesInPreferredCurrency`, so this pie's total equals the
+marketplace pie's total exactly. Kindle+ is listed first and Orders second, each
+with its percentage; an exactly zero side is omitted like a zero marketplace.
 
 The carousel reserves the tallest card's height, based on the largest number of
 currency lines in the month, so a two-currency card entering or leaving the
@@ -1971,11 +1992,30 @@ context does not have to rediscover them.
 
 - Percentages now use body Garamond at the title's 18 sp instead of the larger
   Comfortaa `titleLarge`; country names keep their small label size.
-- The pie and legend are side by side: the legend is a single column to the right
-  sized to its widest row, and the pie fills the remaining width at a 1:1 ratio.
+- The pie and legend are side by side in a fixed 50/50 split, so every pie renders
+  at the same size. The legend is left-aligned, and its entries are separated by
+  the same `RowDivider` used in the Detail tables.
 - Marketplaces whose estimate is exactly zero are dropped before drawing, so Spain
   and India disappear while Germany's EUR 0.07 (rounded to 0.00 by KDP in places)
   remains. The data layer still stores every bin, including zeros.
+
+**Royalty sources pie (2026-12-15)**
+
+- Added a second pie beneath **Top marketplaces**, with the same card layout and
+  legend: **Kindle+** (KENP pages read) first and **Orders** second.
+- `marketplace_estimate_month` now also stores `orderAmount` and
+  `pagesReadAmount`, parsed from `MarketplaceDigitalRoyaltiesInPreferredCurrency`
+  and `MarketplacePagesReadRoyaltiesInPreferredCurrency`. Room version 5 adds the
+  columns via `MIGRATION_4_5`; existing rows start at zero and the archive replay
+  backfills them from the stored JSON.
+- The parser fills a missing component from the total (KDP omits zero sides) and
+  falls back to a proportional native split when a response carries only a total.
+- Both pies read the same rows, so their totals agree exactly; `monthlyRoyaltySplit`
+  sums the two shares for the current month. `RoyaltyPieCard` is now shared by both
+  cards, and the "Royalty estimates in your base currency." note was removed.
+- Tests cover the component split, the omitted-side case and the proportional
+  fallback. Unit tests, lint, debug build and the emulator check (light and dark)
+  pass.
 
 **Royalties page data-source audit (2026-12-15)**
 

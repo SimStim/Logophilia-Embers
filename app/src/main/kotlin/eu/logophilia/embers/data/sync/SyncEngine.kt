@@ -72,10 +72,11 @@ class SyncEngine(
     val progress: StateFlow<SyncProgress?> = _progress.asStateFlow()
 
     /**
-     * Replays archived estimate files for months the database does not have.
-     * This is the rebuild path after corruption, and how a local test install
-     * can pick up captured files without talking to Amazon. It is idempotent:
-     * months with rows are skipped.
+     * Replays archived estimate files for months the database does not have,
+     * or has only the pre-split marketplace rows for. This is the rebuild path
+     * after corruption, and how a local test install can pick up captured files
+     * without talking to Amazon. It is idempotent: months that already have
+     * complete rows are skipped.
      */
     suspend fun importArchivedEstimates() = archiveMutex.withLock {
         val archive = archive ?: return@withLock
@@ -93,7 +94,11 @@ class SyncEngine(
         }
         for (month in archive.archivedMarketplaceEstimateMonths()) {
             currentCoroutineContext().ensureActive()
-            if (repository.hasMarketplaceEstimates(month)) continue
+            if (repository.hasMarketplaceEstimates(month) &&
+                repository.hasMarketplaceComponents(month)
+            ) {
+                continue
+            }
             val body = archive.readMarketplaceEstimate(month) ?: continue
             try {
                 repository.ingestMarketplaceEstimate(month, body)

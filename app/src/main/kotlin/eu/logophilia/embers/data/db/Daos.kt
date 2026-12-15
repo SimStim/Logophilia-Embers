@@ -20,6 +20,12 @@ data class MarketplaceRoyaltyRow(
     val amount: Double,
 )
 
+/** The month's converted royalties split into order sales and KENP reads. */
+data class RoyaltySplitRow(
+    val orders: Double,
+    val pagesRead: Double,
+)
+
 /** Aggregated row used by the daily log: one title on one day, across marketplaces. */
 data class DayTitleRow(
     val date: String,
@@ -157,6 +163,34 @@ interface MarketplaceEstimateDao {
         """,
     )
     suspend fun rowsForMonth(month: String): List<MarketplaceRoyaltyRow>
+
+    /**
+     * The month's converted total split into order sales and KENP reads. Both
+     * shares come from the same rows as [rowsForMonth], so they add up to the
+     * marketplace pie's total.
+     */
+    @Query(
+        """
+        SELECT COALESCE(SUM(orderAmount), 0.0) AS orders,
+               COALESCE(SUM(pagesReadAmount), 0.0) AS pagesRead
+        FROM marketplace_estimate_month
+        WHERE month = :month
+        """,
+    )
+    suspend fun splitForMonth(month: String): RoyaltySplitRow
+
+    /**
+     * Rows written before the split columns existed have a nonzero total but
+     * both shares at zero. The archive replay uses this to backfill them.
+     */
+    @Query(
+        """
+        SELECT COUNT(*) FROM marketplace_estimate_month
+        WHERE month = :month AND amount != 0.0
+          AND orderAmount = 0.0 AND pagesReadAmount = 0.0
+        """,
+    )
+    suspend fun countMissingComponents(month: String): Int
 }
 
 /**

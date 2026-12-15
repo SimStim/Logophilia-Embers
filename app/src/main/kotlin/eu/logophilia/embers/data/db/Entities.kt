@@ -126,10 +126,13 @@ data class RoyaltyEstimateMonthEntity(
  * royalties dashboard reports it.
  *
  * [amount] is `TotalRoyaltiesInPreferredCurrency`: order royalties plus KENP,
- * already converted to the account's base currency. This is deliberately a
+ * already converted to the account's base currency. [orderAmount] and
+ * [pagesReadAmount] are the two shares of that total, from
+ * `MarketplaceDigitalRoyaltiesInPreferredCurrency` and
+ * `MarketplacePagesReadRoyaltiesInPreferredCurrency`. This is deliberately a
  * different table from [RoyaltyMonthEntity], which holds native-currency order
  * detail and has no KENP component. [currency] is stored so the UI can explain
- * which base currency the pie uses.
+ * which base currency the pies use.
  */
 @Entity(
     tableName = "marketplace_estimate_month",
@@ -141,6 +144,8 @@ data class MarketplaceEstimateMonthEntity(
     val marketplace: String,
     val currency: String,
     val amount: Double = 0.0,
+    val orderAmount: Double = 0.0,
+    val pagesReadAmount: Double = 0.0,
     val updatedAt: Long = 0L,
 )
 

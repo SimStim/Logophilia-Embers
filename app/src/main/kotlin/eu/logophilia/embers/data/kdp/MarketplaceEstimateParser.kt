@@ -3,10 +3,18 @@ package eu.logophilia.embers.data.kdp
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** One marketplace bin from `marketplaceOverviewV2`, in the base currency. */
+/**
+ * One marketplace bin from `marketplaceOverviewV2`, in the base currency.
+ *
+ * [amount] is the total; [orderAmount] and [pagesReadAmount] are its order and
+ * KENP (Kindle+) shares. The shares are kept so a second pie can split the same
+ * month's royalties without re-fetching anything.
+ */
 data class ParsedMarketplaceEstimate(
     val marketplace: String,
     val amount: Double,
+    val orderAmount: Double,
+    val pagesReadAmount: Double,
 )
 
 data class ParsedMarketplaceEstimateReport(
@@ -25,7 +33,7 @@ data class ParsedMarketplaceEstimateReport(
  * no longer has to sum native order rows and understate read-heavy regions.
  *
  * Zero rows are kept. KDP includes marketplaces that only had a tiny page read,
- * and the legend should show them at 0% rather than silently dropping them.
+ * and the view decides whether a zero belongs in the legend.
  */
 class MarketplaceEstimateParser {
 
@@ -46,7 +54,7 @@ class MarketplaceEstimateParser {
             ?: fallbackCurrency.orEmpty()
 
         val warnings = mutableListOf<String>()
-        val totals = LinkedHashMap<String, Double>()
+        val totals = LinkedHashMap<String, PreferredRoyalties>()
         val data = histogram.optJSONArray("data") ?: JSONArray()
 
         for (index in 0 until data.length()) {
@@ -57,36 +65,87 @@ class MarketplaceEstimateParser {
                 continue
             }
             val values = item.optJSONObject("values") ?: JSONObject()
-            val amount = values.preferredCurrencyTotal()
-            if (amount == null) {
+            val royalties = values.preferredRoyalties()
+            if (royalties == null) {
                 warnings += "Marketplace $marketplace had no preferred-currency total"
             }
-            totals[marketplace] = (totals[marketplace] ?: 0.0) + (amount ?: 0.0)
+            totals[marketplace] = (totals[marketplace] ?: PreferredRoyalties.ZERO) + (royalties ?: PreferredRoyalties.ZERO)
         }
 
         return ParsedMarketplaceEstimateReport(
             month = month,
             currency = currency,
-            rows = totals.map { (marketplace, amount) ->
-                ParsedMarketplaceEstimate(marketplace, amount)
+            rows = totals.map { (marketplace, royalties) ->
+                ParsedMarketplaceEstimate(
+                    marketplace = marketplace,
+                    amount = royalties.total,
+                    orderAmount = royalties.orders,
+                    pagesReadAmount = royalties.pagesRead,
+                )
             },
             warnings = warnings,
         )
     }
 }
 
-/**
- * KDP always sends the total, but an older or partial response may only carry
- * the order and pages-read pieces. Summing those two is still the base-currency
- * estimate; never fall back to the native `TotalMarketplaceRoyalties`.
- */
-private fun JSONObject.preferredCurrencyTotal(): Double? {
-    optDoubleOrNull("TotalRoyaltiesInPreferredCurrency")?.let { return it }
+private data class PreferredRoyalties(
+    val orders: Double,
+    val pagesRead: Double,
+) {
+    val total: Double get() = orders + pagesRead
 
-    val digital = optDoubleOrNull("MarketplaceDigitalRoyaltiesInPreferredCurrency")
+    operator fun plus(other: PreferredRoyalties) = PreferredRoyalties(
+        orders = orders + other.orders,
+        pagesRead = pagesRead + other.pagesRead,
+    )
+
+    companion object {
+        val ZERO = PreferredRoyalties(0.0, 0.0)
+    }
+}
+
+/**
+ * Reads the base-currency total and its order and pages-read shares.
+ *
+ * KDP normally sends all three. When only the converted shares are present,
+ * they are the total. When only the total is present, the native components
+ * give a proportional split; without those, the row is treated as order-only
+ * rather than guessed. Never fall back to the native
+ * `TotalMarketplaceRoyalties`, which mixes currencies.
+ */
+private fun JSONObject.preferredRoyalties(): PreferredRoyalties? {
+    val total = optDoubleOrNull("TotalRoyaltiesInPreferredCurrency")
+    val orders = optDoubleOrNull("MarketplaceDigitalRoyaltiesInPreferredCurrency")
     val pages = optDoubleOrNull("MarketplacePagesReadRoyaltiesInPreferredCurrency")
-    if (digital == null && pages == null) return null
-    return (digital ?: 0.0) + (pages ?: 0.0)
+
+    if (total == null && orders == null && pages == null) return null
+
+    if (total != null) {
+        if (orders == null && pages == null) {
+            // Only the total is present. The native components give a
+            // proportional split; without those, treat the row as order-only
+            // rather than guess.
+            val nativeOrders = optDoubleOrNull("MarketplaceDigitalRoyalties") ?: 0.0
+            val nativePages = optDoubleOrNull("MarketplacePagesReadRoyalties") ?: 0.0
+            val nativeTotal = nativeOrders + nativePages
+            return if (nativeTotal > 0.0) {
+                PreferredRoyalties(
+                    orders = total * nativeOrders / nativeTotal,
+                    pagesRead = total * nativePages / nativeTotal,
+                )
+            } else {
+                PreferredRoyalties(total, 0.0)
+            }
+        }
+        // KDP omits a component that is exactly zero, so the missing side is
+        // the total minus the side that is present.
+        return PreferredRoyalties(
+            orders = orders ?: (total - (pages ?: 0.0)),
+            pagesRead = pages ?: (total - (orders ?: 0.0)),
+        )
+    }
+
+    return PreferredRoyalties(orders ?: 0.0, pages ?: 0.0)
 }
 
 private fun JSONObject.optDoubleOrNull(name: String): Double? =

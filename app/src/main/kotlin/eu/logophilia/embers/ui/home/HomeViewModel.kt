@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import eu.logophilia.embers.data.EmbersRepository
 import eu.logophilia.embers.data.MarketplaceRoyalty
 import eu.logophilia.embers.data.MonthlyOverview
+import eu.logophilia.embers.data.RoyaltySplit
 import eu.logophilia.embers.data.TitleRoyalty
 import eu.logophilia.embers.data.db.EmbersDatabase
 import java.time.YearMonth
@@ -20,6 +21,7 @@ data class HomeUiState(
     val overview: MonthlyOverview? = null,
     val titleRoyalties: List<TitleRoyalty> = emptyList(),
     val marketplaceRoyalties: List<MarketplaceRoyalty> = emptyList(),
+    val royaltySplit: RoyaltySplit = RoyaltySplit(0.0, 0.0),
 ) {
     val isEmpty: Boolean get() = !loading && (overview?.isEmpty != false)
 }
@@ -46,6 +48,7 @@ class HomeViewModel(
                 overview = repository.monthlyOverview(current),
                 titleRoyalties = repository.monthlyTitleRoyalties(current),
                 marketplaceRoyalties = repository.monthlyMarketplaceRoyalties(current),
+                royaltySplit = repository.monthlyRoyaltySplit(current),
             )
         }
         .stateIn(

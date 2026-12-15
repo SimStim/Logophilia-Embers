@@ -81,6 +81,7 @@ fun HomeScreen(
             VisualOverview(
                 titleRoyalties = state.titleRoyalties,
                 marketplaceRoyalties = state.marketplaceRoyalties,
+                royaltySplit = state.royaltySplit,
                 loading = state.loading,
                 modifier = Modifier.weight(1f),
             )

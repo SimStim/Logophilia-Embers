@@ -61,8 +61,16 @@ class MarketplaceEstimateParserTest {
             report.rows.map { it.marketplace },
         )
         assertEquals(13.48, report.rows[0].amount, 0.0001)
+        assertEquals(6.88, report.rows[0].orderAmount, 0.0001)
+        assertEquals(6.6, report.rows[0].pagesReadAmount, 0.0001)
         assertEquals(1.69, report.rows[1].amount, 0.0001)
+        // Only the total is present here, so the native components give the
+        // proportional split.
+        assertEquals(0.3483, report.rows[1].orderAmount, 0.001)
+        assertEquals(1.3417, report.rows[1].pagesReadAmount, 0.001)
         assertEquals(0.07, report.rows[2].amount, 0.0001)
+        assertEquals(0.07, report.rows[2].orderAmount, 0.0001)
+        assertEquals(0.0, report.rows[2].pagesReadAmount, 0.0001)
         assertEquals(0.0, report.rows[3].amount, 0.0001)
         assertTrue(report.warnings.isEmpty())
     }
@@ -87,7 +95,31 @@ class MarketplaceEstimateParserTest {
 
         assertEquals("EUR", report.currency)
         assertEquals(1.69, report.rows[0].amount, 0.0001)
+        assertEquals(0.35, report.rows[0].orderAmount, 0.0001)
+        assertEquals(1.34, report.rows[0].pagesReadAmount, 0.0001)
         assertEquals(13.48, report.rows[1].amount, 0.0001)
+        assertEquals(6.88, report.rows[1].orderAmount, 0.0001)
+        assertEquals(6.6, report.rows[1].pagesReadAmount, 0.0001)
+    }
+
+    @Test
+    fun `splits a row whose other component KDP omitted`() {
+        val report = parser.parse(
+            "2026-12",
+            """
+                {"histogram":{"data":[
+                  {"bin":"Amazon.de","values":{
+                    "TotalRoyaltiesInPreferredCurrency":0.07,
+                    "MarketplacePagesReadRoyaltiesInPreferredCurrency":0.07
+                  }}
+                ],"props":{"preferredCurrency":"EUR"}}}
+            """.trimIndent(),
+        )
+
+        val row = report.rows.single()
+        assertEquals(0.07, row.amount, 0.0001)
+        assertEquals(0.0, row.orderAmount, 0.0001)
+        assertEquals(0.07, row.pagesReadAmount, 0.0001)
     }
 
     @Test

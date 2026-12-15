@@ -21,7 +21,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TitleBsrEntity::class,
         SyncStateEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class EmbersDatabase : RoomDatabase() {
@@ -116,9 +116,29 @@ abstract class EmbersDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Version 5 splits each marketplace estimate into its order and
+         * pages-read shares so a second pie can show the two sources. Existing
+         * rows keep their total and start with zero shares; the archive replay
+         * backfills them from the stored JSON, and the next sync refreshes the
+         * current and previous months.
+         */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `marketplace_estimate_month` " +
+                        "ADD COLUMN `orderAmount` REAL NOT NULL DEFAULT 0",
+                )
+                db.execSQL(
+                    "ALTER TABLE `marketplace_estimate_month` " +
+                        "ADD COLUMN `pagesReadAmount` REAL NOT NULL DEFAULT 0",
+                )
+            }
+        }
+
         fun build(context: Context): EmbersDatabase =
             Room.databaseBuilder(context.applicationContext, EmbersDatabase::class.java, NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
     }
 }
