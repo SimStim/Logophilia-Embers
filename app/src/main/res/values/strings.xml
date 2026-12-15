@@ -27,6 +27,10 @@
     <string name="tab_sync">Sync</string>
     <string name="action_close">Close</string>
 
+    <!-- ========================================================= Covers ===== -->
+    <string name="cover_open">Open cover</string>
+    <string name="cover_close">Close cover</string>
+
     <!-- =========================================================== Home ===== -->
     <string name="home_view_detail">Detail</string>
     <string name="home_view_visual">Visual</string>

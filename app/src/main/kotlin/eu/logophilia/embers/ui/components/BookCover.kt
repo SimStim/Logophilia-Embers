@@ -6,9 +6,12 @@ import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -18,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,11 +31,17 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import eu.logophilia.embers.R
 import eu.logophilia.embers.data.cover.CoverStore
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +71,7 @@ internal fun BookCover(
 ) {
     val context = LocalContext.current
     var image by remember(asin) { mutableStateOf(CoverCache.get(asin)) }
+    var expanded by rememberSaveable(asin) { mutableStateOf(false) }
 
     LaunchedEffect(asin) {
         if (image == null) image = CoverCache.load(context, asin)
@@ -70,7 +81,7 @@ internal fun BookCover(
     val coverSemantics = if (contentDescription == null) {
         Modifier
     } else {
-        Modifier.clearAndSetSemantics {
+        Modifier.semantics {
             this.contentDescription = contentDescription
         }
     }
@@ -84,6 +95,11 @@ internal fun BookCover(
                 width = 0.5.dp,
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
                 shape = shape,
+            )
+            .clickable(
+                onClickLabel = stringResource(R.string.cover_open),
+                role = Role.Button,
+                onClick = { expanded = true },
             )
             .then(coverSemantics),
         contentAlignment = Alignment.Center,
@@ -100,10 +116,77 @@ internal fun BookCover(
         } else {
             Text(
                 text = title.take(1).uppercase(),
+                modifier = Modifier.clearAndSetSemantics { },
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
+        }
+    }
+
+    if (expanded) {
+        CoverViewerDialog(
+            asin = asin,
+            title = title,
+            onDismiss = { expanded = false },
+        )
+    }
+}
+
+/**
+ * A full-window cover viewer. The image is fitted inside a padded frame, and any
+ * tap dismisses it; the same surface that opens on tap closes on the next tap.
+ */
+@Composable
+private fun CoverViewerDialog(
+    asin: String,
+    title: String,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    var image by remember(asin) { mutableStateOf(CoverCache.get(asin)) }
+    LaunchedEffect(asin) {
+        if (image == null) image = CoverCache.load(context, asin)
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        // The window's own dim is the entire backdrop. Adding a scrim on top
+        // would black the page out instead of merely pushing it behind.
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true,
+        ),
+    ) {
+        val bitmap = image
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClickLabel = stringResource(R.string.cover_close),
+                    onClick = onDismiss,
+                )
+                .padding(24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = title,
+                    contentScale = ContentScale.Fit,
+                    filterQuality = FilterQuality.High,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Text(
+                    text = title.take(1).uppercase(),
+                    style = MaterialTheme.typography.displayLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

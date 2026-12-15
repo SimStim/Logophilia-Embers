@@ -721,7 +721,8 @@ About lives in a modal opened by tapping the wordmark/name in the top bar.
     lines as it needs, no ellipsis), and the badges stacked one per line at the
     right. Badges are not centred against a wrapped title; each column starts at
     the same top edge. The cover is cached from the ASIN during sync; until then a
-    quiet monogram holds the place.
+    quiet monogram holds the place. Tapping a cover opens it full-window over the
+    dimmed page with a 24 dp inset; another tap dismisses it.
   - **Orders badge**: copper chip, dark ink text, paid+free units: `0+5`.
   - **KENP badge**: cobalt chip, page count only: `327`. Light mode uses white
     text; dark mode inverts to the website's light cobalt with deep-cobalt text.
@@ -792,7 +793,8 @@ horizontal carousel, one card per title:
   beneath it in body copy, one line per currency (`USD 1.48`). Native amounts stay
   split by currency, the same rule as the tables, because they indicate regional
   performance. A KENP-only title has no native row, so its card shows the estimate
-  in the base currency.
+  in the base currency. Tapping the cover opens the same full-window viewer as the
+  Log rows; another tap dismisses it.
 - Titles with no royalty this month are left out rather than padded with zeros.
 - Arrows overlay each edge while there is more to scroll and step one card at a
   time; the row is also swipeable. Both ends carry a 48 dp gutter so an arrow does

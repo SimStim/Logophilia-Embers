@@ -23,7 +23,8 @@ month's totals with last month's, plus a linear full-month projection.
 - Book covers come from Amazon's image CDN by ASIN. They download during sync and
   are read from disk afterwards, so they work offline and never spend mobile data.
   Each sync compares the CDN's `Last-Modified` with the cached file's timestamp and
-  downloads only a missing or strictly newer cover.
+  downloads only a missing or strictly newer cover. Tapping a cover enlarges it to
+  the full window over the dimmed page; another tap closes it.
 - Every Amazon source file is kept verbatim in the app's private files directory:
   the daily and monthly workbooks, plus the royalties-page JSON. A rebuilt database
   can replay them without downloading history again.
