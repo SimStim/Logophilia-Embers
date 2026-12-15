@@ -56,7 +56,9 @@ import java.util.Locale
 @Composable
 fun LogScreen(
     state: LogUiState,
+    connected: Boolean,
     onConnect: () -> Unit,
+    onOpenSync: () -> Unit,
     onSelectMonth: (YearMonth) -> Unit,
     onLoadOlder: () -> Unit,
 ) {
@@ -132,7 +134,9 @@ fun LogScreen(
 
             state.isEmpty -> EmptyLog(
                 modifier = Modifier.fillMaxSize(),
+                connected = connected,
                 onConnect = onConnect,
+                onOpenSync = onOpenSync,
             )
 
             else -> LazyColumn(
@@ -255,14 +259,23 @@ private fun orderLabel(paid: Double, free: Double): String =
     "${formatCount(paid)}+${formatCount(free)}"
 
 @Composable
-private fun EmptyLog(modifier: Modifier = Modifier, onConnect: () -> Unit) {
+private fun EmptyLog(
+    connected: Boolean,
+    modifier: Modifier = Modifier,
+    onConnect: () -> Unit,
+    onOpenSync: () -> Unit,
+) {
     Column(
         modifier = modifier
             .padding(horizontal = 20.dp, vertical = 8.dp)
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        EmptyStateCard(onConnect = onConnect)
+        EmptyStateCard(
+            connected = connected,
+            onConnect = onConnect,
+            onOpenSync = onOpenSync,
+        )
         LegendCard()
         Text(
             text = stringResource(R.string.privacy_note),
@@ -275,7 +288,11 @@ private fun EmptyLog(modifier: Modifier = Modifier, onConnect: () -> Unit) {
 }
 
 @Composable
-private fun EmptyStateCard(onConnect: () -> Unit) {
+private fun EmptyStateCard(
+    connected: Boolean,
+    onConnect: () -> Unit,
+    onOpenSync: () -> Unit,
+) {
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
@@ -295,24 +312,34 @@ private fun EmptyStateCard(onConnect: () -> Unit) {
             )
 
             Text(
-                text = stringResource(R.string.empty_title),
+                text = stringResource(
+                    if (connected) R.string.empty_title_connected else R.string.empty_title,
+                ),
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                text = stringResource(R.string.empty_body),
+                text = stringResource(
+                    if (connected) R.string.empty_body_connected else R.string.empty_body,
+                ),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             Spacer(Modifier.height(4.dp))
 
-            Button(onClick = onConnect) {
-                Text(stringResource(R.string.empty_action))
+            Button(onClick = if (connected) onOpenSync else onConnect) {
+                Text(
+                    stringResource(
+                        if (connected) R.string.empty_action_sync else R.string.empty_action,
+                    ),
+                )
             }
 
             Text(
-                text = stringResource(R.string.empty_note),
+                text = stringResource(
+                    if (connected) R.string.empty_note_connected else R.string.empty_note,
+                ),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -389,7 +416,9 @@ private fun LogScreenLightPreview() {
     EmbersTheme(darkTheme = false) {
         LogScreen(
             state = previewState(),
+            connected = true,
             onConnect = {},
+            onOpenSync = {},
             onSelectMonth = {},
             onLoadOlder = {},
         )
@@ -402,7 +431,9 @@ private fun LogScreenDarkPreview() {
     EmbersTheme(darkTheme = true) {
         LogScreen(
             state = previewState(),
+            connected = true,
             onConnect = {},
+            onOpenSync = {},
             onSelectMonth = {},
             onLoadOlder = {},
         )
@@ -415,7 +446,9 @@ private fun LogScreenEmptyPreview() {
     EmbersTheme(darkTheme = false) {
         LogScreen(
             state = LogUiState(loading = false),
+            connected = false,
             onConnect = {},
+            onOpenSync = {},
             onSelectMonth = {},
             onLoadOlder = {},
         )

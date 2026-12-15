@@ -17,6 +17,7 @@ sealed class KdpException(message: String) : Exception(message) {
     data object NotConnected : KdpException("Connect your KDP account first")
     data object NotUnmetered : KdpException("Sync is only available over unmetered connections")
     data object SessionExpired : KdpException("The Amazon session has expired")
+    data object NotAuthorized : KdpException("KDP Reports refused this Amazon account")
     data class Http(val code: Int) : KdpException("KDP responded with HTTP $code")
     data object ReportFailed : KdpException("Amazon could not build the report")
     data object Timeout : KdpException("Amazon is taking too long to build the report")
@@ -85,6 +86,10 @@ class KdpClient(
             response.use {
                 val text = it.body.string()
                 if (it.code == 400) throw KdpException.Http(400)
+                // A signed-in Amazon account can still be refused by KDP. This is
+                // the only unambiguous server-side signal for it, so keep it
+                // distinct from an expired session and from a bad report range.
+                if (it.code == 401 || it.code == 403) throw KdpException.NotAuthorized
                 if (!it.isSuccessful) throw KdpException.Http(it.code)
 
                 val json = runCatching { JSONObject(text) }.getOrNull()

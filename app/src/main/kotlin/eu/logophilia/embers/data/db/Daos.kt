@@ -6,6 +6,14 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
+/** One title's royalty in one currency for a month, used by the Visual carousel. */
+data class TitleRoyaltyRow(
+    val asin: String,
+    val title: String,
+    val currency: String,
+    val amount: Double,
+)
+
 /** Aggregated row used by the daily log: one title on one day, across marketplaces. */
 data class DayTitleRow(
     val date: String,
@@ -76,6 +84,18 @@ interface RoyaltyDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertMonths(rows: List<RoyaltyMonthEntity>)
+
+    @Query(
+        """
+        SELECT asin, MAX(title) AS title, currency, SUM(royalty) AS amount
+        FROM royalty_month
+        WHERE month = :month
+        GROUP BY asin, currency
+        HAVING SUM(royalty) > 0
+        ORDER BY amount DESC
+        """,
+    )
+    suspend fun titleRoyaltiesForMonth(month: String): List<TitleRoyaltyRow>
 }
 
 @Dao

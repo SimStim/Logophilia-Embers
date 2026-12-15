@@ -189,7 +189,7 @@ private fun progressText(progress: SyncProgress): String = when (progress.phase)
 @Composable
 private fun windowText(progress: SyncProgress, stringId: Int): String {
     val dayFormatter = DateTimeFormatter.ofPattern(
-        stringResource(R.string.format_short_day),
+        stringResource(R.string.format_window_day),
         LocalConfiguration.current.locales[0],
     )
     val start = progress.start?.format(dayFormatter).orEmpty()
@@ -224,6 +224,7 @@ private fun errorText(error: KdpException?): String = when (error) {
     KdpException.NotConnected -> stringResource(R.string.sync_err_not_connected)
     KdpException.NotUnmetered -> stringResource(R.string.sync_unmetered_only)
     KdpException.SessionExpired -> stringResource(R.string.sync_err_session)
+    KdpException.NotAuthorized -> stringResource(R.string.sync_err_access)
     KdpException.ReportFailed -> stringResource(R.string.sync_err_report)
     KdpException.Timeout -> stringResource(R.string.sync_err_timeout)
     KdpException.NotAWorkbook -> stringResource(R.string.sync_err_workbook)

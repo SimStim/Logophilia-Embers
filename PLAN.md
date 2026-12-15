@@ -41,6 +41,10 @@ Sync downloads only over unmetered connections.
 
 ### Non-goals that are actually design constraints
 
+- **Battery first.** No polling, no scheduled or background sync, no long-lived
+  connections, and no foreground service. The UI reads Room only; network work
+  happens only during an explicit or once-per-open sync. This is a high-priority
+  constraint, not an optimisation to add later.
 - **Never** store the Amazon password. Only the post-login cookies.
 - **Never** show a missing day as an error. KDP sheets are sparse; absent = zero.
 - **Never** sum royalties across currencies.
@@ -197,6 +201,14 @@ Grain detection for imported files: if any `Orders Processed.Date` matches `^\d{
 → monthly; if it matches `^\d{4}-\d{2}-\d{2}$` → daily. Fall back to the royalty sheets,
 then to `Summary` row count.
 
+**Granularity note.** KDP's finest underlying sales data is **daily**; a `MONTH`
+report is an aggregation of the same days. "Grain" here means the shape of the
+workbook that was requested and returned, not the finest data KDP holds. A `DAY`
+request always yields daily rows; a `MONTH` request yields monthly rows, including
+the first-of-month KENP convention above. The `DAY` fallback in `detectGrain()` is
+only for a workbook with no dated rows and does not imply that a monthly report
+contains daily data.
+
 **Canonical orders = `Orders Processed`** (`Paid Units` + `Free Units`). Ignore
 `eBook Orders Placed` for the log; keep both if we ever want the distinction.
 
@@ -204,7 +216,10 @@ then to `Summary` row count.
 
 Amazon's image CDN serves a cover for any ASIN without a session or a product-page
 lookup: `https://m.media-amazon.com/images/P/<ASIN>.01.LZZZZZZZ.jpg` (313×500 JPEG,
-25–50 KB). Nothing needs to be searched or scraped.
+25–50 KB). Nothing needs to be searched or scraped. 313×500 is the publisher's
+uploaded art — Amazon asks for 1600×2560 — rounded to the same 1:1.6 ratio, so
+`LZZZZZZZ` is the largest copy the CDN has; asking for a bigger modifier returns the
+identical bytes.
 
 - An ASIN with no cover still answers `200`, but with a 43-byte transparent GIF.
   The HEAD response exposes that size, so it is skipped without downloading a body
@@ -382,8 +397,10 @@ now re-enables after a failure; there is no separate Retry button.
 - Each window is fetched, parsed, ingested, and its cursor persisted as
   `backfillNext = window.start - 1 day`. A killed process resumes at that cursor.
 - The walk stops at the **first 90-day window with no detail rows** (orders, KENP
-  or royalties). That window is older than the first sale; it adds no rows and
-  does not move the stored bounds. `backfillComplete` flips there.
+  or royalties). That is exactly one empty window, not a count of empty calendar
+  months; a 90-day window can span up to three months. The window is older than the
+  first sale, adds no rows and does not move the stored bounds. `backfillComplete`
+  flips there.
 - `2007-01-01` is a safety stop only, so a malformed response can never loop
   forever.
 - The log fills **newest-first**; the first window alone makes the current month
@@ -477,6 +494,17 @@ royalty types `35%`, `70%`.
 - The WebView is destroyed when the screen leaves composition. Cookies are left in
   place so a later connect is instant; sign-out clears them.
 
+**Amazon account vs KDP account.** KDP uses the same credentials as an Amazon
+customer account, and a shopping account can sign in to KDP and receive an empty
+KDP profile. There is therefore no unambiguous "this Amazon account has no KDP
+account" state to detect: "never published anything" and "published but no sales in
+the synced range" look the same to the app. The app deliberately does not guess.
+It treats a successful report fetch with zero detail rows as a valid empty account
+and shows connected-but-empty copy. An HTTP 401/403 from the report endpoint would
+be an unambiguous refusal, so it is surfaced as `KdpException.NotAuthorized`; that
+keeps the valid Amazon session and asks the user to disconnect and sign in with the
+publishing account.
+
 ### 6.2 Storage
 
 - Cookies are sensitive bearer credentials: an AES-GCM blob (random IV) in private
@@ -538,7 +566,8 @@ About lives in a modal opened by tapping the wordmark/name in the top bar.
   - Under it, one row per title that had activity that day.
   - Rows are separated by the same soft rule as the Home tables (the theme outline at
     60% alpha), including a rule under the date header.
-  - Row: three top-aligned columns — a 44×66 cover thumbnail, the title (as many
+  - Row: three top-aligned columns — a 44×70 cover thumbnail (1:1.6, the ratio
+    Amazon asks for; the CDN's 313×500 rounds to it), the title (as many
     lines as it needs, no ellipsis), and the badges stacked one per line at the
     right. Badges are not centred against a wrapped title; each column starts at
     the same top edge. The cover is cached from the ASIN during sync; until then a
@@ -559,6 +588,10 @@ Typography is deliberately large: day header 18 sp, body (book titles, status li
 paragraphs) 18 sp, badge 14–15 sp, minimum touch target 48 dp.
 
 ### 7.3 Home dashboard
+
+A left/right **Detail / Visual** switch sits centred above the content. Detail is
+the two tables described below; Visual is the monthly carousel described at the end
+of this section. The switch is a reusable control (§8.4), not a one-off.
 
 The first overview is **Monthly Stats, Current**, a four-column comparison of the
 previous and current calendar months:
@@ -593,6 +626,33 @@ a converted figure, so no base-currency total is derivable from the stored data.
 single total would need the KDP Payments page (which states royalties in the
 account's payment currency) or external reference rates applied per month, and it
 would hide the currency split that actually matters.
+
+#### The Visual carousel
+
+Visual ranks this month's titles by royalties and presents them as a horizontal
+carousel, one card per title:
+
+- Order is by the absolute royalty sum, largest first. Currencies are added as bare
+  numbers for the sort only; no exchange rate is applied. This is the right call for
+  the common case of a single marketplace. Ties fall back to the title, so the order
+  never jitters between recompositions or syncs.
+- A card is the cached cover at 1:1.6 (120×192 dp), with the month's royalties
+  beneath it in body copy, one line per currency (`USD 1.48`). The amounts stay
+  split by currency, the same rule as the tables; the sort sum is never displayed
+  as a converted total.
+- Titles with no royalty this month are left out rather than padded with zeros.
+- Arrows overlay each edge while there is more to scroll and step one card at a
+  time; the row is also swipeable. Both ends carry a 48 dp gutter so an arrow does
+  not sit on the first or last card at rest. Arrows are held 20 dp off the screen
+  edge — the same margin the rest of the app uses — so a curved display does not
+  clip them, and they are pinned to the cover's centre rather than centred on the
+  row, so they do not move when a two-currency card joins the viewport.
+- Swipes snap to the start of a card, so the row always comes to rest on the same
+  48 dp gutter the first card uses at launch; it never stops with a card half under
+  an arrow.
+- A month with no royalties shows one line of body copy instead of an empty row.
+- Covers use the same local cache as the log; a missing file falls back to the
+  placeholder tile. Nothing is fetched from the network for this view.
 
 ### 7.4 Sync tab
 
@@ -705,6 +765,30 @@ Material 3 component conventions to follow throughout:
 - Numeric values use the body face. No tabular-figure feature is enabled; figures are
   short enough that proportional digits stay aligned in the tables.
 
+### 8.4 Binary view switch
+
+`ui/components/BinarySwitch.kt` is the shared control for a symmetric pair of views
+(the first use is Home's **Detail / Visual**). It is deliberately not an on/off
+setting:
+
+- Labels sit on either side of the switch. The active label uses `primary` at
+  semibold; the other is `onSurfaceVariant` at medium, so the side the switch points
+  away from is visibly muted.
+- The track always uses the "on" ink (`primary`); only the thumb position shows the
+  active side. The thumb keeps one fixed 24 dp size on both sides and has no icon,
+  so the control never reads as an on/off setting. The track and thumb are drawn by
+  hand because Material's switch shrinks its thumb in the unchecked state.
+- Both labels are tappable and select their own side, including the muted one. The
+  switch itself toggles when tapped directly.
+- The Home choice is hoisted to `EmbersApp` with `rememberSaveable`, so it survives
+  tab switches, rotation and process recreation.
+- For accessibility the labels form a selectable radio group and the switch is
+  semantics-clear, so TalkBack never describes Detail/Visual as on/off. Touch on the
+  switch still works.
+
+The template is settled. Reuse it for any two ways of looking at the same data. A
+genuine on/off setting uses a plain Material switch instead.
+
 ---
 
 ## 9. Architecture
@@ -726,7 +810,7 @@ app/
     log/           LogScreen, LogViewModel, MonthPicker, LogUiState
     login/         LoginScreen (WebView)
     sync/          SyncScreen, SyncViewModel, SyncScreenViewModel
-    components/    MetricChips, Formats, Dividers, BookCover
+    components/    BinarySwitch, MetricChips, Formats, Dividers, BookCover
     AboutDialog.kt
     EmbersApp.kt
   EmbersApplication.kt (manual container)
@@ -1049,3 +1133,94 @@ context does not have to rediscover them.
   `da69f0ce0a9d2c05d6923dc07588d5383134bb2e43784da91313594f6cee7b25`). The
   emulator was not touched while cutting the release; the physical device is the
   runtime check for the minified build.
+
+**Empty-account pass and docs (2026-12-14)**
+
+- Confirmed on the physical device that the backwards walk stopped before the
+  2007 safety limit; it terminates on the **first** empty 90-day window, which can
+  cover up to three empty calendar months. Documented in README and §5.3.
+- Decided not to claim a "no KDP account" state: KDP shares Amazon credentials and
+  a shopping account can enter KDP with an empty profile, so it is not
+  distinguishable from an author with no sales. Added connected-but-empty copy for
+  Home and Logs, and mapped HTTP 401/403 to `KdpException.NotAuthorized`.
+- Added `TODO.md` for multi-locale KDP endpoints and the non-KDP detection
+  question. Added a granularity note to §2.7 and the v36 emulator workflow to
+  README.
+
+**Backwards-walk check and top bar (2026-12-14)**
+
+- Checked the reported "1 Dec" window start. 0.0.1 has no hard-coded December
+  date; the only historical fixed floor was `2024-05-01` in a pre-backwards-walk
+  build, which is why the restored emulator `sync_state` still says
+  `oldestDayFetched = 2024-05-01`. A fresh walk ending 2026-12-14 passes through a
+  window starting 25 Dec 2024 and terminates on 30 Mar – 27 Jun 2024 for data
+  beginning 2 Aug 2024. Sync progress now prints the year (`d MMM yyyy`) so a
+  window cannot be mistaken for another year.
+- Top bar now uses the short name `Embers` with the wordmark vector. The tagline
+  string is intentionally empty; both the top bar and About omit it rather than
+  reserving a line.
+- Documented battery use as a high-priority constraint and the rule that the app
+  version changes only when a release is cut.
+
+**Binary view switch (2026-12-14)**
+
+- Added reusable `BinarySwitch` (`ui/components/BinarySwitch.kt`) for a symmetric
+  left/right choice. The active label uses `primary` and the other is muted; both
+  labels select their side, and the switch toggles directly. The track always uses
+  the "on" ink and only the thumb position changes; the thumb is a fixed 24 dp circle
+  with no icon, drawn by hand so it does not shrink when on the left. The labels are
+  the accessible radio group; the switch is decorative for semantics.
+- Home now opens with a centred **Detail / Visual** switch above the cards. The
+  choice is hoisted to `EmbersApp` and saved with `rememberSaveable`, so it survives
+  tab switches and rotation. Detail shows the existing dashboard; Visual shows an
+  intentionally empty page, with a `VisualOverview` slot for content to be designed
+  later.
+- The template is settled. Documented it in §8.4 and checked both label taps and a
+  direct switch tap on the emulator, plus the Detail/Visual content switch.
+
+**Visual carousel (2026-12-14)**
+
+- Filled the Visual side with a carousel of the current month's titles, ranked by
+  royalty. `RoyaltyDao.titleRoyaltiesForMonth` sums `royalty_month` per
+  title/currency; `groupTitleRoyalties` regroups per title, orders the currencies by
+  amount, and ranks titles by the absolute sum. The sum exists only as a sort key:
+  no conversion, and the card prints each currency separately.
+- The carousel (`ui/home/VisualOverview.kt`) is a `LazyRow` of 120 dp cards: 1:1.6
+  cover plus one body-copy line per currency. Edge arrows step one card while that
+  direction can scroll, and the row stays swipeable; a 48 dp gutter at both ends
+  keeps the arrow off the first resting card.
+- Zero-royalty titles are dropped in SQL (`HAVING SUM(royalty) > 0`), and an empty
+  month shows a single line of copy. Covers come from the existing on-disk cache,
+  so the view costs no network or battery.
+- `BookCover` gained an optional `contentDescription` so a card announces its title
+  rather than the raw ASIN.
+- Arrows are pinned to the cover's centre (top-anchored, not centred on the row) so
+  their height no longer changes when a two-currency card enters the viewport, and
+  they sit 20 dp in from the edge for curved displays. Swipes snap to card starts so
+  the row rests on the same gutter as the launch state.
+- Added `TitleRoyaltyTest` for grouping and the tie-break; unit tests, lint and the
+  emulator check pass.
+
+**Cover frame ratio (2026-12-14)**
+
+- The CDN's 313×500 is Amazon's 1600×2560 art rounded to 1:1.6. Both frames were
+  2:3, so `ContentScale.Crop` shaved a few pixels off the top and bottom of every
+  cover, in the log rows and the carousel alike.
+- `BookCover` now takes only a width and derives the height from `COVER_ASPECT =
+  1f / 1.6f`, so no caller can drift from the ratio. Widths are unchanged, so the
+  art grew slightly taller instead of narrower: 44×70.4 dp in the log and 120×192 dp
+  in the carousel.
+- Checked on the emulator: the carousel card measures 315×504 px at density 2.625
+  (exactly 0.625), and both views show the full art with no vertical trim.
+- Unit tests and lint pass.
+
+**Cover decode quality (2026-12-14)**
+
+- Covers are now decoded at their native 313×500 with no `inSampleSize`, and drawn
+  with `FilterQuality.High`. The old sampler targeted ~250 px for a 66 dp thumbnail,
+  which left the 120×192 dp carousel card upscaling about 2×.
+- The bitmap cache is sized by bytes (32 MB) instead of 24 entries. A full-size
+  cover is ~626 KB, so the current library (29 covers, ~18 MB) stays resident and
+  scrolling never re-decodes; larger libraries evict least-recently-used covers.
+- With every cover decoded the emulator process shows ~16 MB native heap PSS and
+  scrolls smoothly. Unit tests and lint pass.

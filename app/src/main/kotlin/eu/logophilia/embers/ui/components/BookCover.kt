@@ -7,8 +7,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -21,10 +22,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -34,8 +38,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
+ * Amazon asks publishers for 1600x2560 (1:1.6); the CDN serves 313x500, which is
+ * the same ratio after rounding. The frame matches it exactly, so [ContentScale.Crop]
+ * has nothing to trim — a 2:3 frame used to shave a few pixels off the top and
+ * bottom of every cover.
+ */
+private const val COVER_ASPECT = 1f / 1.6f
+
+/**
  * A cached cover fetched during sync, drawn against a quiet monogram until the
  * first unmetered sync has produced one. The UI never downloads anything.
+ *
+ * Only the width is given; the height follows from [COVER_ASPECT].
  */
 @Composable
 internal fun BookCover(
@@ -43,7 +57,7 @@ internal fun BookCover(
     title: String,
     modifier: Modifier = Modifier,
     width: Dp = 44.dp,
-    height: Dp = 66.dp,
+    contentDescription: String? = null,
 ) {
     val context = LocalContext.current
     var image by remember(asin) { mutableStateOf(CoverCache.get(asin)) }
@@ -53,16 +67,25 @@ internal fun BookCover(
     }
 
     val shape = RoundedCornerShape(5.dp)
+    val coverSemantics = if (contentDescription == null) {
+        Modifier
+    } else {
+        Modifier.clearAndSetSemantics {
+            this.contentDescription = contentDescription
+        }
+    }
     Box(
         modifier = modifier
-            .size(width, height)
+            .width(width)
+            .aspectRatio(COVER_ASPECT)
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .border(
                 width = 0.5.dp,
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
                 shape = shape,
-            ),
+            )
+            .then(coverSemantics),
         contentAlignment = Alignment.Center,
     ) {
         val bitmap = image
@@ -71,6 +94,7 @@ internal fun BookCover(
                 bitmap = bitmap,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
+                filterQuality = FilterQuality.High,
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
@@ -85,7 +109,18 @@ internal fun BookCover(
 }
 
 private object CoverCache {
-    private val cache = object : LruCache<String, ImageBitmap>(24) {}
+    /**
+     * The stored JPEGs are 313x500 and are shown up to 120x192 dp, so they are
+     * decoded at native size: no subsampling, no upscaling in the carousel on a
+     * 2x display. A byte budget is used instead of an entry count because a
+     * full-size bitmap is ~626 KB.
+     */
+    private const val BUDGET_BYTES = 32 * 1024 * 1024
+
+    private val cache = object : LruCache<String, ImageBitmap>(BUDGET_BYTES) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int =
+            value.width * value.height * 4
+    }
 
     fun get(asin: String): ImageBitmap? = cache.get(asin)
 
@@ -95,18 +130,6 @@ private object CoverCache {
         val file = File(File(context.filesDir, CoverStore.COVER_DIR), "$asin.jpg")
         if (!file.isFile) return@withContext null
 
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.path, bounds)
-
-        // Covers are 313x500; ~250 px tall is plenty for a 66 dp thumbnail.
-        var sample = 1
-        while (bounds.outHeight / (sample * 2) >= 240) sample *= 2
-
-        val bitmap = BitmapFactory.decodeFile(
-            file.path,
-            BitmapFactory.Options().apply { inSampleSize = sample },
-        ) ?: return@withContext null
-
-        bitmap.asImageBitmap().also { cache.put(asin, it) }
+        BitmapFactory.decodeFile(file.path)?.asImageBitmap()?.also { cache.put(asin, it) }
     }
 }

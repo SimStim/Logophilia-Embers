@@ -30,16 +30,16 @@ import eu.logophilia.embers.R
 import eu.logophilia.embers.data.MonthlyOverview
 import eu.logophilia.embers.data.MonthlyTotals
 import eu.logophilia.embers.data.projectedTo
+import eu.logophilia.embers.ui.components.BinarySwitch
 import eu.logophilia.embers.ui.components.RowDivider
 import eu.logophilia.embers.ui.components.formatCount
+import eu.logophilia.embers.ui.components.formatMoney
 import eu.logophilia.embers.ui.components.formatPercent
 import eu.logophilia.embers.ui.theme.DarkPositive
 import eu.logophilia.embers.ui.theme.EmbersTheme
 import eu.logophilia.embers.ui.theme.LightPositive
-import java.text.NumberFormat
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.math.round
 
 /*
@@ -58,7 +58,45 @@ private const val CHANGE_WEIGHT = 0.75f
 private fun tableRowText() = MaterialTheme.typography.bodyLarge
 
 @Composable
-fun HomeScreen(state: HomeUiState, modifier: Modifier = Modifier) {
+fun HomeScreen(
+    state: HomeUiState,
+    connected: Boolean,
+    visualSelected: Boolean,
+    onVisualSelectedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxSize()) {
+        BinarySwitch(
+            leftLabel = stringResource(R.string.home_view_detail),
+            rightLabel = stringResource(R.string.home_view_visual),
+            rightSelected = visualSelected,
+            onSelect = onVisualSelectedChange,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 4.dp),
+        )
+        if (visualSelected) {
+            VisualOverview(
+                titleRoyalties = state.titleRoyalties,
+                loading = state.loading,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            DetailOverview(
+                state = state,
+                connected = connected,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetailOverview(
+    state: HomeUiState,
+    connected: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val overview = state.overview
     Box(modifier = modifier.fillMaxSize()) {
         when {
@@ -68,6 +106,7 @@ fun HomeScreen(state: HomeUiState, modifier: Modifier = Modifier) {
             )
 
             overview == null || overview.isEmpty -> EmptyOverview(
+                connected = connected,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
@@ -327,12 +366,6 @@ private fun changeColor(ratio: Double?): Color {
     }
 }
 
-private fun formatMoney(value: Double): String =
-    NumberFormat.getNumberInstance(Locale.getDefault()).apply {
-        minimumFractionDigits = 2
-        maximumFractionDigits = 2
-    }.format(value)
-
 @Composable
 private fun royaltyNote(overview: MonthlyOverview): String? =
     if (royaltyCurrencies(overview.previous, overview.current).size > 1) {
@@ -353,7 +386,7 @@ private fun projectionNote(overview: MonthlyOverview): String? {
 }
 
 @Composable
-private fun EmptyOverview(modifier: Modifier = Modifier) {
+private fun EmptyOverview(connected: Boolean, modifier: Modifier = Modifier) {
     Card(
         modifier = modifier,
         shape = RoundedCornerShape(20.dp),
@@ -373,7 +406,9 @@ private fun EmptyOverview(modifier: Modifier = Modifier) {
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                text = stringResource(R.string.home_empty),
+                text = stringResource(
+                    if (connected) R.string.home_empty_connected else R.string.home_empty,
+                ),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -421,6 +456,9 @@ private fun HomeLightPreview() {
     EmbersTheme(darkTheme = false) {
         HomeScreen(
             state = HomeUiState(loading = false, overview = previewOverview()),
+            connected = true,
+            visualSelected = false,
+            onVisualSelectedChange = {},
         )
     }
 }
@@ -431,6 +469,9 @@ private fun HomeDarkPreview() {
     EmbersTheme(darkTheme = true) {
         HomeScreen(
             state = HomeUiState(loading = false, overview = previewOverview()),
+            connected = true,
+            visualSelected = false,
+            onVisualSelectedChange = {},
         )
     }
 }
@@ -448,6 +489,9 @@ private fun HomeGrowthPreview() {
                     kenp = 8951.0 to 1441.0,
                 ),
             ),
+            connected = true,
+            visualSelected = false,
+            onVisualSelectedChange = {},
         )
     }
 }

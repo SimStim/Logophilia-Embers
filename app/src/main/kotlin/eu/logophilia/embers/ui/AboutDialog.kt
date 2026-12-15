@@ -36,11 +36,15 @@ fun AboutDialog(onDismiss: () -> Unit) {
         },
         title = { Text(stringResource(R.string.app_name_short)) },
         text = {
+            val tagline = stringResource(R.string.app_tagline)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = stringResource(R.string.app_tagline),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
+                // A blank tagline means "no subtitle"; do not reserve a line.
+                if (tagline.isNotBlank()) {
+                    Text(
+                        text = tagline,
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
                 Text(
                     text = stringResource(R.string.settings_version, BuildConfig.VERSION_NAME),
                     style = MaterialTheme.typography.bodyLarge,

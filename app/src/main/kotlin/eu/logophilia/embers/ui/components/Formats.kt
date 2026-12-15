@@ -21,3 +21,10 @@ internal fun formatPercent(value: Double): String =
     NumberFormat.getNumberInstance(Locale.getDefault()).apply {
         maximumFractionDigits = 2
     }.format(value)
+
+/** Two decimals with grouping, no symbol. The currency code is shown separately. */
+internal fun formatMoney(value: Double): String =
+    NumberFormat.getNumberInstance(Locale.getDefault()).apply {
+        minimumFractionDigits = 2
+        maximumFractionDigits = 2
+    }.format(value)

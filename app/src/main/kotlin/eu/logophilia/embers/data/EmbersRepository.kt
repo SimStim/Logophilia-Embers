@@ -42,6 +42,14 @@ class EmbersRepository(val database: EmbersDatabase) {
     suspend fun ingest(input: InputStream): ParsedReport = ingestor.ingest(input)
 
     /**
+     * The current month's per-title royalties, ranked by the absolute sum of
+     * their currencies. No exchange rate is applied; the amounts stay split by
+     * currency for display.
+     */
+    suspend fun monthlyTitleRoyalties(current: YearMonth = YearMonth.now()): List<TitleRoyalty> =
+        groupTitleRoyalties(database.royaltyDao().titleRoyaltiesForMonth(current.toString()))
+
+    /**
      * The current calendar month and the one before it, from the monthly
      * summary, plus a linear projection of each to a whole month.
      *

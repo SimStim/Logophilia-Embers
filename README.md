@@ -18,6 +18,16 @@ month's totals with last month's, plus a linear full-month projection.
   Each sync compares the CDN's `Last-Modified` with the cached file's timestamp and
   downloads only a missing or strictly newer cover.
 
+## Priorities
+
+Battery use is a first-class constraint. Embers is meant to sit idle without network
+or background work: every screen reads the local Room database, and network traffic
+happens only during a sync (manual, or the once-per-open automatic sync). Do not add
+polling, periodic wake-ups, background workers, long-lived connections, or a
+foreground service. For comparison, Publisher Champ was observed draining roughly
+35–40% more battery overnight than the next-highest app; Embers must stay far below
+that.
+
 ## Build
 
 Requirements: JDK 21 (with `javac`), Android SDK 37.
@@ -54,17 +64,48 @@ build still assembles but is unsigned.
 All user-facing copy lives in
 `app/src/main/res/values/strings.xml`; edit it there rather than in Kotlin.
 
+## Local emulator
+
+Use the **Android 36** system image. The Android 37 image crashes on this machine.
+
+- AVD: `medium_phone_36` (API 36, `google_apis`, x86_64)
+- Start it **in GUI mode** (do not add `-no-window`) and leave it running between
+  sessions so the app and its database stay in place:
+
+  ```sh
+  ~/Android/Sdk/emulator/emulator -avd medium_phone_36 -gpu auto
+  ```
+
+- `adb` is at `~/Android/Sdk/platform-tools/adb`; the emulator is usually
+  `emulator-5554`.
+- The app is already installed there with local test data. Do not wipe or
+  uninstall it unless you have backed up what you need; `connectedDebugAndroidTest`
+  uninstalls the app and deletes its database (see Tests).
+- If the emulator is not running, start it before installing a new build. Install
+  with `adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-debug.apk`.
+
+## Project conventions
+
+- Do **not** change `versionCode` or `versionName` except on direct instruction,
+  when a release is being wrapped up and cut. Ordinary changes keep the current
+  version.
+
 ## First run
 
 1. Tap **Connect KDP** and sign in on Amazon inside the app.
-2. The first sync walks **backwards** from today in 90-day daily windows until a
-   window has no data, then seeds the monthly history (about two minutes here;
-   this account's data begins in August 2024).
+2. The first sync walks **backwards** from today in 90-day daily windows and stops
+   at the **first empty 90-day window** — one empty window, not a count of empty
+   months; it can span up to three calendar months. It then seeds the monthly
+   history (about two minutes here; this account's data begins in August 2024).
+   A publication gap longer than 90 days before the first sale would end the walk
+   early.
 3. Later syncs re-read the last week and can run once an hour. Sync now is disabled
    on mobile data; use an unmetered connection.
 
-When the first sync finishes, Home shows the monthly tables (current and projected);
-Logs shows the daily document.
+When the first sync finishes, Home opens in **Detail** with the monthly tables
+(current and projected); its **Visual** side is a carousel of this month's titles,
+ranked by royalty, each with its cover and per-currency amounts. Logs shows the
+daily document.
 
 The first tap on the tick before Amazon finishes signing in shows a short hint;
 the capture also happens automatically when the reports page loads.
@@ -92,5 +133,6 @@ local database. Back up any emulator data you want to keep before running it.
 - `data/sync` — resumable backfill engine and date planner
 - `data/db` — Room entities and DAOs
 - `ui/home`, `ui/log`, `ui/login`, `ui/sync` — Compose screens
-- `ui/components` — metric chips and number formatting
+- `ui/components` — metric chips, number formatting, and the reusable
+  `BinarySwitch` used for left/right view choices
 - `PLAN.md` — protocol notes, schema, palette and decisions

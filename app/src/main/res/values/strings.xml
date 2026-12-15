@@ -11,12 +11,15 @@
     <!-- ============================================================ App =====
          Two names, one rule:
          - app_name_short ("Embers") beside the Logophilia wordmark. The logo
-           already says Logophilia, so repeating it would be redundant.
+           already says Logophilia, so repeating it would be redundant. This is
+           the top-bar title.
          - app_name ("Logophilia Embers") in prose and when the app is named
-           without the logo: launcher label, top bar, licence/about text. -->
+           without the logo: launcher label, licence text. -->
     <string name="app_name">Logophilia Embers</string>
     <string name="app_name_short">Embers</string>
-    <string name="app_tagline">Your KDP log, quietly.</string>
+    <!-- Intentionally blank: a blank tagline means "no subtitle", and the top
+         bar and About dialog omit the line entirely instead of reserving space. -->
+    <string name="app_tagline"></string>
 
     <!-- ====================================================== Navigation ===== -->
     <string name="tab_home">Home</string>
@@ -25,6 +28,11 @@
     <string name="action_close">Close</string>
 
     <!-- =========================================================== Home ===== -->
+    <string name="home_view_detail">Detail</string>
+    <string name="home_view_visual">Visual</string>
+    <string name="home_visual_empty">No title royalties this month.</string>
+    <string name="home_carousel_previous">Previous title</string>
+    <string name="home_carousel_next">Next title</string>
     <string name="home_overview_title">Monthly Stats, Current</string>
     <string name="home_estimate_title">Monthly Stats, Projected</string>
     <string name="home_estimate_note">Linear projection from the first %1$d of %2$d days.</string>
@@ -33,7 +41,8 @@
     <string name="home_row_ebooks_paid">Ebooks (paid)</string>
     <string name="home_row_ebooks_free">Ebooks (free)</string>
     <string name="home_row_royalties">Royalties</string>
-    <string name="home_empty">No monthly totals yet. Sync to fill this in.</string>
+    <string name="home_empty">No monthly totals yet. Connect KDP and sync to fill this in.</string>
+    <string name="home_empty_connected">No KDP sales yet. If you expected totals here, check that you signed in with the account you publish under.</string>
     <string name="home_royalty_note">Royalties stay in their own currencies; each percentage compares that currency with the previous month.</string>
 
     <!-- ==================================================== Empty log ===== -->
@@ -41,6 +50,11 @@
     <string name="empty_body">Connect your KDP account to pull daily orders and KENP pages. Everything stays on this device.</string>
     <string name="empty_action">Connect KDP</string>
     <string name="empty_note">Your Amazon password is never stored — only the session cookie.</string>
+
+    <string name="empty_title_connected">No KDP activity yet</string>
+    <string name="empty_body_connected">This Amazon account has no KDP activity in the synced range. If you expected books, check that you signed in with the account you publish under.</string>
+    <string name="empty_action_sync">Open Sync</string>
+    <string name="empty_note_connected">Only the session cookie is stored. Sales data stays on this device.</string>
 
     <!-- ========================================================= Legend ===== -->
     <string name="legend_title">How entries read</string>
@@ -96,6 +110,7 @@
     <string name="sync_failed">Sync failed</string>
     <string name="sync_err_not_connected">Connect your KDP account first.</string>
     <string name="sync_err_session">Your Amazon session expired. Connect again.</string>
+    <string name="sync_err_access">Amazon is signed in, but KDP Reports refused this account. Disconnect and sign in with the account you publish under.</string>
     <string name="sync_err_http">KDP answered with HTTP %1$d.</string>
     <string name="sync_err_report">Amazon could not build the report. Try again later.</string>
     <string name="sync_err_timeout">Amazon is taking longer than usual. Try again later.</string>
@@ -124,6 +139,6 @@
     <string name="format_month">MMM yyyy</string>
     <string name="format_day">d MMMM yyyy</string>
     <string name="format_short_date">d MMM yyyy</string>
-    <string name="format_short_day">d MMM</string>
+    <string name="format_window_day">d MMM yyyy</string>
     <string name="format_time">HH:mm</string>
 </resources>

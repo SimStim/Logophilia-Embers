@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import eu.logophilia.embers.data.EmbersRepository
 import eu.logophilia.embers.data.MonthlyOverview
+import eu.logophilia.embers.data.TitleRoyalty
 import eu.logophilia.embers.data.db.EmbersDatabase
 import java.time.YearMonth
 import kotlinx.coroutines.flow.SharingStarted
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.stateIn
 data class HomeUiState(
     val loading: Boolean = true,
     val overview: MonthlyOverview? = null,
+    val titleRoyalties: List<TitleRoyalty> = emptyList(),
 ) {
     val isEmpty: Boolean get() = !loading && (overview?.isEmpty != false)
 }
@@ -31,9 +33,11 @@ class HomeViewModel(
     val state: StateFlow<HomeUiState> = database.syncStateDao()
         .observe()
         .map {
+            val current = YearMonth.now()
             HomeUiState(
                 loading = false,
-                overview = repository.monthlyOverview(YearMonth.now()),
+                overview = repository.monthlyOverview(current),
+                titleRoyalties = repository.monthlyTitleRoyalties(current),
             )
         }
         .stateIn(

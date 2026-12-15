@@ -118,6 +118,32 @@ class SyncPlannerTest {
     }
 
     @Test
+    fun `backwards walk from December 2026 stops after covering August 2024`() {
+        // Simulates this account: first activity 2024-08-02. A window is empty
+        // when its end is before the first activity. The walk must pass through
+        // August 2024 and stop on the window before it, not on a December date.
+        val firstSale = LocalDate.of(2024, 8, 2)
+        var end = LocalDate.of(2026, 12, 14)
+        var lastActive: ClosedRange<LocalDate>? = null
+        var emptyWindow: ClosedRange<LocalDate>? = null
+
+        while (!end.isBefore(SyncPlanner.EARLIEST)) {
+            val window = SyncPlanner.windowEndingAt(end)
+            if (window.endInclusive.isBefore(firstSale)) {
+                emptyWindow = window
+                break
+            }
+            lastActive = window
+            end = window.start.minusDays(1)
+        }
+
+        assertEquals(LocalDate.of(2024, 6, 28), lastActive?.start)
+        assertTrue(firstSale in lastActive!!)
+        assertEquals(LocalDate.of(2024, 3, 30), emptyWindow?.start)
+        assertEquals(LocalDate.of(2024, 6, 27), emptyWindow?.endInclusive)
+    }
+
+    @Test
     fun `backwards walk always terminates at the safety floor`() {
         var end = LocalDate.of(2026, 12, 13)
         var windows = 0

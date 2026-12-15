@@ -1,9 +1,14 @@
 package eu.logophilia.embers.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -19,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -59,6 +65,8 @@ fun EmbersApp(
     var showLogin by rememberSaveable { mutableStateOf(false) }
     var showAbout by rememberSaveable { mutableStateOf(false) }
     var section by rememberSaveable { mutableStateOf(EmbersSection.Home) }
+    // Hoisted out of HomeScreen so switching tabs does not reset the view.
+    var homeVisual by rememberSaveable { mutableStateOf(false) }
 
     val appContext = LocalContext.current.applicationContext
 
@@ -75,6 +83,7 @@ fun EmbersApp(
     val syncViewModel: SyncViewModel = viewModel(
         factory = SyncViewModel.factory(syncEngine, cookieStore, networkGate, database),
     )
+    val connected by syncViewModel.connected.collectAsStateWithLifecycle()
     val progress by syncViewModel.progress.collectAsStateWithLifecycle()
     val message by syncViewModel.message.collectAsStateWithLifecycle()
     val syncState by syncViewModel.syncState.collectAsStateWithLifecycle()
@@ -108,11 +117,18 @@ fun EmbersApp(
         ) { innerPadding ->
             Box(modifier = Modifier.padding(innerPadding)) {
                 when (section) {
-                    EmbersSection.Home -> HomeScreen(state = homeState)
+                    EmbersSection.Home -> HomeScreen(
+                        state = homeState,
+                        connected = connected,
+                        visualSelected = homeVisual,
+                        onVisualSelectedChange = { homeVisual = it },
+                    )
 
                     EmbersSection.Logs -> LogScreen(
                         state = logState,
+                        connected = connected,
                         onConnect = { showLogin = true },
+                        onOpenSync = { section = EmbersSection.Sync },
                         onSelectMonth = logViewModel::selectMonth,
                         onLoadOlder = logViewModel::loadOlder,
                     )
@@ -144,9 +160,10 @@ fun EmbersApp(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EmbersTopBar(onOpenAbout: () -> Unit) {
+    val tagline = stringResource(R.string.app_tagline)
     TopAppBar(
         title = {
-            Column(
+            Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
                     .clickable(
@@ -154,17 +171,35 @@ private fun EmbersTopBar(onOpenAbout: () -> Unit) {
                         onClick = onOpenAbout,
                     )
                     .padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
+                Image(
+                    painter = painterResource(
+                        if (isSystemInDarkTheme()) {
+                            R.drawable.app_logo_dark
+                        } else {
+                            R.drawable.app_logo_light
+                        },
+                    ),
+                    contentDescription = null,
+                    modifier = Modifier.size(40.dp),
                 )
-                Text(
-                    text = stringResource(R.string.app_tagline),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.app_name_short),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    // A blank tagline means "no subtitle"; do not reserve a line.
+                    if (tagline.isNotBlank()) {
+                        Text(
+                            text = tagline,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(
