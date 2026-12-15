@@ -153,6 +153,8 @@ fun EmbersApp(
                         onVisualSelectedChange = { homeVisual = it },
                         projectedSelected = homeProjected,
                         onProjectedSelectedChange = { homeProjected = it },
+                        visualOrder = settings.visualOrder,
+                        onVisualOrderChange = settingsStore::setVisualOrder,
                     )
 
                     EmbersSection.Logs -> LogScreen(

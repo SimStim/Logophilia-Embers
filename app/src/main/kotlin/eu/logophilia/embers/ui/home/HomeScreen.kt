@@ -30,6 +30,7 @@ import eu.logophilia.embers.R
 import eu.logophilia.embers.data.MonthlyOverview
 import eu.logophilia.embers.data.MonthlyTotals
 import eu.logophilia.embers.data.projectedTo
+import eu.logophilia.embers.data.settings.VisualCard
 import eu.logophilia.embers.ui.components.BinarySwitch
 import eu.logophilia.embers.ui.components.RowDivider
 import eu.logophilia.embers.ui.components.formatCount
@@ -66,6 +67,8 @@ fun HomeScreen(
     onVisualSelectedChange: (Boolean) -> Unit,
     projectedSelected: Boolean,
     onProjectedSelectedChange: (Boolean) -> Unit,
+    visualOrder: List<VisualCard>,
+    onVisualOrderChange: (List<VisualCard>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxSize()) {
@@ -84,6 +87,8 @@ fun HomeScreen(
                 marketplaceRoyalties = state.marketplaceRoyalties,
                 royaltySplit = state.royaltySplit,
                 bookTrend = state.bookTrend,
+                visualOrder = visualOrder,
+                onVisualOrderChange = onVisualOrderChange,
                 loading = state.loading,
                 modifier = Modifier.weight(1f),
             )
@@ -501,6 +506,8 @@ private fun HomeLightPreview() {
             onVisualSelectedChange = {},
             projectedSelected = false,
             onProjectedSelectedChange = {},
+            visualOrder = VisualCard.entries.toList(),
+            onVisualOrderChange = {},
         )
     }
 }
@@ -516,6 +523,8 @@ private fun HomeDarkPreview() {
             onVisualSelectedChange = {},
             projectedSelected = false,
             onProjectedSelectedChange = {},
+            visualOrder = VisualCard.entries.toList(),
+            onVisualOrderChange = {},
         )
     }
 }
@@ -538,6 +547,8 @@ private fun HomeGrowthPreview() {
             onVisualSelectedChange = {},
             projectedSelected = false,
             onProjectedSelectedChange = {},
+            visualOrder = VisualCard.entries.toList(),
+            onVisualOrderChange = {},
         )
     }
 }

@@ -137,7 +137,8 @@ and free orders, filled translucently so overlaps stay readable. Tap or swipe
 across the chart to read a day's exact values in a small popover. Below that are
 two pies: **Top marketplaces**, the same month's royalty estimates by region,
 and **Royalty sources**, splitting them into Kindle+ reads and order sales, each
-with percentages and labels in the legend.
+with percentages and labels in the legend. A grabber at the top-right of every
+card lets you drag it into a new order, which is remembered across launches.
 Log shows the daily document; tap an orders or KENP badge to
 expand it into paid orders, free orders and KENP reads, and tap anywhere else to
 put the card away. The gear opens Settings, where the theme and the startup view

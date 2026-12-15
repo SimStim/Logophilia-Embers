@@ -38,6 +38,7 @@
     <string name="home_view_projected">projected</string>
     <string name="home_carousel_previous">Previous title</string>
     <string name="home_carousel_next">Next title</string>
+    <string name="home_carousel_title">Titles</string>
     <string name="home_marketplaces_title">Top marketplaces</string>
     <string name="home_royalty_sources_title">Royalty sources</string>
     <string name="home_royalty_kindle">Kindle+</string>
@@ -47,6 +48,9 @@
     <string name="home_trends_days">days</string>
     <string name="home_trends_day_offset">-%1$d</string>
     <string name="home_trends_description">Book trends over the last %1$d days. Kindle+ peak %2$s, paid orders peak %3$s, free orders peak %4$s.</string>
+    <string name="home_visual_reorder_handle">Reorder %1$s</string>
+    <string name="home_visual_move_up">Move up</string>
+    <string name="home_visual_move_down">Move down</string>
     <string name="home_marketplace_unknown">Unknown marketplace</string>
     <string name="home_estimate_note">Linear projection from the first %1$d of %2$d days.</string>
     <string name="home_change">Change</string>

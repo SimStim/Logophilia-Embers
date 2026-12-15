@@ -1,0 +1,39 @@
+package eu.logophilia.embers.data.settings
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class VisualOrderTest {
+
+    @Test
+    fun `a stored order keeps its sequence`() {
+        val stored = listOf(
+            VisualCard.SOURCE,
+            VisualCard.CAROUSEL,
+            VisualCard.MARKETPLACE,
+            VisualCard.TRENDS,
+        )
+
+        assertEquals(stored, normaliseVisualOrder(stored))
+    }
+
+    @Test
+    fun `new cards are appended and duplicates collapse`() {
+        val stored = listOf(VisualCard.SOURCE, VisualCard.SOURCE)
+
+        assertEquals(
+            listOf(
+                VisualCard.SOURCE,
+                VisualCard.CAROUSEL,
+                VisualCard.TRENDS,
+                VisualCard.MARKETPLACE,
+            ),
+            normaliseVisualOrder(stored),
+        )
+    }
+
+    @Test
+    fun `an empty or unknown order falls back to the default sequence`() {
+        assertEquals(VisualCard.entries.toList(), normaliseVisualOrder(emptyList()))
+    }
+}

@@ -1389,6 +1389,21 @@ The carousel reserves the tallest card's height, based on the largest number of
 currency lines in the month, so a two-currency card entering or leaving the
 viewport never pushes the pie up or down.
 
+Every card on the Visual side — the carousel, Book trends and both pies — carries
+a grabber at its top-right: a 2×3 grid of small dots, aligned with the card's
+20 dp content padding rather than hugging the border. Dragging the grabber lifts the card, follows the finger and drops it into
+a new position; the other cards slide to close the gap it left and open one where
+it will land. The page scrolls automatically when the finger nears either edge, so
+a card can be carried across a long view. The drop slot follows the finger rather
+than the dragged card's centre, so a card can be carried above the topmost card
+while the finger is still inside the scroll view; cards outside the viewport are
+measured from their unclipped position rather than their clipped window bounds.
+The order is stored with the app's
+settings and survives tab switches and restarts. A card that is hidden for the
+current month (an empty carousel, a zero pie) keeps its slot and returns in the
+same place. TalkBack exposes **Move up** and **Move down** actions on the grabber
+for users who cannot drag.
+
 ### 7.4 Sync tab
 
 - The connection status ("Connected" / "Not connected") is a heading in Comfortaa;
@@ -2214,3 +2229,23 @@ context does not have to rediscover them.
   `activity_day.dailyTotals` and `observeLastUpdate`, and the Home view model
   recomputes when that table changes. New pure tests cover normalisation and
   zero-filling. Unit tests pass.
+
+**Visual card reordering (2026-12-15)**
+
+- Every Visual card now has a grabber at its top-right: a 2×3 dot grid aligned
+  with the card's 20 dp content padding, on the carousel, Book trends, Top
+  marketplaces and Royalty sources alike. Dragging the grabber lifts the card, follows the finger and
+  drops it into the new order; the other cards slide by its height to close the
+  gap and open the drop slot, and the page auto-scrolls near either edge.
+- The order is stored as `visualOrder` in `AppSettings`, persisted in the
+  existing SharedPreferences store and normalised so every card appears exactly
+  once. A card hidden for the current month keeps its slot and returns there.
+- TalkBack gets **Move up** and **Move down** custom actions on each grabber.
+- Fixed dropping a card above the topmost card. The insertion index now uses the
+  finger's position and each card's unclipped position: clipped
+  `boundsInWindow()` reported an off-screen card's centre at zero, which pinned
+  the target below the first slot, and the dragged card's centre could only pass
+  the top card by moving the finger out of the scroll area.
+- Added `VisualOrderTest` for normalisation and duplicates; unit tests, lint,
+  debug build and the emulator (drag up/down, auto-scroll, restart persistence)
+  pass.
