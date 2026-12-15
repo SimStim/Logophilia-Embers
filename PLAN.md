@@ -24,13 +24,13 @@ Sync downloads only over unmetered connections.
   per-title/marketplace detail, and the monthly summary.
 - Show a newest-first daily log of orders and KENP pages per title, a Home dashboard
   of monthly statistics, and a Sync screen.
+- Theme (light/dark/system) and startup-view settings, stored on-device.
 - Download only over unmetered connections, so a sync never spends the user's data.
 
 ### Explicitly out of scope
 
 - Charts and per-title dashboards. The monthly comparison and its linear projection
   are the only forecast, and they are in scope.
-- In-app settings. There is no setting to expose yet; the theme follows the system.
 - Pull-to-refresh and a cancel button. The Sync tab is the only refresh path, and a
   run is small enough to let finish; the app stays navigable.
 - Publishing data from other retailers. Amazon Ads would be a separate, future plan.
@@ -893,7 +893,8 @@ Material 3 component conventions to follow throughout:
 - Dynamic colour **off** (keep the brand identity), `dynamicColor = false`.
 - Use `MaterialTheme.colorScheme` and `MaterialTheme.typography`; no hard-coded colours
   or font sizes outside the theme.
-- Respect `WindowInsets`, predictive-back where available, and system dark mode.
+- Respect `WindowInsets`, predictive-back where available, and the chosen theme
+  (light, dark, or system).
 
 ### 8.2 Shape and feel
 
@@ -953,6 +954,7 @@ app/
     db/            Room entities, DAOs, database
     kdp/           KdpClient (OkHttp), workbook + royalties parsers, ReportArchive
     net/           ConnectivityManagerGate, NetworkStatus
+    settings/      SettingsStore (theme + default view, SharedPreferences)
     sync/          SyncEngine, SyncPlanner
     xlsx/          XlsxArchive, SheetTable
     EmbersRepository.kt, ReportIngestor.kt, MonthlyOverview.kt
@@ -961,6 +963,7 @@ app/
     home/          HomeScreen, HomeViewModel, HomeMath
     log/           LogScreen, LogViewModel, MonthPicker, LogUiState
     login/         LoginScreen (WebView)
+    settings/      SettingsScreen
     sync/          SyncScreen, SyncViewModel, SyncScreenViewModel
     components/    BinarySwitch, MetricChips, Formats, Dividers, BookCover
     AboutDialog.kt
@@ -975,8 +978,10 @@ Stack:
 - Room for persistence; KSP for the compiler.
 - OkHttp for HTTP; no Retrofit needed (two endpoints).
 - Kotlin coroutines + `StateFlow`; no DI framework — `EmbersApplication` holds the
-  database, repository, cookie store, client and sync engine as lazy singletons.
-- No settings screen or store; the theme follows the system. `ACCESS_NETWORK_STATE`
+  database, repository, cookie store, settings store, client and sync engine as
+  lazy singletons.
+- Settings live in a small SharedPreferences-backed store and expose a StateFlow;
+  there is no settings network or cloud. `ACCESS_NETWORK_STATE`
   is used only by the unmetered gate.
 - Cookie blob encrypted with AES-GCM using a device-bound Android Keystore key.
 - `minSdk 33` (the older backup phone is Android 13), `targetSdk` current.
@@ -1126,15 +1131,20 @@ during daily use.
     Royalties stay in their own currencies, one indented line each. A second table
     projects each month to a full month by linear scaling from the days the sync has
     covered.
-11. **Default tab** — Home, so the dashboard is the first thing seen; Logs is one tap
-    away.
+11. **Default view** — Home (Detail) by default, so the dashboard is the first thing
+    seen. Settings can change it to Home (Visual), Logs, Sync, or Settings; the
+    choice applies on the next fresh launch.
 12. **Unmetered-only sync** — report downloads require a validated, unmetered active
     network, mirroring Hermes. Sync now is disabled otherwise; on mobile data the
     Sync screen says why. The gate is re-checked before every request, so a mid-run
     switch stops the run instead of spending data.
-13. **No settings** — there is no settings screen or store, because there is no
-    setting to expose. The theme follows the system. If a real need appears, it can
-    be added then.
+13. **Settings** — the gear in the top app bar opens a dedicated screen with a
+    light/dark/system theme choice and the startup view. Settings is not a bottom
+    tab, but the shared top bar and bottom navigation stay in place; tapping any
+    bottom tab leaves Settings without discarding the current choices. A sun/moon
+    action to the left of the gear shows the theme it will switch to (moon in
+    Light, sun in Dark), toggles between those explicit themes, and persists the
+    choice; System can only be selected on the Settings page.
 14. **No pull-to-refresh, cancel or automatic retry** — the Sync tab is the only
     refresh path, a run is small enough to let finish while the app stays navigable,
     and a failed run leaves `lastSyncAt` untouched so Sync now is immediately
@@ -1279,11 +1289,12 @@ context does not have to rediscover them.
 
 **Scope trim and network gate (2026-12-14)**
 
-- Pull-to-refresh, sync cancel, automatic retry/backoff, in-app settings, a
+- Pull-to-refresh, sync cancel, automatic retry/backoff, a
   base-currency total and synthetic fixtures are no longer planned. A failed run
   leaves `lastSyncAt` untouched, so it does not arm the hourly cooldown.
   (Superseded for ranking: the royalties page later supplied an authoritative
-  base-currency estimate; Detail still shows native currencies.)
+  base-currency estimate; Detail still shows native currencies. Settings were
+  added later as a small local theme/startup store.)
 - Sign-out keeps the local sales data by design; there is no data-wipe action.
 - Sync now requires a validated unmetered network. The button is disabled on mobile
   data and the Sync screen explains why; the status follows network changes live.

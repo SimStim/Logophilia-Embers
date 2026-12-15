@@ -8,6 +8,7 @@ import eu.logophilia.embers.data.db.EmbersDatabase
 import eu.logophilia.embers.data.kdp.KdpClient
 import eu.logophilia.embers.data.kdp.ReportArchive
 import eu.logophilia.embers.data.net.ConnectivityManagerGate
+import eu.logophilia.embers.data.settings.SettingsStore
 import eu.logophilia.embers.data.sync.SyncEngine
 import java.io.File
 
@@ -18,6 +19,8 @@ class EmbersApplication : Application() {
     val repository: EmbersRepository by lazy { EmbersRepository(database) }
 
     val cookieStore: CookieStore by lazy { CookieStore(this) }
+
+    val settingsStore: SettingsStore by lazy { SettingsStore(this) }
 
     val networkGate: ConnectivityManagerGate by lazy { ConnectivityManagerGate(this) }
 

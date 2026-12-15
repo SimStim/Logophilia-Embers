@@ -1,6 +1,5 @@
 package eu.logophilia.embers.ui.home
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +37,7 @@ import eu.logophilia.embers.ui.components.formatPercent
 import eu.logophilia.embers.ui.theme.DarkPositive
 import eu.logophilia.embers.ui.theme.EmbersTheme
 import eu.logophilia.embers.ui.theme.LightPositive
+import eu.logophilia.embers.ui.theme.LocalEmbersDarkTheme
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import kotlin.math.round
@@ -358,7 +358,7 @@ private fun AmountValue(value: Double?, modifier: Modifier) {
 
 @Composable
 private fun changeColor(ratio: Double?): Color {
-    val positive = if (isSystemInDarkTheme()) DarkPositive else LightPositive
+    val positive = if (LocalEmbersDarkTheme.current) DarkPositive else LightPositive
     return when {
         ratio == null -> MaterialTheme.colorScheme.onSurfaceVariant
         isGrowth(ratio) -> positive

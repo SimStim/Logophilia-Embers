@@ -6,13 +6,17 @@ orders and KENP as colour-coded badges — and a Home dashboard that compares th
 month's totals with last month's, plus a linear full-month projection.
 
 - No account, no cloud, no telemetry. Everything lives in a local Room database.
+- Settings are local too: the theme can be light, dark, or follow the system, and
+  the app can open on Home (Detail), Home (Visual), Logs, Sync, or Settings. The
+  theme defaults to the system and the startup view to Home (Detail). A sun/moon
+  button in the top bar toggles directly between explicit light and dark (moon in
+  light mode, sun in dark mode); System is available only on the Settings page.
 - The only credential is Amazon's post-login **session cookie**, encrypted with a
   device-bound Android Keystore key. The password is only ever typed into
   Amazon's own page inside the app's WebView.
 - Manual sync only, at most once an hour after a successful run (a sync also runs on
   open when due). Downloads happen only over an unmetered connection, so a sync never
   spends mobile data.
-- No settings screen; the theme follows the system.
 - Book covers come from Amazon's image CDN by ASIN. They download during sync and
   are read from disk afterwards, so they work offline and never spend mobile data.
   Each sync compares the CDN's `Last-Modified` with the cached file's timestamp and
@@ -114,7 +118,8 @@ Use the **Android 36** system image. The Android 37 image crashes on this machin
 When the first sync finishes, Home opens in **Detail** with the monthly tables
 (current and projected); its **Visual** side is a carousel of this month's titles,
 ranked by KDP's base-currency estimate (orders plus KENP), each with its cover and
-per-currency amounts. Logs shows the daily document.
+per-currency amounts. Logs shows the daily document. The gear opens Settings,
+where the theme and the startup view can be changed.
 
 The first tap on the tick before Amazon finishes signing in shows a short hint;
 the capture also happens automatically when the reports page loads.
@@ -139,9 +144,10 @@ local database. Back up any emulator data you want to keep before running it.
 - `data/kdp` — report client, workbook/royalty parsers, and the source-file archive
 - `data/cover` — ASIN-derived cover downloads, cached on disk
 - `data/net` — unmetered-connection gate for downloads
+- `data/settings` — local theme and startup-view preferences
 - `data/sync` — resumable backfill engine and date planner
 - `data/db` — Room entities and DAOs
-- `ui/home`, `ui/log`, `ui/login`, `ui/sync` — Compose screens
+- `ui/home`, `ui/log`, `ui/login`, `ui/settings`, `ui/sync` — Compose screens
 - `ui/components` — metric chips, number formatting, and the reusable
   `BinarySwitch` used for left/right view choices
 - `PLAN.md` — protocol notes, schema, palette and decisions

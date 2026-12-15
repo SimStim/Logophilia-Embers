@@ -2,7 +2,6 @@ package eu.logophilia.embers.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -38,20 +38,33 @@ import eu.logophilia.embers.data.EmbersRepository
 import eu.logophilia.embers.data.auth.CookieStore
 import eu.logophilia.embers.data.db.EmbersDatabase
 import eu.logophilia.embers.data.net.ConnectivityManagerGate
+import eu.logophilia.embers.data.settings.DefaultView
+import eu.logophilia.embers.data.settings.SettingsStore
+import eu.logophilia.embers.data.settings.ThemeMode
 import eu.logophilia.embers.data.sync.SyncEngine
 import eu.logophilia.embers.ui.home.HomeScreen
 import eu.logophilia.embers.ui.home.HomeViewModel
 import eu.logophilia.embers.ui.login.LoginScreen
 import eu.logophilia.embers.ui.log.LogScreen
 import eu.logophilia.embers.ui.log.LogViewModel
+import eu.logophilia.embers.ui.settings.SettingsScreen
 import eu.logophilia.embers.ui.sync.SyncScreen
 import eu.logophilia.embers.ui.sync.SyncScreenViewModel
 import eu.logophilia.embers.ui.sync.SyncViewModel
+import eu.logophilia.embers.ui.theme.LocalEmbersDarkTheme
 
 private enum class EmbersSection(val labelRes: Int, val iconRes: Int) {
     Home(R.string.tab_home, R.drawable.ic_tab_home),
     Logs(R.string.tab_logs, R.drawable.ic_tab_logs),
     Sync(R.string.tab_sync, R.drawable.ic_tab_sync),
+    Settings(R.string.settings_title, R.drawable.ic_settings),
+}
+
+private fun DefaultView.section(): EmbersSection = when (this) {
+    DefaultView.HOME_DETAIL, DefaultView.HOME_VISUAL -> EmbersSection.Home
+    DefaultView.LOGS -> EmbersSection.Logs
+    DefaultView.SYNC -> EmbersSection.Sync
+    DefaultView.SETTINGS -> EmbersSection.Settings
 }
 
 @Composable
@@ -61,12 +74,20 @@ fun EmbersApp(
     syncEngine: SyncEngine,
     networkGate: ConnectivityManagerGate,
     database: EmbersDatabase,
+    settingsStore: SettingsStore,
 ) {
+    val settings by settingsStore.settings.collectAsStateWithLifecycle()
+    val darkTheme = LocalEmbersDarkTheme.current
+
     var showLogin by rememberSaveable { mutableStateOf(false) }
     var showAbout by rememberSaveable { mutableStateOf(false) }
-    var section by rememberSaveable { mutableStateOf(EmbersSection.Home) }
+    var section by rememberSaveable {
+        mutableStateOf(settings.defaultView.section())
+    }
     // Hoisted out of HomeScreen so switching tabs does not reset the view.
-    var homeVisual by rememberSaveable { mutableStateOf(false) }
+    var homeVisual by rememberSaveable {
+        mutableStateOf(settings.defaultView == DefaultView.HOME_VISUAL)
+    }
 
     val appContext = LocalContext.current.applicationContext
 
@@ -106,7 +127,16 @@ fun EmbersApp(
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
-                EmbersTopBar(onOpenAbout = { showAbout = true })
+                EmbersTopBar(
+                    darkTheme = darkTheme,
+                    onToggleTheme = {
+                        settingsStore.setTheme(
+                            if (darkTheme) ThemeMode.LIGHT else ThemeMode.DARK,
+                        )
+                    },
+                    onOpenAbout = { showAbout = true },
+                    onOpenSettings = { section = EmbersSection.Settings },
+                )
             },
             bottomBar = {
                 EmbersNavigationBar(
@@ -147,6 +177,12 @@ fun EmbersApp(
                         onSync = syncViewModel::sync,
                         onSignOut = syncViewModel::signOut,
                     )
+
+                    EmbersSection.Settings -> SettingsScreen(
+                        settings = settings,
+                        onThemeChange = settingsStore::setTheme,
+                        onDefaultViewChange = settingsStore::setDefaultView,
+                    )
                 }
             }
         }
@@ -159,7 +195,12 @@ fun EmbersApp(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EmbersTopBar(onOpenAbout: () -> Unit) {
+private fun EmbersTopBar(
+    darkTheme: Boolean,
+    onToggleTheme: () -> Unit,
+    onOpenAbout: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
     val tagline = stringResource(R.string.app_tagline)
     TopAppBar(
         title = {
@@ -176,7 +217,7 @@ private fun EmbersTopBar(onOpenAbout: () -> Unit) {
             ) {
                 Image(
                     painter = painterResource(
-                        if (isSystemInDarkTheme()) {
+                        if (LocalEmbersDarkTheme.current) {
                             R.drawable.app_logo_dark
                         } else {
                             R.drawable.app_logo_light
@@ -202,6 +243,34 @@ private fun EmbersTopBar(onOpenAbout: () -> Unit) {
                 }
             }
         },
+        actions = {
+            // The sun/moon shows the theme tapping will switch to: moon in
+            // light mode, sun in dark mode. System remains a Settings-only choice.
+            IconButton(onClick = onToggleTheme) {
+                Icon(
+                    painter = painterResource(
+                        if (darkTheme) {
+                            R.drawable.ic_light_mode
+                        } else {
+                            R.drawable.ic_dark_mode
+                        },
+                    ),
+                    contentDescription = stringResource(
+                        if (darkTheme) {
+                            R.string.settings_theme_switch_to_light
+                        } else {
+                            R.string.settings_theme_switch_to_dark
+                        },
+                    ),
+                )
+            }
+            IconButton(onClick = onOpenSettings) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_settings),
+                    contentDescription = stringResource(R.string.settings_title),
+                )
+            }
+        },
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.background,
         ),
@@ -214,18 +283,20 @@ private fun EmbersNavigationBar(
     onSelect: (EmbersSection) -> Unit,
 ) {
     NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-        EmbersSection.entries.forEach { section ->
-            NavigationBarItem(
-                selected = selected == section,
-                onClick = { onSelect(section) },
-                icon = {
-                    Icon(
-                        painter = painterResource(section.iconRes),
-                        contentDescription = stringResource(section.labelRes),
-                    )
-                },
-                label = { Text(stringResource(section.labelRes)) },
-            )
-        }
+        EmbersSection.entries
+            .filter { it != EmbersSection.Settings }
+            .forEach { section ->
+                NavigationBarItem(
+                    selected = selected == section,
+                    onClick = { onSelect(section) },
+                    icon = {
+                        Icon(
+                            painter = painterResource(section.iconRes),
+                            contentDescription = stringResource(section.labelRes),
+                        )
+                    },
+                    label = { Text(stringResource(section.labelRes)) },
+                )
+            }
     }
 }

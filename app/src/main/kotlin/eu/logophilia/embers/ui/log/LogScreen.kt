@@ -1,7 +1,6 @@
 package eu.logophilia.embers.ui.log
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +47,7 @@ import eu.logophilia.embers.ui.components.OrdersChip
 import eu.logophilia.embers.ui.components.RowDivider
 import eu.logophilia.embers.ui.components.formatCount
 import eu.logophilia.embers.ui.theme.EmbersTheme
+import eu.logophilia.embers.ui.theme.LocalEmbersDarkTheme
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -305,7 +305,7 @@ private fun EmptyStateCard(
         ) {
             Image(
                 painter = painterResource(
-                    if (isSystemInDarkTheme()) R.drawable.app_logo_dark else R.drawable.app_logo_light,
+                    if (LocalEmbersDarkTheme.current) R.drawable.app_logo_dark else R.drawable.app_logo_light,
                 ),
                 contentDescription = stringResource(R.string.app_name_short),
                 modifier = Modifier.size(112.dp),

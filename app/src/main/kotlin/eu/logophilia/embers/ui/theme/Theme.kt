@@ -6,7 +6,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -61,6 +63,12 @@ private val DarkColors = darkColorScheme(
     outlineVariant = DarkOutlineVariant,
 )
 
+/**
+ * The resolved theme, so data-colour tokens (positive/negative, logos) follow
+ * the user's choice rather than the system setting. Provided by [EmbersTheme].
+ */
+val LocalEmbersDarkTheme = staticCompositionLocalOf { false }
+
 @Composable
 fun EmbersTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -77,9 +85,11 @@ fun EmbersTheme(
         }
     }
 
-    MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
-        typography = EmbersTypography,
-        content = content,
-    )
+    CompositionLocalProvider(LocalEmbersDarkTheme provides darkTheme) {
+        MaterialTheme(
+            colorScheme = if (darkTheme) DarkColors else LightColors,
+            typography = EmbersTypography,
+            content = content,
+        )
+    }
 }

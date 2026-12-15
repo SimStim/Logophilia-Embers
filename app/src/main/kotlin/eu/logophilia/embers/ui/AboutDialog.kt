@@ -1,7 +1,6 @@
 package eu.logophilia.embers.ui
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
@@ -16,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import eu.logophilia.embers.BuildConfig
 import eu.logophilia.embers.R
+import eu.logophilia.embers.ui.theme.LocalEmbersDarkTheme
 
 @Composable
 fun AboutDialog(onDismiss: () -> Unit) {
@@ -24,7 +24,7 @@ fun AboutDialog(onDismiss: () -> Unit) {
         icon = {
             Image(
                 painter = painterResource(
-                    if (isSystemInDarkTheme()) {
+                    if (LocalEmbersDarkTheme.current) {
                         R.drawable.app_logo_dark
                     } else {
                         R.drawable.app_logo_light
