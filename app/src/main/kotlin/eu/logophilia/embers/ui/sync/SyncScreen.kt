@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -270,6 +271,27 @@ private fun cooldownRemaining(nextSyncAt: Long?): Long {
         }
     }
     return nextSyncAt?.let { (it - now).coerceAtLeast(0L) } ?: 0L
+}
+
+/**
+ * On/off form of [cooldownRemaining] for the top bar. It only needs to know
+ * whether a sync may start, so it recomposes once when the wait ends instead of
+ * ticking every second.
+ */
+@Composable
+internal fun cooldownActive(nextSyncAt: Long?): Boolean {
+    var active by remember(nextSyncAt) {
+        mutableStateOf(nextSyncAt != null && nextSyncAt > System.currentTimeMillis())
+    }
+    LaunchedEffect(nextSyncAt) {
+        val target = nextSyncAt ?: return@LaunchedEffect
+        val wait = target - System.currentTimeMillis()
+        if (wait > 0L) {
+            delay(wait)
+            active = false
+        }
+    }
+    return active
 }
 
 private fun formatRemaining(millis: Long): String {

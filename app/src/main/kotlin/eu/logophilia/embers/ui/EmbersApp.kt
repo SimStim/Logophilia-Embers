@@ -1,5 +1,10 @@
 package eu.logophilia.embers.ui
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -28,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -38,6 +45,7 @@ import eu.logophilia.embers.data.EmbersRepository
 import eu.logophilia.embers.data.auth.CookieStore
 import eu.logophilia.embers.data.db.EmbersDatabase
 import eu.logophilia.embers.data.net.ConnectivityManagerGate
+import eu.logophilia.embers.data.net.NetworkStatus
 import eu.logophilia.embers.data.settings.DefaultView
 import eu.logophilia.embers.data.settings.SettingsStore
 import eu.logophilia.embers.data.settings.ThemeMode
@@ -48,9 +56,12 @@ import eu.logophilia.embers.ui.login.LoginScreen
 import eu.logophilia.embers.ui.log.LogScreen
 import eu.logophilia.embers.ui.log.LogViewModel
 import eu.logophilia.embers.ui.settings.SettingsScreen
+import eu.logophilia.embers.ui.sync.SyncIndicatorState
 import eu.logophilia.embers.ui.sync.SyncScreen
 import eu.logophilia.embers.ui.sync.SyncScreenViewModel
 import eu.logophilia.embers.ui.sync.SyncViewModel
+import eu.logophilia.embers.ui.sync.cooldownActive
+import eu.logophilia.embers.ui.sync.syncIndicatorState
 import eu.logophilia.embers.ui.theme.LocalEmbersDarkTheme
 
 private enum class EmbersSection(val labelRes: Int, val iconRes: Int) {
@@ -114,6 +125,27 @@ fun EmbersApp(
     )
     val syncScreenState by syncScreenViewModel.state.collectAsStateWithLifecycle()
 
+    val syncing by syncViewModel.syncing.collectAsStateWithLifecycle()
+    val syncFailed by syncViewModel.failed.collectAsStateWithLifecycle()
+    val nextSyncAt = syncState
+        ?.takeIf { it.backfillComplete }
+        ?.lastSyncAt
+        ?.plus(SyncEngine.MIN_INTERVAL_MS)
+    val coolingDown = cooldownActive(nextSyncAt)
+    val syncIndicator = syncIndicatorState(
+        connected = connected,
+        syncing = syncing,
+        hasProgress = progress != null,
+        coolingDown = coolingDown,
+        unmetered = networkStatus == NetworkStatus.UNMETERED,
+        failed = syncFailed,
+    )
+
+    // A failed run needs the page's detail and retry button, so bring it up.
+    LaunchedEffect(syncFailed) {
+        if (syncFailed) section = EmbersSection.Sync
+    }
+
     if (showLogin) {
         LoginScreen(
             onCaptured = { cookie ->
@@ -128,6 +160,14 @@ fun EmbersApp(
             topBar = {
                 EmbersTopBar(
                     darkTheme = darkTheme,
+                    syncIndicator = syncIndicator,
+                    onSync = {
+                        if (syncIndicator == SyncIndicatorState.AVAILABLE) {
+                            syncViewModel.sync()
+                        } else {
+                            section = EmbersSection.Sync
+                        }
+                    },
                     onToggleTheme = {
                         settingsStore.setTheme(
                             if (darkTheme) ThemeMode.LIGHT else ThemeMode.DARK,
@@ -172,10 +212,7 @@ fun EmbersApp(
                         message = message,
                         networkStatus = networkStatus,
                         lastSyncAt = syncState?.lastSyncAt,
-                        nextSyncAt = syncState
-                            ?.takeIf { it.backfillComplete }
-                            ?.lastSyncAt
-                            ?.plus(SyncEngine.MIN_INTERVAL_MS),
+                        nextSyncAt = nextSyncAt,
                         onConnect = { showLogin = true },
                         onSync = syncViewModel::sync,
                         onSignOut = syncViewModel::signOut,
@@ -200,6 +237,8 @@ fun EmbersApp(
 @Composable
 private fun EmbersTopBar(
     darkTheme: Boolean,
+    syncIndicator: SyncIndicatorState,
+    onSync: () -> Unit,
     onToggleTheme: () -> Unit,
     onOpenAbout: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -247,6 +286,7 @@ private fun EmbersTopBar(
             }
         },
         actions = {
+            SyncIndicator(state = syncIndicator, onClick = onSync)
             // The sun/moon shows the theme tapping will switch to: moon in
             // light mode, sun in dark mode. System remains a Settings-only choice.
             IconButton(onClick = onToggleTheme) {
@@ -278,6 +318,55 @@ private fun EmbersTopBar(
             containerColor = MaterialTheme.colorScheme.background,
         ),
     )
+}
+
+/**
+ * The top-bar sync control. It mirrors the Sync screen's button: active ink only
+ * when a sync can start, grey otherwise, and it rotates while a run is in flight.
+ * A grey tap opens the Sync page rather than doing nothing.
+ */
+@Composable
+private fun SyncIndicator(
+    state: SyncIndicatorState,
+    onClick: () -> Unit,
+) {
+    val active = state != SyncIndicatorState.UNAVAILABLE
+    val tint = if (active) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+    }
+    val description = stringResource(
+        when (state) {
+            SyncIndicatorState.AVAILABLE -> R.string.sync_now
+            SyncIndicatorState.SYNCING -> R.string.sync_spinner_running
+            SyncIndicatorState.UNAVAILABLE -> R.string.empty_action_sync
+        },
+    )
+    val angle = if (state == SyncIndicatorState.SYNCING) {
+        val transition = rememberInfiniteTransition(label = "sync-spinner")
+        val value by transition.animateFloat(
+            initialValue = 0f,
+            // Negative so the icon turns with its arrows (anti-clockwise).
+            targetValue = -360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1100, easing = LinearEasing),
+            ),
+            label = "sync-spinner-angle",
+        )
+        value
+    } else {
+        0f
+    }
+
+    IconButton(onClick = onClick) {
+        Icon(
+            painter = painterResource(R.drawable.ic_sync),
+            contentDescription = description,
+            tint = tint,
+            modifier = Modifier.rotate(angle),
+        )
+    }
 }
 
 @Composable

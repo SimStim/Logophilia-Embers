@@ -998,6 +998,15 @@ Show: last successful sync time, next eligible sync time, backfill progress
 range during the first backwards walk), and a plain-language failure message. Sync
 now re-enables after a failure; there is no separate Retry button.
 
+The top bar carries the same state as a sync control left of the theme toggle. It
+uses active ink (purple in light, gold in dark) when a tap would start a sync and
+grey when one cannot start; a grey tap opens the Sync page instead of doing
+nothing. While a run is in flight the icon rotates anti-clockwise, with its
+arrows. This includes a run started by the Sync page's own button, since both use
+the same view model. A successful run stops it and the hourly cooldown leaves it
+grey; a failed run opens the Sync page with its failure message and leaves the
+control grey until the next attempt.
+
 ### 5.2 Eligibility
 
 - Sync (manual or automatic) requires a **validated, unmetered** active network.
@@ -2249,3 +2258,25 @@ context does not have to rediscover them.
 - Added `VisualOrderTest` for normalisation and duplicates; unit tests, lint,
   debug build and the emulator (drag up/down, auto-scroll, restart persistence)
   pass.
+
+**Top-bar sync control (2026-12-15)**
+
+- Added a sync control to the top app bar, left of the theme toggle. It shows the
+  same eligibility as the Sync screen's button: active ink when a tap starts a
+  sync, grey when one cannot start. A grey tap opens the Sync page so the user can
+  connect, read the reason or retry, rather than doing nothing.
+- The icon rotates anti-clockwise while a run is in flight, following the arrows;
+  a sync started from the Sync page's own button spins it too, since both paths
+  call the same `SyncViewModel`. `SyncViewModel` now exposes `syncing`
+  (true from the tap until the engine returns, covering phases with no progress
+  yet) and `failed` (true until the next attempt). A failure opens the Sync page
+  automatically with its message and leaves the control grey; a success stops the
+  spinner, and the hourly cooldown keeps it grey until the next window.
+- Extracted `syncIndicatorState` into `ui/sync/SyncIndicator.kt` so the rules are
+  testable; `SyncIndicatorTest` covers ready, in-flight, no session, metered,
+  progress, cooldown and failure. The top bar uses an on/off `cooldownActive`
+  helper that recomposes once when the wait ends instead of ticking every second
+  in the root composable.
+- Checked the grey and active inks on the emulator (grey and gold in dark, grey in
+  light), grey-tap navigation, rotation, and a forced failure that opened the Sync
+  page. Unit tests, lint and the debug build pass.

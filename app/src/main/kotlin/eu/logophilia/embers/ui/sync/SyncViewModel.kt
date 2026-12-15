@@ -52,6 +52,14 @@ class SyncViewModel(
     private val _message = MutableStateFlow<SyncMessage?>(null)
     val message: StateFlow<SyncMessage?> = _message.asStateFlow()
 
+    /** True from the tap until the engine returns, including the few phases with no progress yet. */
+    private val _syncing = MutableStateFlow(false)
+    val syncing: StateFlow<Boolean> = _syncing.asStateFlow()
+
+    /** A failed run stays grey in the top bar until the next attempt clears it. */
+    private val _failed = MutableStateFlow(false)
+    val failed: StateFlow<Boolean> = _failed.asStateFlow()
+
     private var syncJob: Job? = null
 
     init {
@@ -82,8 +90,10 @@ class SyncViewModel(
         if (syncJob?.isActive == true) return
         // The Sync screen shows why the button is disabled; nothing to report.
         if (!networkGate.isUnmetered()) return
+        _syncing.value = true
+        _failed.value = false
+        _message.value = null
         syncJob = viewModelScope.launch {
-            _message.value = null
             try {
                 when (val outcome = engine.sync()) {
                     is SyncOutcome.Success -> _message.value = SyncMessage.Complete(outcome.windows)
@@ -96,9 +106,13 @@ class SyncViewModel(
                 throw cancelled
             } catch (error: KdpException) {
                 if (error is KdpException.SessionExpired) clearSession()
+                _failed.value = true
                 _message.value = SyncMessage.Failed(error)
             } catch (error: Exception) {
+                _failed.value = true
                 _message.value = SyncMessage.Failed(null)
+            } finally {
+                _syncing.value = false
             }
         }
     }
@@ -108,6 +122,8 @@ class SyncViewModel(
         syncJob = null
         clearSession()
         _message.value = null
+        _syncing.value = false
+        _failed.value = false
     }
 
     private fun clearSession() {

@@ -115,6 +115,7 @@
 
     <!-- =========================================================== Sync ===== -->
     <string name="sync_now">Sync now</string>
+    <string name="sync_spinner_running">Syncing</string>
     <string name="sync_disconnect">Disconnect</string>
     <string name="sync_unmetered_only">Sync only available over unmetered connections.</string>
 

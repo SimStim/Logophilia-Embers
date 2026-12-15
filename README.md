@@ -19,7 +19,9 @@ month's totals with last month's, plus a linear full-month projection.
   Amazon's own page inside the app's WebView.
 - Manual sync only, at most once an hour after a successful run (a sync also runs on
   open when due). Downloads happen only over an unmetered connection, so a sync never
-  spends mobile data.
+  spends mobile data. A sync control in the top bar starts a run when one is possible,
+  turns grey otherwise, spins while the run is in flight, and opens the Sync page when
+  the run fails.
 - Book covers come from Amazon's image CDN by ASIN. They download during sync and
   are read from disk afterwards, so they work offline and never spend mobile data.
   Each sync compares the CDN's `Last-Modified` with the cached file's timestamp and
