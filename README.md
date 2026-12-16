@@ -18,12 +18,13 @@ month's totals with last month's, plus a linear full-month projection.
   device-bound Android Keystore key. The password is only ever typed into
   Amazon's own page inside the app's WebView. The full sign-in and session
   lifecycle is documented in `LOGIN.md`.
-- Manual sync only, at most once an hour after a successful run; nothing syncs on
-  its own when the app opens or after sign-in. Downloads happen only over an
-  unmetered connection, so a sync never spends mobile data. The top bar's sync
-  control replaces the Sync tab: every tap opens the Sync page, and when the icon
-  is painted in active ink the tap also starts the run, just like the page's Sync
-  button. It turns grey when no run can start and spins while a run is in flight.
+- Manual sync only; the control is rate-limited after a successful run, and
+  nothing syncs on its own when the app opens or after sign-in. Downloads happen
+  only over an unmetered connection, so a sync never spends mobile data. The
+  top bar's sync control replaces the Sync tab: every tap opens the Sync page,
+  and when the icon is painted in active ink the tap also starts the run, just
+  like the page's Sync button. It turns grey when no run can start and spins
+  while a run is in flight.
 - Book covers come from Amazon's image CDN by ASIN. They download during sync and
   are read from disk afterwards, so they work offline and never spend mobile data.
   Each sync compares the CDN's `Last-Modified` with the cached file's timestamp and
@@ -39,14 +40,14 @@ month's totals with last month's, plus a linear full-month projection.
 - Every Amazon source file is kept verbatim in the app's private files directory:
   the daily and monthly workbooks, plus the royalties-page JSON. A rebuilt database
   can replay them without downloading history again.
-- Royalty figures for the current month — and for the previous month until Amazon
-  finalises it — are KDP's own estimates, as they are on the royalties page. They
+- Royalty figures are KDP's own estimates, as they are on the royalties page. They
   include an estimated KENP rate and are converted to the account's base currency;
   the Visual carousel uses that combined order-plus-pages figure for ranking. The
   cards still show the native per-currency amounts, because those indicate regional
-  performance. Months older than the previous one are final. Estimates are fetched
-  for every month with activity, and a month that failed is retried by the next
-  sync rather than waiting for the daily refresh.
+  performance. The current month is refreshed by every sync. Every other month is
+  fetched once when it has no estimate and once more when it is 65 days past its
+  end, then treated as final. A month that failed is retried by the next sync
+  rather than waiting for the daily refresh.
 
 ## Priorities
 
@@ -129,8 +130,9 @@ Use the **Android 36** system image. The Android 37 image crashes on this machin
    history (about two minutes here; this account's data begins in August 2024).
    A publication gap longer than 90 days before the first sale would end the walk
    early.
-3. Later syncs re-read the last week and can run once an hour. Sync now is disabled
-   on mobile data; use an unmetered connection.
+3. Later syncs fetch today and any missing days, then re-fetch each day once when
+   it is 65 days old. Sync now is disabled on mobile data; use an unmetered
+   connection.
 
 When the first sync finishes, Home opens in **Detail** with the monthly tables
 (current and projected). The **Royalties** row leads with the month's total in the

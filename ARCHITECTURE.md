@@ -390,9 +390,12 @@ per month:
   `currency`, `orderRoyalty`, `pagesReadRoyalty`, `kenpRate`, `updatedAt`).
   `orderRoyalty` is `TotalRoyalties - PagesReadRoyalties`.
 
-Both are whole-month snapshots, replaced on re-sync. The current and previous
-months are always refreshed; older months are fetched only when the archive is
-missing. The daily histogram and tooltip endpoints are **not** fetched. The app's
+Both are whole-month snapshots, replaced on re-sync. The current month is
+refreshed by every sync; every other month is fetched once when it has no
+snapshot and once more when it is 65 days past its end, then marked settled in
+`estimate_month_state`. The per-title and per-storefront snapshots are refreshed
+for the current month only. The daily histogram and tooltip endpoints are **not**
+fetched. The app's
 daily tables (`activity_day`, `royalty_day`) come from the orders workbook and are
 native-currency/order-only; they are not the page's converted estimate.
 
@@ -942,14 +945,24 @@ and order-only; they cannot substitute for the converted daily figures.
 | column | type | notes |
 |---|---|---|
 | `id` | INTEGER PK = 1 | |
-| `lastSyncAt` | INTEGER | epoch ms of the run's **finish**; with the duration, arms the 1-hour minimum |
+| `lastSyncAt` | INTEGER | epoch ms of the run's **finish**; with the duration, arms the minimum interval between runs |
 | `lastSyncDurationMs` | INTEGER | how long that run took; diagnostics only |
 | `oldestDayFetched` | TEXT | `YYYY-MM-DD` or null |
 | `newestDayFetched` | TEXT | `YYYY-MM-DD` or null |
 | `backfillComplete` | INTEGER | 0/1 |
+| `backfillNext` | TEXT | `YYYY-MM-DD` resume cursor while the backwards walk is incomplete |
+| `dailySettledThrough` | TEXT | newest day whose DAY report has had its final fetch; null means the stored history has not been settled |
+| `monthlySeedDone` | INTEGER | 0/1 |
 | `lastMonthlySyncAt` | INTEGER | |
-| `sessionCookieCount` | INTEGER | diagnostics only |
 | `schemaVersion` | INTEGER | |
+
+`estimate_month_state` — one row per month whose royalty estimate has had its
+final fetch:
+
+| column | type | notes |
+|---|---|---|
+| `month` | TEXT PK | `YYYY-MM` |
+| `settledAt` | INTEGER | epoch ms of the settlement fetch |
 
 ### 3.6 Best paid Sales Rank
 
@@ -1060,9 +1073,18 @@ once, because the failure does not arm the cooldown.
   revisited if a real account ever hits it.
 
 Once the backfill is complete, later syncs walk **forward** from
-`min(newestDayFetched + 1 day, today - 7 days)`: a seven-day overlap picks up
-Amazon's revisions and any gap longer than the overlap is filled window by window.
-Both directions split at **90 days inclusive**, the API limit.
+`min(newestDayFetched + 1 day, today)`. Today is always requested, even when it
+is already stored, because its orders keep arriving until the day is over. Past
+days are requested only when they are missing: there is no overlap, so a sync
+that already has yesterday does not download it again, and a gap is filled window
+by window. Both directions split at **90 days inclusive**, the API limit.
+
+A day gets one final fetch when it is **65 days old**. The engine stores
+`dailySettledThrough` in `sync_state`, starts at the oldest fetched day on the
+first run, fetches the settled range in 90-day DAY windows, and advances the
+watermark after each window, so a killed run resumes at the next window. Days
+newer than the cutoff keep the value they had while current; that is the accepted
+temporary inaccuracy.
 
 **Step B — monthly seed (once, then refreshed when older than a day).**
 
@@ -1075,22 +1097,29 @@ the previous month.
 
 **Step C — royalty estimates (every sync, independent of the monthly seed).**
 
-After the seed, walk **months with activity, newest first** and fetch the
-royalties-page JSON for each month whose archive is missing. Two endpoints are
-requested per month: `table/titles` (per-title converted estimate) and
-`marketplaceOverviewV2` (per-marketplace converted estimate), plus one
-`table/titles` slice per storefront. All are range-aggregated over the calendar
-month, so the stored rows are monthly; the page's daily histogram and tooltip
-endpoints are not fetched. A month older than the previous calendar month is an
-immutable snapshot, so its archive is the "already downloaded" marker; the
-current and previous months are always refreshed because Amazon can still revise
-them. Months without orders or reads are skipped entirely.
+After the seed, the planner refreshes the **current month** on every sync:
+`table/titles` (per-title converted estimate), `marketplaceOverviewV2`
+(per-marketplace converted estimate), and one `table/titles` slice per storefront.
+All are range-aggregated over the calendar month, so the stored rows are monthly;
+the page's daily histogram and tooltip endpoints are not fetched. The current
+month drives the Home tables and the visualisations, and Amazon keeps revising it
+until it closes.
+
+Every other month with activity is fetched at most twice. A month with no
+marketplace snapshot (a new install or a rebuilt database) is fetched once. When
+it is **65 days past its end** (`month end + 65 days <= today`) it is fetched one
+last time and recorded in `estimate_month_state`; a month already recorded there
+is never requested again. Only `marketplaceOverviewV2` is fetched for a
+non-current month: the per-title and per-storefront snapshots are used by the
+current month's views, so an old month keeps the values it stored while it was
+current. Months without orders or reads are skipped entirely.
 
 This walk deliberately sits **outside** the 24-hour monthly-seed gate: a run whose
 estimates failed (expired session, network, a changed endpoint) is retried by the
-very next sync instead of waiting for the daily monthly refresh. The walk is
-best-effort: an API error leaves the already-ingested workbook data alone and the
-next sync retries.
+very next sync instead of waiting for the daily monthly refresh. There is no
+estimate refresh gate of its own: every manual sync fetches the current month.
+The walk is best-effort: an API error leaves the already-ingested workbook data
+alone and the next sync retries.
 
 The estimates API is the one endpoint family that is not a file download, and it
 rejects requests that do not look like the web app's own XHR calls: a bare GET
@@ -1705,8 +1734,12 @@ JVM:
   KENP `-01` normalisation, no placeholder values, plus a full 90-day DAY window.
   Reads `app/src/test/resources/seed/` and skips when it is absent.
 - `SyncPlannerTest` — 90-day forward windows, 90-vs-91 edge, single day,
-  backwards windows clamped at the 2007 safety stop, incremental overlap and
-  long-gap resume.
+  backwards windows clamped at the 2007 safety stop, incremental start (today
+  always requested, no overlap), settlement windows and long-gap resume.
+- `SettlementPolicyTest` — the 65-day day cutoff and the month-end + 65-day
+  settlement boundary.
+- `EstimatePlannerTest` — current-month refresh, missing-snapshot seed,
+  settleable/settled/not-yet-settleable months and oldest-first order.
 
 - `CoverStoreTest` — the ASIN-derived cover URL, acceptance of a real JPEG,
   rejection of the 43-byte transparent GIF and other non-covers, parsing the CDN
@@ -2478,3 +2511,22 @@ context does not have to rediscover them.
   default to zero.
 - Added `SyncCooldownTest`; unit tests and the debug build pass, and the version-7
   database on the emulator migrated and opened cleanly.
+
+**Royalty sync settlement (2026-12-15)**
+
+- Later syncs request today plus any missing days; the seven-day overlap is gone.
+  Each day gets one final DAY fetch at 65 days, tracked by `dailySettledThrough`.
+  The first run after the upgrade settles the stored history in 90-day windows,
+  saving the watermark after each window so a killed run resumes at the next one.
+- Royalty estimates refresh the current month on every sync. A non-current month
+  is fetched once if it has no marketplace snapshot, then once at month end + 65
+  days and marked settled in `estimate_month_state`; the previous month is no
+  longer refreshed on every run.
+- Room version 10 adds the watermark and the settlement table. The version-8
+  database on the emulator migrated in place; a version-9 database from the
+  abandoned build is rebuilt without its `lastEstimateFetchAt` gate column. All
+  1,846 daily rows, 26 settled months and every estimate row survived.
+- Verified on the emulator: the first sync imported 11 windows (today plus ten
+  settlement windows) in 71 s and refreshed only December; the second sync
+  imported 1 window in 10 s, refreshed December again and left November untouched.
+  Home totals were unchanged before and after.
