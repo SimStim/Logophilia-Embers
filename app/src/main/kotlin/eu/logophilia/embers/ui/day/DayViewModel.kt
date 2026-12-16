@@ -6,6 +6,9 @@ import androidx.lifecycle.viewModelScope
 import eu.logophilia.embers.data.DailyOverview
 import eu.logophilia.embers.data.EmbersRepository
 import eu.logophilia.embers.data.db.EmbersDatabase
+import eu.logophilia.embers.ui.components.TitleActivity
+import eu.logophilia.embers.ui.components.toTitleActivities
+import java.time.LocalDate
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -15,6 +18,7 @@ import kotlinx.coroutines.flow.stateIn
 data class DayUiState(
     val loading: Boolean = true,
     val overview: DailyOverview? = null,
+    val todayTitles: List<TitleActivity> = emptyList(),
 )
 
 class DayViewModel(
@@ -25,15 +29,22 @@ class DayViewModel(
     /**
      * Recomputes the three-day window whenever either daily source changes:
      * workbook activity for counts and the one-day marketplace snapshots for
-     * royalties. The window always ends today, so a delayed report leaves the
-     * newest column at zero instead of moving the window backwards.
+     * royalties. The current-day book list follows the same activity rows and
+     * the Sales Rank table, and the window always ends today so a delayed report
+     * leaves the newest column at zero instead of moving the window backwards.
      */
     val state: StateFlow<DayUiState> = combine(
         database.activityDao().observeLastUpdate(),
         database.marketplaceEstimateDayDao().observeLastUpdate(),
-    ) { _, _ -> Unit }
-        .map {
-            DayUiState(loading = false, overview = repository.dailyOverview())
+        repository.observeBsr(),
+    ) { _, _, bsr -> bsr.associateBy { it.asin } }
+        .map { bsrByAsin ->
+            val today = LocalDate.now()
+            DayUiState(
+                loading = false,
+                overview = repository.dailyOverview(today),
+                todayTitles = repository.dayTitleRows(today).toTitleActivities(bsrByAsin),
+            )
         }
         .stateIn(
             scope = viewModelScope,

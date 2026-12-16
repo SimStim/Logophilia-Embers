@@ -1,7 +1,6 @@
 package eu.logophilia.embers.ui.log
 
 import android.text.format.DateFormat
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,7 +23,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,47 +34,29 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withLink
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
 import eu.logophilia.embers.R
-import eu.logophilia.embers.ui.components.BookCover
 import eu.logophilia.embers.ui.components.KenpChip
 import eu.logophilia.embers.ui.components.OrdersChip
 import eu.logophilia.embers.ui.components.RowDivider
-import eu.logophilia.embers.ui.components.formatCount
+import eu.logophilia.embers.ui.components.TitleActivity
+import eu.logophilia.embers.ui.components.TitleActivityRow
 import eu.logophilia.embers.ui.theme.EmbersTheme
 import eu.logophilia.embers.ui.theme.LocalEmbersDarkTheme
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
-import java.util.Locale
 
 @Composable
 fun LogScreen(
@@ -335,7 +314,7 @@ private fun DayCard(
                         Spacer(Modifier.height(12.dp))
                     }
                     val key = "${day.date}|${row.asin}"
-                    TitleRow(
+                    TitleActivityRow(
                         row = row,
                         detailsOpen = openDetailsKey == key,
                         bsrOpen = openBsrKey == key,
@@ -349,281 +328,9 @@ private fun DayCard(
     }
 }
 
-@Composable
-private fun TitleRow(
-    row: LogTitleRow,
-    detailsOpen: Boolean,
-    bsrOpen: Boolean,
-    onChipClick: () -> Unit,
-    onAnchorBounds: (IntRect) -> Unit,
-    onBsrClick: (IntRect) -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Top,
-    ) {
-        BookCover(asin = row.asin, title = row.title)
-        Spacer(Modifier.width(14.dp))
-
-        // The rank is a link inside the title paragraph so it wraps with the
-        // title. The popup is anchored to the paragraph, but only the link's own
-        // bounds count as inside: a tap on the rest of the title dismisses it.
-        val titleCoordinates = remember { WindowCoordinates() }
-        val titleLayout = remember { TextLayoutHolder() }
-        val linkColor = MaterialTheme.colorScheme.primary
-        val bsr = row.bsr
-        val bsrLabel = bsr?.let { "#$it" }
-        val titleText = buildAnnotatedString {
-            append(row.title)
-            if (bsrLabel != null) {
-                append(" ")
-                withLink(
-                    LinkAnnotation.Clickable(
-                        tag = "bsr",
-                        styles = TextLinkStyles(style = SpanStyle(color = linkColor)),
-                    ) { _ ->
-                        val layout = titleLayout.value
-                        val coordinates = titleCoordinates.value
-                        if (layout != null && coordinates != null) {
-                            val start = row.title.length + 1
-                            val linkRect = layout
-                                .getPathForRange(start, start + bsrLabel.length)
-                                .getBounds()
-                            val topLeft = coordinates.localToWindow(
-                                Offset(linkRect.left, linkRect.top),
-                            )
-                            val bottomRight = coordinates.localToWindow(
-                                Offset(linkRect.right, linkRect.bottom),
-                            )
-                            onBsrClick(
-                                IntRect(
-                                    left = topLeft.x.toInt(),
-                                    top = topLeft.y.toInt(),
-                                    right = bottomRight.x.toInt(),
-                                    bottom = bottomRight.y.toInt(),
-                                ),
-                            )
-                        }
-                    },
-                ) {
-                    append(bsrLabel)
-                }
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 10.dp)
-                .onGloballyPositioned { titleCoordinates.value = it },
-        ) {
-            Text(
-                text = titleText,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                onTextLayout = { titleLayout.value = it },
-            )
-            if (bsrOpen) BsrDatePopup(row)
-        }
-
-        // Both chips are one target: either opens the same details card, and
-        // the popup is standing on their shared column.
-        Box(
-            modifier = Modifier.onGloballyPositioned {
-                if (!detailsOpen) return@onGloballyPositioned
-                val bounds = it.boundsInWindow()
-                onAnchorBounds(
-                    IntRect(
-                        left = bounds.left.toInt(),
-                        top = bounds.top.toInt(),
-                        right = bounds.right.toInt(),
-                        bottom = bounds.bottom.toInt(),
-                    ),
-                )
-            },
-        ) {
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                if (row.units > 0.0) {
-                    OrdersChip(
-                        text = orderLabel(row.paidUnits, row.freeUnits),
-                        onClick = onChipClick,
-                    )
-                }
-                if (row.pages > 0.0) {
-                    KenpChip(
-                        text = formatCount(row.pages),
-                        onClick = onChipClick,
-                    )
-                }
-            }
-            if (detailsOpen) {
-                MetricDetailsPopup(row)
-            }
-        }
-    }
-}
-
-private fun orderLabel(paid: Double, free: Double): String =
-    "${formatCount(paid)}+${formatCount(free)}"
-
 /** Plain holder so the root's layout coordinates never trigger recomposition. */
 private class WindowCoordinates {
     var value: LayoutCoordinates? = null
-}
-
-/** Plain holder for the title's text layout, read only when the link is tapped. */
-private class TextLayoutHolder {
-    var value: TextLayoutResult? = null
-}
-
-/**
- * The compact card next to a title's chips. It is a non-focusable popup, not a
- * dialog: it has no scrim and does not consume taps meant for the rest of the
- * screen, so navigation stays available while it is open.
- */
-@Composable
-private fun MetricDetailsPopup(row: LogTitleRow) {
-    val density = LocalDensity.current
-    val positionProvider = remember(density) {
-        DetailsPositionProvider(
-            gap = with(density) { 8.dp.roundToPx() },
-            margin = with(density) { 8.dp.roundToPx() },
-        )
-    }
-
-    Popup(
-        popupPositionProvider = positionProvider,
-        properties = PopupProperties(focusable = false),
-    ) {
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            shadowElevation = 6.dp,
-            border = BorderStroke(
-                width = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-            ),
-        ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                if (row.units > 0.0) {
-                    MetricDetailLine(
-                        text = pluralStringResource(
-                            R.plurals.log_paid_orders,
-                            row.paidUnits.toInt(),
-                            formatCount(row.paidUnits),
-                        ),
-                    )
-                    MetricDetailLine(
-                        text = pluralStringResource(
-                            R.plurals.log_free_orders,
-                            row.freeUnits.toInt(),
-                            formatCount(row.freeUnits),
-                        ),
-                    )
-                }
-                if (row.pages > 0.0) {
-                    MetricDetailLine(
-                        text = pluralStringResource(
-                            R.plurals.log_kenp_reads,
-                            row.pages.toInt(),
-                            formatCount(row.pages),
-                        ),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MetricDetailLine(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurface,
-    )
-}
-
-/** The small card that says when the best paid Sales Rank was reached. */
-@Composable
-private fun BsrDatePopup(row: LogTitleRow) {
-    val date = row.bsrDate ?: return
-    val formatted = remember(date) {
-        date.format(
-            DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG)
-                .withLocale(Locale.getDefault()),
-        )
-    }
-    val density = LocalDensity.current
-    val positionProvider = remember(density) {
-        DetailsPositionProvider(
-            gap = with(density) { 8.dp.roundToPx() },
-            margin = with(density) { 8.dp.roundToPx() },
-        )
-    }
-
-    Popup(
-        popupPositionProvider = positionProvider,
-        properties = PopupProperties(focusable = false),
-    ) {
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            shadowElevation = 6.dp,
-            border = BorderStroke(
-                width = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-            ),
-        ) {
-            Text(
-                text = stringResource(R.string.log_bsr_highest_on, formatted),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            )
-        }
-    }
-}
-
-/**
- * Prefer the space just above the anchor, right-aligned to it; fall back below
- * or to the nearest edge so the card is never clipped by the window.
- */
-private class DetailsPositionProvider(
-    private val gap: Int,
-    private val margin: Int,
-) : PopupPositionProvider {
-
-    override fun calculatePosition(
-        anchorBounds: IntRect,
-        windowSize: IntSize,
-        layoutDirection: LayoutDirection,
-        popupContentSize: IntSize,
-    ): IntOffset {
-        val maxX = (windowSize.width - popupContentSize.width - margin).coerceAtLeast(margin)
-        val aligned = when (layoutDirection) {
-            LayoutDirection.Ltr -> anchorBounds.right - popupContentSize.width
-            LayoutDirection.Rtl -> anchorBounds.left
-        }
-        val x = aligned.coerceIn(margin, maxX)
-
-        val maxY = (windowSize.height - popupContentSize.height - margin).coerceAtLeast(margin)
-        val above = anchorBounds.top - gap - popupContentSize.height
-        val below = anchorBounds.bottom + gap
-        val y = when {
-            above >= margin -> above
-            below <= maxY -> below
-            else -> maxY
-        }
-        return IntOffset(x, y)
-    }
 }
 
 @Composable
@@ -763,8 +470,8 @@ private fun previewState(): LogUiState = LogUiState(
             weekday = "Sunday",
             label = "13 December 2026",
             rows = listOf(
-                LogTitleRow("B0DCDL7173", "Federation: The Complete Cycle", 4.0, 0.0, 327.0, bsr = 334396, bsrDate = LocalDate.of(2026, 11, 26)),
-                LogTitleRow("B0DK26Z5B2", "The Long Quiet", 0.0, 5.0, 0.0),
+                TitleActivity("B0DCDL7173", "Federation: The Complete Cycle", 4.0, 0.0, 327.0, bsr = 334396, bsrDate = LocalDate.of(2026, 11, 26)),
+                TitleActivity("B0DK26Z5B2", "The Long Quiet", 0.0, 5.0, 0.0),
             ),
         ),
         LogDaySection(
@@ -772,7 +479,7 @@ private fun previewState(): LogUiState = LogUiState(
             weekday = "Saturday",
             label = "12 December 2026",
             rows = listOf(
-                LogTitleRow("B0DCDL7173", "Federation: The Complete Cycle", 0.0, 0.0, 1441.0),
+                TitleActivity("B0DCDL7173", "Federation: The Complete Cycle", 0.0, 0.0, 1441.0),
             ),
         ),
     ),

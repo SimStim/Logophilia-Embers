@@ -1,24 +1,13 @@
 package eu.logophilia.embers.ui.log
 
+import eu.logophilia.embers.ui.components.TitleActivity
 import java.time.LocalDate
-
-data class LogTitleRow(
-    val asin: String,
-    val title: String,
-    val paidUnits: Double,
-    val freeUnits: Double,
-    val pages: Double,
-    val bsr: Int? = null,
-    val bsrDate: LocalDate? = null,
-) {
-    val units: Double get() = paidUnits + freeUnits
-}
 
 data class LogDaySection(
     val date: LocalDate,
     val weekday: String,
     val label: String,
-    val rows: List<LogTitleRow>,
+    val rows: List<TitleActivity>,
 )
 
 data class LogUiState(

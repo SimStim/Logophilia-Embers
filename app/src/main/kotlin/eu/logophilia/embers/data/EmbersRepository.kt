@@ -31,6 +31,10 @@ class EmbersRepository(val database: EmbersDatabase) {
 
     fun observeDayTitles(): Flow<List<DayTitleRow>> = database.activityDao().observeDayTitles()
 
+    /** One day's active titles, ready for the shared Log/Day row model. */
+    suspend fun dayTitleRows(date: LocalDate = LocalDate.now()): List<DayTitleRow> =
+        database.activityDao().dayTitles(date.toString())
+
     fun observeMonths(): Flow<List<String>> = database.activityDao().observeMonths()
 
     suspend fun countDays(): Int = database.activityDao().countDays()

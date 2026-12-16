@@ -163,6 +163,22 @@ interface ActivityDao {
     )
     fun observeDayTitles(): Flow<List<DayTitleRow>>
 
+    /** One day's title rows in the Log view's shape, for the Day activity card. */
+    @Query(
+        """
+        SELECT date, asin, MAX(title) AS title,
+               SUM(paidUnits) AS paidUnits,
+               SUM(freeUnits) AS freeUnits,
+               SUM(pagesRead) AS pages
+        FROM activity_day
+        WHERE date = :date
+        GROUP BY date, asin
+        HAVING SUM(paidUnits + freeUnits) > 0 OR SUM(pagesRead) > 0
+        ORDER BY date DESC, SUM(paidUnits + freeUnits) DESC, pages DESC
+        """,
+    )
+    suspend fun dayTitles(date: String): List<DayTitleRow>
+
     @Query(
         """
         SELECT DISTINCT substr(date, 1, 7) AS month

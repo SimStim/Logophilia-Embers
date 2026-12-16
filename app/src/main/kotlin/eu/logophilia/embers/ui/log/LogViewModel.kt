@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import eu.logophilia.embers.data.EmbersRepository
 import eu.logophilia.embers.data.TitleBsr
 import eu.logophilia.embers.data.db.DayTitleRow
+import eu.logophilia.embers.ui.components.toTitleActivities
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -99,24 +100,7 @@ class LogViewModel(
                     date = date,
                     weekday = date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault()),
                     label = date.format(labelFormat),
-                    rows = dayRows
-                        .map { row ->
-                            val bsr = bsrByAsin[row.asin]
-                            LogTitleRow(
-                                asin = row.asin,
-                                title = row.title,
-                                paidUnits = row.paidUnits,
-                                freeUnits = row.freeUnits,
-                                pages = row.pages,
-                                bsr = bsr?.bestPaidRank,
-                                bsrDate = bsr?.bestPaidDate
-                                    ?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
-                            )
-                        }
-                        .sortedWith(
-                            compareByDescending<LogTitleRow> { it.units + it.pages }
-                                .thenBy { it.title.lowercase(Locale.getDefault()) },
-                        ),
+                    rows = dayRows.toTitleActivities(bsrByAsin),
                 )
             }
             .sortedByDescending { it.date }

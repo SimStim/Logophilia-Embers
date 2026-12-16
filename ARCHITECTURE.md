@@ -1664,11 +1664,19 @@ projection has no meaning at this grain, so only the "current" table exists.
   day. KDP's reports lag, so the newest column may read zero and the royalty
   section may still be dashes until the next sync. That is deliberate: moving
   the window backwards would silently change what "today" means.
-- `DayViewModel` recomputes the window whenever either daily source changes:
-  `activity_day` for counts and `marketplace_estimate_day` for royalties. Unit
-  tests cover the three-day assembly and marketplace-currency grouping
-  (`DailyOverviewTest`), the currency union/order (`DayMathTest`) and the daily
-  fetch planner (`DailyRoyaltyPlannerTest`).
+- A second card below the table lists every title affected on the current day,
+  without repeating the weekday or adding a card title. Each row uses the Log
+  view's shared `TitleActivityRow`: cover left, title and best paid BSR middle,
+  order and KENP chips right, with the same metric-details and BSR-date popups.
+  Rows are sorted by combined units + pages descending, then title, matching the
+  Log view. A day with no activity shows a muted "No book activity yet today."
+  line in the card. The rows come from `activity_day` for today, joined with
+  `title_bsr` for the round's rank and date.
+- `DayViewModel` recomputes the window and current-day list whenever the daily
+  activity table, daily marketplace table or BSR table changes. Unit tests cover
+  the three-day assembly and marketplace-currency grouping (`DailyOverviewTest`),
+  the currency union/order (`DayMathTest`), the title row ordering/BSR mapping
+  (`TitleActivityTest`) and the daily fetch planner (`DailyRoyaltyPlannerTest`).
 
 ### 7.5 Sync screen
 
@@ -2841,4 +2849,17 @@ context does not have to rediscover them.
 - `HomeViewModel` also observes the daily marketplace table's update flow so the
   Detail table refreshes when a daily royalty ingest commits. Added
   `groupNativeRoyalties` and its unit test. Unit tests, lint and the debug build
+  pass.
+
+**Day current-day book list (2026-12-16)**
+
+- Added a second card to Day with the current day's affected titles in the Log
+  row layout: cover left, title with `#BSR` middle, order and KENP chips right.
+  The card has no heading or weekday; an empty day shows "No book activity yet
+  today." The rows come from a date-filtered `activity_day` query joined with
+  `title_bsr`.
+- Extracted `TitleActivity`/`TitleActivityRow` and their metric/BSR popups into
+  a shared component used by both Log and Day, keeping ordering identical.
+  `DayViewModel` observes the BSR table as well and recomputes the list with the
+  daily tables. Added `TitleActivityTest`; unit tests, lint and the debug build
   pass.

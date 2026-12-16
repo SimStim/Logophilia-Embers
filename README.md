@@ -21,7 +21,8 @@ last month's, plus a linear full-month projection.
   include KENP. Daily royalties stay in their native currencies, so the card
   lists each currency separately and has no converted total; a day whose report
   has not arrived reads `—`. The three columns always end on today, not on the
-  newest stored day.
+  newest stored day. Below it, a second card lists the books active today in the
+  Log row layout: cover, title with best paid BSR, and order/KENP chips.
 - The only credential is Amazon's post-login **session cookie**, encrypted with a
   device-bound Android Keystore key. The password is only ever typed into
   Amazon's own page inside the app's WebView. The full sign-in and session
