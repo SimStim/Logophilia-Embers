@@ -44,6 +44,7 @@ import eu.logophilia.embers.R
 import eu.logophilia.embers.data.EmbersRepository
 import eu.logophilia.embers.data.auth.CookieStore
 import eu.logophilia.embers.data.db.EmbersDatabase
+import eu.logophilia.embers.data.kdp.KdpException
 import eu.logophilia.embers.data.net.ConnectivityManagerGate
 import eu.logophilia.embers.data.net.NetworkStatus
 import eu.logophilia.embers.data.settings.DefaultView
@@ -52,6 +53,7 @@ import eu.logophilia.embers.data.settings.ThemeMode
 import eu.logophilia.embers.data.sync.SyncEngine
 import eu.logophilia.embers.ui.home.HomeScreen
 import eu.logophilia.embers.ui.home.HomeViewModel
+import eu.logophilia.embers.ui.login.LoginCheck
 import eu.logophilia.embers.ui.login.LoginScreen
 import eu.logophilia.embers.ui.log.LogScreen
 import eu.logophilia.embers.ui.log.LogViewModel
@@ -127,6 +129,7 @@ fun EmbersApp(
 
     val syncing by syncViewModel.syncing.collectAsStateWithLifecycle()
     val syncFailed by syncViewModel.failed.collectAsStateWithLifecycle()
+    val needsReconnect by syncViewModel.needsReconnect.collectAsStateWithLifecycle()
     val nextSyncAt = syncState
         ?.takeIf { it.backfillComplete }
         ?.lastSyncAt
@@ -148,9 +151,20 @@ fun EmbersApp(
 
     if (showLogin) {
         LoginScreen(
-            onCaptured = { cookie ->
+            onValidate = { headers ->
+                when (val error = syncViewModel.saveSession(headers)) {
+                    null -> LoginCheck.Valid
+                    KdpException.SessionExpired, KdpException.NotConnected ->
+                        LoginCheck.Expired
+                    KdpException.NotAuthorized -> LoginCheck.Refused
+                    else -> LoginCheck.Unavailable
+                }
+            },
+            onCaptured = {
                 showLogin = false
-                syncViewModel.saveSession(cookie)
+                // The capture was already checked; a full sync may still be on
+                // cooldown, which is fine.
+                syncViewModel.sync()
             },
             onClose = { showLogin = false },
         )
@@ -213,6 +227,7 @@ fun EmbersApp(
                         networkStatus = networkStatus,
                         lastSyncAt = syncState?.lastSyncAt,
                         nextSyncAt = nextSyncAt,
+                        sessionExpired = needsReconnect,
                         onConnect = { showLogin = true },
                         onSync = syncViewModel::sync,
                         onSignOut = syncViewModel::signOut,

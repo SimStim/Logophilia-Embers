@@ -31,4 +31,16 @@
   days in one request but are not fetched. Adding them would need a day-grain
   table alongside `marketplace_estimate_month` and `royalty_estimate_month`. No
   current view needs this; the daily `activity_day` / `royalty_day` tables are
-  native and order-only. See PLAN §2.9 and §3.4.
+  native and order-only. See ARCHITECTURE.md §2.9 and §3.4.
+
+- [ ] **User-agent alignment experiment (login).** The `WebView` sends Android's
+  UA and OkHttp sends desktop Chrome. The mismatch has worked live, so it is not
+  part of the 0.0.3 login work. A separate change should capture the `WebView` UA
+  and use it in OkHttp (or set the `WebView` to the desktop UA), then run a live
+  login plus a 24-hour persistence test. Roll back if the login layout, the
+  redirect chain or the session lifetime regresses. See `LOGIN.md` §19.3.
+
+- [ ] **Restore the production sync cooldown before release.**
+  `SyncEngine.MIN_INTERVAL_MS` is `60_000L` with a `TEMP TEST` comment for the
+  0.0.3 login testing. Restore `60L * 60L * 1000L` and rebuild the release APK
+  before cutting a version. See `LOGIN.md` §17.3.

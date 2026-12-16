@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import eu.logophilia.embers.data.auth.CookieStore
+import eu.logophilia.embers.data.auth.SessionTrace
 import eu.logophilia.embers.data.db.EmbersDatabase
 import eu.logophilia.embers.data.db.SyncStateEntity
 import eu.logophilia.embers.data.kdp.KdpException
@@ -14,6 +15,7 @@ import eu.logophilia.embers.data.sync.SyncEngine
 import eu.logophilia.embers.data.sync.SyncOutcome
 import eu.logophilia.embers.data.sync.SyncProgress
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -21,6 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed interface SyncMessage {
     data class Complete(val windows: Int) : SyncMessage
@@ -60,6 +63,14 @@ class SyncViewModel(
     private val _failed = MutableStateFlow(false)
     val failed: StateFlow<Boolean> = _failed.asStateFlow()
 
+    /**
+     * Amazon asked for a fresh sign-in. The stored cookies are deliberately
+     * kept: the WebView may still hold a trusted-device session, and clearing
+     * it would force a password + OTP login. Persisted in [CookieStore] so a
+     * process restart does not show a false "Connected".
+     */
+    val needsReconnect: StateFlow<Boolean> = cookieStore.needsReconnect
+
     private var syncJob: Job? = null
 
     init {
@@ -81,10 +92,38 @@ class SyncViewModel(
         if (cookieStore.hasSession() && networkGate.isUnmetered()) sync()
     }
 
-    fun saveSession(cookieHeader: String) {
-        cookieStore.save(cookieHeader)
-        sync()
-    }
+    /**
+     * Stores a captured session and immediately checks it with Amazon, even
+     * when the sync cooldown would refuse a full run. The caller keeps the
+     * login screen open while this runs and shows the result to the user.
+     */
+    suspend fun saveSession(cookieHeaders: Map<String, String>): KdpException? =
+        withContext(Dispatchers.IO) {
+            cookieStore.saveLogin(cookieHeaders)
+            _failed.value = false
+            _message.value = null
+
+            val error = try {
+                engine.validateSession()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                KdpException.Http(0)
+            }
+
+            SessionTrace.log(
+                "capture validation=${error?.javaClass?.simpleName ?: "ok"}",
+            )
+            when (error) {
+                null -> cookieStore.markValidated()
+                is KdpException.SessionExpired, is KdpException.NotConnected ->
+                    cookieStore.markReconnectNeeded()
+                // A signed-in account that KDP refuses is not a session expiry;
+                // the sync screen explains it separately.
+                else -> Unit
+            }
+            error
+        }
 
     fun sync() {
         if (syncJob?.isActive == true) return
@@ -96,7 +135,10 @@ class SyncViewModel(
         syncJob = viewModelScope.launch {
             try {
                 when (val outcome = engine.sync()) {
-                    is SyncOutcome.Success -> _message.value = SyncMessage.Complete(outcome.windows)
+                    is SyncOutcome.Success -> {
+                        cookieStore.markValidated()
+                        _message.value = SyncMessage.Complete(outcome.windows)
+                    }
                     // The countdown on the Sync screen already explains the wait.
                     is SyncOutcome.TooSoon -> Unit
                     // The disabled button and its note explain the network gate.
@@ -105,7 +147,13 @@ class SyncViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: KdpException) {
-                if (error is KdpException.SessionExpired) clearSession()
+                if (error is KdpException.SessionExpired) {
+                    // Keep the cookie and the WebView jar. Reconnecting may
+                    // need no password at all if Amazon still trusts the
+                    // WebView's device cookies.
+                    SessionTrace.log("session expired: keeping cookies, asking to reconnect")
+                    cookieStore.markReconnectNeeded()
+                }
                 _failed.value = true
                 _message.value = SyncMessage.Failed(error)
             } catch (error: Exception) {
@@ -128,8 +176,10 @@ class SyncViewModel(
 
     private fun clearSession() {
         cookieStore.clear()
-        CookieManager.getInstance().removeAllCookies(null)
-        CookieManager.getInstance().flush()
+        // removeAllCookies is asynchronous; flush only after it has completed.
+        CookieManager.getInstance().removeAllCookies {
+            CookieManager.getInstance().flush()
+        }
     }
 
     fun dismissMessage() {

@@ -1,8 +1,16 @@
 package eu.logophilia.embers.data.kdp
 
+import eu.logophilia.embers.data.auth.isAmazonHost
+import eu.logophilia.embers.data.auth.isApiHost
+import eu.logophilia.embers.data.auth.isSignInOrChallenge
+import eu.logophilia.embers.data.auth.looksLikeSignInPage
 import eu.logophilia.embers.data.auth.mergeCookieHeader
+import eu.logophilia.embers.data.auth.scopedCookie
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KdpClientParsingTest {
@@ -55,5 +63,61 @@ class KdpClientParsingTest {
         )
 
         assertEquals("a=1", merged)
+    }
+
+    @Test
+    fun `an epoch Expires also removes the cookie`() {
+        val merged = mergeCookieHeader(
+            "at-main=token; session-id=1",
+            listOf("at-main=deleted; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/"),
+        )
+
+        assertEquals("session-id=1", merged)
+    }
+
+    @Test
+    fun `sign-in and challenge pages are recognised`() {
+        assertTrue(isSignInOrChallenge("https://www.amazon.com/ap/signin?openid=1".toHttpUrl()))
+        assertTrue(isSignInOrChallenge("https://www.amazon.com/errors/validateCaptcha".toHttpUrl()))
+        assertFalse(isSignInOrChallenge("https://kdpreports.amazon.com/reports/orders".toHttpUrl()))
+        assertFalse(isSignInOrChallenge("https://example.com/ap/signin".toHttpUrl()))
+    }
+
+    @Test
+    fun `only amazon hosts are accepted`() {
+        assertTrue(isAmazonHost("kdpreports.amazon.com"))
+        assertTrue(isAmazonHost("author.amazon.com"))
+        assertTrue(isAmazonHost("amazon.com"))
+        assertFalse(isAmazonHost("amazon.com.evil.example"))
+        assertFalse(isAmazonHost("s3.amazonaws.com"))
+    }
+
+    @Test
+    fun `only the two api hosts may receive the session`() {
+        assertTrue(isApiHost("kdpreports.amazon.com"))
+        assertTrue(isApiHost("author.amazon.com"))
+        assertFalse(isApiHost("www.amazon.com"))
+        assertFalse(isApiHost("kdp.amazon.com"))
+        assertFalse(isApiHost("s3.amazonaws.com"))
+        assertFalse(isApiHost("amazon.com.evil.example"))
+    }
+
+    @Test
+    fun `a redirect away from an api host loses the cookie`() {
+        assertEquals("a=1", scopedCookie("kdpreports.amazon.com") { "a=1" })
+        assertEquals("b=2", scopedCookie("author.amazon.com") { "b=2" })
+        assertNull(scopedCookie("www.amazon.com") { "a=1" })
+        assertNull(scopedCookie("s3.amazonaws.com") { "a=1" })
+        assertNull(scopedCookie("example.com") { "a=1" })
+    }
+
+    @Test
+    fun `a sign-in body is recognised without the URL`() {
+        assertTrue(
+            looksLikeSignInPage("<html><head><title>Amazon Sign-In</title></head></html>"),
+        )
+        assertFalse(
+            looksLikeSignInPage("<html><head><title>Service Unavailable</title></head></html>"),
+        )
     }
 }

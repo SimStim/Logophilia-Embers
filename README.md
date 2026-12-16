@@ -16,7 +16,8 @@ month's totals with last month's, plus a linear full-month projection.
   growth accent.
 - The only credential is Amazon's post-login **session cookie**, encrypted with a
   device-bound Android Keystore key. The password is only ever typed into
-  Amazon's own page inside the app's WebView.
+  Amazon's own page inside the app's WebView. The full sign-in and session
+  lifecycle is documented in `LOGIN.md`.
 - Manual sync only, at most once an hour after a successful run (a sync also runs on
   open when due). Downloads happen only over an unmetered connection, so a sync never
   spends mobile data. A sync control in the top bar starts a run when one is possible,
@@ -33,7 +34,7 @@ month's totals with last month's, plus a linear full-month projection.
   and tapping it shows the day that rank was reached; when Author Central has no
   paid history for that edition, nothing is appended. The actual endpoints and
   payloads behind Author Central — including the title catalogue, bindings and
-  the deferred series-metadata findings — are documented in `PLAN.md` §2.10.
+  the deferred series-metadata findings — are documented in `ARCHITECTURE.md` §2.10.
 - Every Amazon source file is kept verbatim in the app's private files directory:
   the daily and monthly workbooks, plus the royalties-page JSON. A rebuilt database
   can replay them without downloading history again.
@@ -180,4 +181,7 @@ local database. Back up any emulator data you want to keep before running it.
 - `ui/home`, `ui/log`, `ui/login`, `ui/settings`, `ui/sync` — Compose screens
 - `ui/components` — metric chips, number formatting, and the reusable
   `BinarySwitch` used for left/right view choices
-- `PLAN.md` — protocol notes, schema, palette and decisions
+- `LOGIN.md` — the full Amazon sign-in and session lifecycle: hosts, cookies,
+  capture, post-capture validation, encryption, rotation, expiry, redirect
+  scoping, security and live evidence
+- `ARCHITECTURE.md` — protocol notes, schema, palette and decisions

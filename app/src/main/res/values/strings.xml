@@ -87,6 +87,10 @@
     <string name="login_title">Connect KDP</string>
     <string name="login_privacy">Sign in on Amazon. Logophilia Embers never sees your password and keeps only the session cookie.</string>
     <string name="login_waiting">Not signed in yet — finish Amazon\'s sign-in, then tap the tick.</string>
+    <string name="login_checking">Checking the Amazon session…</string>
+    <string name="login_check_expired">Amazon did not accept that session yet. Finish signing in, then tap the tick again.</string>
+    <string name="login_check_refused">Amazon is signed in, but KDP Reports refused this account. Sign in with the account you publish under.</string>
+    <string name="login_check_unavailable">The session was saved, but it could not be checked now. It will be checked on the next unmetered sync.</string>
     <string name="login_confirm">I\'ve signed in</string>
 
     <!-- ========================================================== Months ===== -->
@@ -123,6 +127,9 @@
     <string name="sync_connected">Connected</string>
     <string name="sync_connected_detail">Session saved on this device</string>
     <string name="sync_connect_detail">Sign in to pull your KDP reports</string>
+    <string name="sync_reconnect">Sign in again</string>
+    <string name="sync_reconnect_detail">Amazon ended the session. Your saved data is safe. If Amazon asks for a code, an authenticator app is faster than SMS.</string>
+    <string name="sync_reconnect_action">Reconnect</string>
 
     <string name="sync_progress_monthly">Building your monthly history…</string>
     <string name="sync_progress_estimates">Fetching royalty estimates (%1$d of %2$d months)…</string>
@@ -152,6 +159,7 @@
     <string name="sync_err_report">Amazon could not build the report. Try again later.</string>
     <string name="sync_err_timeout">Amazon is taking longer than usual. Try again later.</string>
     <string name="sync_err_workbook">Amazon sent an unreadable file.</string>
+    <string name="sync_err_page">Amazon returned a page instead of the report. Try again later.</string>
     <string name="sync_err_unknown">Something went wrong. Your existing data is untouched.</string>
 
     <!-- ======================================================= Settings ===== -->

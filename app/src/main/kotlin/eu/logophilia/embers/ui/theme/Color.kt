@@ -17,7 +17,7 @@ val RichGold = Color(0xFFC8B273)
 val Ink = Color(0xFF1C1B1F)
 val DeepInk = Color(0xFF24211C)
 
-// Light scheme roles (verified contrast in PLAN.md §8.1).
+// Light scheme roles (verified contrast in ARCHITECTURE.md §8.1).
 val LightPrimary = Color(0xFF6F43A8)
 val LightPrimaryContainer = Color(0xFFE9DDFF)
 val LightOnPrimaryContainer = Color(0xFF2A0A4A)
@@ -36,7 +36,7 @@ val LightOutlineVariant = Color(0xFFD6C8B4)
 
 // Dark scheme roles. Dark mode follows the website's cobalt ladder rather than
 // Douglas Fir: deep cobalt surfaces, Rich Gold for active/selected ink, and
-// Ultimate Gray for muted text. Ratios in PLAN.md §8.1.
+// Ultimate Gray for muted text. Ratios in ARCHITECTURE.md §8.1.
 val DarkBackground = Color(0xFF20324E) // cobalt-neutral-700
 val DarkSurface = Color(0xFF2A4061) // cobalt-800
 val DarkSurfaceVariant = Color(0xFF2A4061) // cobalt-800

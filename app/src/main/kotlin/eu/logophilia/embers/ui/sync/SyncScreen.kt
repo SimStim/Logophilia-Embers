@@ -53,12 +53,14 @@ fun SyncScreen(
     networkStatus: NetworkStatus,
     lastSyncAt: Long?,
     nextSyncAt: Long?,
+    sessionExpired: Boolean = false,
     onConnect: () -> Unit,
     onSync: () -> Unit,
     onSignOut: () -> Unit,
 ) {
     val remaining = cooldownRemaining(nextSyncAt)
     val coolingDown = remaining > 0L
+    val connected = state.connected && !sessionExpired
 
     Column(
         modifier = Modifier
@@ -69,7 +71,7 @@ fun SyncScreen(
     ) {
         SyncCard {
             SectionLabel(stringResource(R.string.settings_connection))
-            if (state.connected) {
+            if (connected) {
                 SettingRow(
                     title = stringResource(R.string.sync_connected),
                     detail = stringResource(R.string.sync_connected_detail),
@@ -84,13 +86,17 @@ fun SyncScreen(
                 )
             } else {
                 SettingRow(
-                    title = stringResource(R.string.settings_not_connected),
-                    detail = stringResource(R.string.sync_connect_detail),
+                    title = stringResource(
+                        if (sessionExpired) R.string.sync_reconnect else R.string.settings_not_connected,
+                    ),
+                    detail = stringResource(
+                        if (sessionExpired) R.string.sync_reconnect_detail else R.string.sync_connect_detail,
+                    ),
                     heading = true,
                 )
             }
 
-            if (state.connected) {
+            if (connected) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = onSync,
@@ -120,6 +126,15 @@ fun SyncScreen(
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+            } else if (sessionExpired) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onConnect) {
+                        Text(stringResource(R.string.sync_reconnect_action))
+                    }
+                    TextButton(onClick = onSignOut, enabled = progress == null) {
+                        Text(stringResource(R.string.sync_disconnect))
+                    }
                 }
             } else {
                 Button(onClick = onConnect) {
@@ -244,6 +259,7 @@ private fun errorText(error: KdpException?): String = when (error) {
     KdpException.ReportFailed -> stringResource(R.string.sync_err_report)
     KdpException.Timeout -> stringResource(R.string.sync_err_timeout)
     KdpException.NotAWorkbook -> stringResource(R.string.sync_err_workbook)
+    KdpException.UnexpectedPage -> stringResource(R.string.sync_err_page)
     is KdpException.Http -> if (error.code == 0) {
         stringResource(R.string.sync_err_unknown)
     } else {

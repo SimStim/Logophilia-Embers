@@ -1,4 +1,4 @@
-# Logophilia Embers — build plan
+# Logophilia Embers — architecture and build notes
 
 A small Android app that replaces the previous app for reading KDP sales data.
 No accounts, no cloud, no telemetry. Local data only, with each publisher's own
@@ -73,7 +73,9 @@ https://kdpreports.amazon.com/reports/orders
 which redirects through `www.amazon.com/ap/signin` (and possibly `/ax/claim`) and lands
 on `https://kdpreports.amazon.com/reports/...` when the session is valid. The app treats
 "URL host is `kdpreports.amazon.com`, path starts with `/reports`, and we have a non-empty
-cookie for that host" as signed in.
+cookie for that host" as a **capture**, not as proof that Amazon accepts it. Before the
+login screen closes, it makes one authenticated `GET /royalties`; only a reports shell
+(not a sign-in/challenge page) counts as validated.
 
 ### 2.2 Request a report
 
@@ -133,8 +135,10 @@ Poll by **re-posting the identical body** every ~5 s until `url` is present (obs
 `host` only and expires after 48 h (`X-Amz-Expires=172800`). S3 deletes the object after
 roughly 3 days, so download immediately after the URL appears.
 
-Redirect handling: OkHttp may follow from `kdpreports.amazon.com`; the cookie jar must be
-**host-scoped** so Amazon cookies are never sent to `*.s3.amazonaws.com`.
+Redirect handling: OkHttp may follow from `kdpreports.amazon.com`. `AmazonCookieInterceptor`
+is a network interceptor, so it runs on every redirect hop: it sends only the target API
+host's own header and removes `Cookie` entirely for `*.s3.amazonaws.com`, `www.amazon.com`,
+`kdp.amazon.com` and any third party.
 
 ### 2.5 The one weird trick
 
@@ -482,8 +486,10 @@ sales-rank page as `Referer`, and a desktop Chrome user agent.
 A missing or expired session is not reliably signalled by the status code: the
 client follows a redirect to `www.amazon.com/ap/signin` and receives **HTML with
 HTTP 200**. Treat a body whose first non-space character is `<` as
-`SessionExpired`. `401` and `403` also mean the session is gone. Merge every
-`Set-Cookie` back into the stored header, because Amazon rotates `session-token`.
+`SessionExpired`. `401` and `403` also mean the session is gone. Merge
+`Set-Cookie` back into that host's stored header, because Amazon rotates
+`session-token`; skip the merge when the response is a sign-in or challenge page,
+because those cookies can reset the authenticated values. See `LOGIN.md` §9.
 
 #### Endpoints found
 
@@ -1163,24 +1169,38 @@ royalty types `35%`, `70%`.
 
 ## 6. Login and cookies
 
+The full sign-in and session lifecycle — hosts, cookies, capture, storage,
+rotation, expiry taxonomy, security analysis and live evidence — is documented
+in `LOGIN.md`. This section is the short version and must not contradict it.
+
 ### 6.1 WebView
 
 - Compose `LoginScreen` hosting a `WebView`, opened from the Sync tab or the empty log.
 - `javaScriptEnabled`, `domStorageEnabled` on; file and content access off; mixed
   content never allowed; popups disabled.
 - No password/form autofill touching: the app never reads the fields.
-- A `WebViewClient` watches for the post-login URL and captures
-  `CookieManager.getInstance().getCookie("https://kdpreports.amazon.com")`, which
-  includes the parent-domain `.amazon.com` cookies.
+- A `WebViewClient` watches for the post-login URL and captures the cookie header
+  for `kdpreports.amazon.com`, `author.amazon.com`, `www.amazon.com` and
+  `kdp.amazon.com`. Each host's header includes the parent-domain `.amazon.com`
+  cookies, but the headers are stored separately so one host cannot overwrite
+  another's session values.
 - Detection is the same check the desktop Chrome probes used: the page has landed on
   `/reports` **and** the cookie string contains `at-main=` or `sess-at-main=` plus
   `session-id=`. The app reads the WebView's own cookie jar, so there is deliberately
   no "paste cookies" screen: a bearer session in the clipboard would add a leak path
   for no benefit.
-- If the page lands on `/reports` with a usable cookie, capture and close. The top-bar
-  tick is a manual fallback; tapping it before sign-in shows a short hint.
+- If the page lands on `/reports` with a usable cookie, capture it and **validate it
+  before closing**: `SyncViewModel.saveSession` stores the headers and calls
+  `SyncEngine.validateSession`, which makes one authenticated `GET /royalties`
+  (`KdpClient.probeSession`) outside the sync cooldown. The login screen stays open
+  while this runs. A real sign-in/challenge page or `401` is shown as a hint; a
+  transient page is `UnexpectedPage` and keeps the capture; a signed-in account that
+  KDP refuses is `NotAuthorized`, not an expiry.
+- The top-bar tick is a manual fallback; tapping it before sign-in shows a short hint.
 - The WebView is destroyed when the screen leaves composition. Cookies are left in
-  place so a later connect is instant; sign-out clears them.
+  place so a later connect is instant; an expiry also leaves them in place, and only
+  explicit **Disconnect** clears them. The jar is the device-trust store, so it is not
+  cleared after capture.
 
 **Amazon account vs KDP account.** KDP uses the same credentials as an Amazon
 customer account, and a shopping account can sign in to KDP and receive an empty
@@ -1195,16 +1215,23 @@ publishing account.
 
 ### 6.2 Storage
 
-- Cookies are sensitive bearer credentials: an AES-GCM blob (random IV) in private
-  `SharedPreferences`, encrypted with a device-bound Android Keystore key.
-  `security-crypto` is not used.
+- Cookies are sensitive bearer credentials: a JSON object of host → header is
+  encrypted as an AES-GCM blob (random IV) in private `SharedPreferences`, with a
+  device-bound Android Keystore key. `security-crypto` is not used. A legacy flat
+  header from 0.0.2 is migrated to both API hosts on first load.
 - No password, no username, no email is ever read or stored.
-- "Sign out" wipes the cookie blob and clears WebView cookies; local log data stays.
+- "Sign out" (Disconnect) wipes the cookie blob and clears WebView cookies; local
+  log data stays. A session expiry does not.
 
 ### 6.3 HTTP client
 
-- OkHttp. The captured cookie string is sent as a raw `Cookie` header **only** on the
-  report POST; there is no global interceptor and no shared jar.
+- OkHttp. Each request sends the captured header for the host being called as a raw
+  `Cookie` header. There is no shared cookie jar: KDP and Author Central cannot see each
+  other's host-specific cookies.
+- `AmazonCookieInterceptor` is a **network** interceptor. It runs on every request and
+  every redirect hop, replaces `Cookie` with the target API host's own header, and removes
+  it entirely for `www.amazon.com`, `kdp.amazon.com`, S3 and any other host. This is the
+  redirect-scope guarantee, not an after-the-fact check.
 - The presigned S3 GET is built as a separate request with no headers, so the session
   can never leak there.
 - Redirects allowed; timeouts 30 s connect / 60 s read / 30 s write.
@@ -1212,8 +1239,20 @@ publishing account.
 
 ### 6.4 Expiry
 
-- A 200 that is HTML instead of JSON (Amazon's sign-in page) means signed out.
-- The session is cleared and the UI asks to reconnect; the last-good data stays.
+- Only a real Amazon sign-in/challenge page (by final URL, or by page content as a
+  fallback) is `SessionExpired`. Any other HTML page is `UnexpectedPage`, a
+  transient failure that does not touch the credential.
+- The post-capture probe (`GET /royalties`) is the first authenticated check and
+  runs outside the cooldown, so a bad capture is reported while the WebView is
+  still open.
+- On expiry the stored headers and the WebView jar are **kept**, and the Sync
+  screen offers **Sign in again → Reconnect**. Only explicit **Disconnect** clears
+  them. Keeping the jar is what allows a password-only reconnect.
+- `needsReconnect` is persisted in `CookieStore`, so a process restart shows the
+  reconnect card instead of a false **Connected**. A successful validation or
+  sync clears it.
+- `Set-Cookie` is merged only from authenticated Amazon responses, never from a
+  sign-in/challenge page, and only into the responding host's header.
 
 ---
 
@@ -1662,7 +1701,8 @@ JVM:
   session-currency fallback.
 
 - `KdpClientParsingTest` — CSRF extraction from `__data__`, a sign-in page yielding
-  no token, and cookie rotation/expiry in the stored header.
+  no token, cookie rotation/expiry in the stored header, the API-host allow-list,
+  redirect cookie scoping, and sign-in body detection without a URL.
 
 - `ReportArchiveTest` — estimate round trip, newest-first month listing, order file
   naming, and a malformed month being rejected before it can escape the directory.
@@ -1692,8 +1732,9 @@ is the only data path, and no build variant seeds the database.
 
 ### 10.3 Manual acceptance for milestone 1
 
-1. Fresh install → login screen → sign in with 2FA → cookie captured, password not
-   stored anywhere.
+1. Fresh install → login screen → sign in with 2FA → cookie captured and the
+   post-capture `GET /royalties` probe succeeds before the screen closes; password
+   not stored anywhere.
 2. First sync walks backwards from today until a window has no data (this account:
    2 Aug 2024); progress is visible; app survives process death and resumes.
 3. Log shows today's (and prior days') titles with the right badges and values.
@@ -1820,6 +1861,38 @@ during daily use.
     (`X-Csrf-Token`, `X-Requested-With`, `Referer`, `Origin`); without them Amazon
     answers 400 with an empty body, which the best-effort design would otherwise
     swallow silently.
+22. **Non-destructive expiry and host-aware cookies** — a session expiry keeps
+    the stored credential and the WebView jar, shows a reconnect state, and clears
+    only on explicit Disconnect. Only a real sign-in/challenge page is an expiry;
+    other HTML is a transient `UnexpectedPage`. Cookies are stored per host, and
+    `Set-Cookie` is merged only from authenticated Amazon responses into the
+    responding host. This is the difference between a password-only reconnect and
+    a full email + password + OTP login. Full rationale and evidence: `LOGIN.md`.
+23. **Validate the capture before closing the login screen** — after
+    `saveLogin`, one authenticated `GET /royalties` runs outside the sync
+    cooldown. The screen stays open and reports `SessionExpired` (retry in the
+    same page), `NotAuthorized` (wrong Amazon account), or a transient
+    `UnexpectedPage`/network result. Rotated cookies from the probe are
+    persisted. This turns "discovered on the next launch" into "discovered while
+    the WebView is still open", without making a full sync depend on the
+    cooldown.
+24. **Scope the cookie on every redirect hop** — `AmazonCookieInterceptor` is a
+    network interceptor, not a request-time header copy. It sends only the
+    target API host's header and removes `Cookie` for every other host. The
+    allow-list is the two API hosts, not `*.amazon.com`; adding a host is a
+    reviewed change.
+25. **The WebView stays the device-trust store** — the WebView is login-only and
+    is destroyed after capture, so it is not an active second API client. Its
+    cookie jar is deliberately not cleared after capture, because it holds the
+    device-trust cookies that make a password-only reconnect possible.
+    Publisher Champ's desktop "log the browser out" trick is rejected here for
+    that reason. User-agent alignment is a separate, live-tested experiment, not
+    part of this change.
+26. **Make re-auth cheap and honest** — local data survives expiry and
+    Disconnect; the reconnect state is persisted; Reconnect is one tap and keeps
+    the cookies. The app does not promise "never sign in again"; it promises
+    "rarely, and without losing data". The reconnect copy points to an
+    authenticator app as faster than SMS if Amazon asks for a code.
 
 ---
 
@@ -1832,8 +1905,14 @@ during daily use.
 - [x] `*.xlsx`, `*.csv`, `*.har`, `.kdp-session/`, keystores and `keystore.properties`
       stay git-ignored.
 - [x] No analytics, crash reporting, or network calls except Amazon + S3.
-- [x] No OkHttp logging interceptor and no `Log.*` calls in the app; nothing redacts
-      because nothing logs.
+- [x] No OkHttp logging interceptor. Release builds have no logging; debug builds
+      enable `SessionTrace`, which logs only hosts, paths, response shapes and
+      cookie **names**, never values. See `LOGIN.md` §12.4.
+- [x] The post-capture check is one authenticated `GET /royalties`; it does not
+      store or read the password and does not add a login automation path.
+- [x] `AmazonCookieInterceptor` sends `Cookie` only to `kdpreports.amazon.com` and
+      `author.amazon.com`; every redirect to another host, including S3, carries
+      none.
 - [x] S3 URLs (which embed temporary credentials) are used in memory only and never
       logged or stored.
 - [x] Release build signed with a local keystore kept outside the repo

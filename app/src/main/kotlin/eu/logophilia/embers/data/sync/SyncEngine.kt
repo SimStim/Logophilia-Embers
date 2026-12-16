@@ -129,6 +129,27 @@ class SyncEngine(
         }
     }
 
+    /**
+     * Checks a freshly captured session with one authenticated request,
+     * outside the sync cooldown. Returns null when Amazon accepts it.
+     *
+     * This is the post-capture validation: a capture that passes the local
+     * cookie check but is rejected by Amazon is discovered while the WebView is
+     * still open, instead of on the next launch. The request also persists any
+     * rotated cookies, so the first real sync starts from the same state.
+     */
+    suspend fun validateSession(): KdpException? = mutex.withLock {
+        if (!networkGate()) return KdpException.NotUnmetered
+        try {
+            client.probeSession()
+            null
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: KdpException) {
+            error
+        }
+    }
+
     suspend fun sync(): SyncOutcome = mutex.withLock {
         // Archives are local, so replay them even when the account is logged
         // out or the link is metered.
@@ -639,7 +660,9 @@ class SyncEngine(
 
     companion object {
         val ZONE: ZoneId = ZoneId.of("America/Los_Angeles")
-        const val MIN_INTERVAL_MS = 60L * 60L * 1000L
+        // TEMP TEST: the production value is 60 minutes. One minute lets the
+        // login/session trace exercise a sync on every launch during testing.
+        const val MIN_INTERVAL_MS = 60_000L
         private const val DAY_MS = 24L * 60L * 60L * 1000L
         private const val MONTH_CHUNK_MONTHS = 12L
         private const val MAX_ASINS_PER_REQUEST = 50

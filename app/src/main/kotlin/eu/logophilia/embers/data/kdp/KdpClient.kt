@@ -1,7 +1,11 @@
 package eu.logophilia.embers.data.kdp
 
+import eu.logophilia.embers.data.auth.AmazonCookieInterceptor
 import eu.logophilia.embers.data.auth.CookieStore
-import eu.logophilia.embers.data.auth.mergeCookieHeader
+import eu.logophilia.embers.data.auth.SessionTrace
+import eu.logophilia.embers.data.auth.isAmazonHost
+import eu.logophilia.embers.data.auth.isSignInOrChallenge
+import eu.logophilia.embers.data.auth.looksLikeSignInPage
 import java.io.IOException
 import java.time.LocalDate
 import java.time.YearMonth
@@ -9,6 +13,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -26,6 +31,13 @@ sealed class KdpException(message: String) : Exception(message) {
     data object ReportFailed : KdpException("Amazon could not build the report")
     data object Timeout : KdpException("Amazon is taking too long to build the report")
     data object NotAWorkbook : KdpException("Amazon returned something that is not a workbook")
+
+    /**
+     * An HTML page that is not Amazon's sign-in page. It is a transient
+     * failure, not proof that the session is gone, so it must not clear the
+     * stored credential.
+     */
+    data object UnexpectedPage : KdpException("Amazon returned a page instead of the report")
 }
 
 /**
@@ -59,7 +71,7 @@ data class RoyaltySession(
 class KdpClient(
     private val cookieStore: CookieStore,
     private val networkGate: () -> Boolean = { true },
-    private val client: OkHttpClient = defaultClient(),
+    private val client: OkHttpClient = defaultClient(cookieStore),
 ) {
 
     suspend fun downloadDay(start: LocalDate, end: LocalDate): ByteArray =
@@ -75,17 +87,30 @@ class KdpClient(
      */
     suspend fun openRoyaltySession(): RoyaltySession = withContext(Dispatchers.IO) {
         if (!networkGate()) throw KdpException.NotUnmetered
-        if (cookieStore.load() == null) throw KdpException.NotConnected
+        if (!cookieStore.hasSession()) throw KdpException.NotConnected
 
-        val pageRequest = amazonRequest(ROYALTIES_PAGE).get().build()
+        val pageRequest = amazonRequest(ROYALTIES_PAGE)
+            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+            .get()
+            .build()
         val html = executeAmazon(pageRequest).use { response ->
+            SessionTrace.log(
+                "royalties page host=${response.request.url.host} " +
+                    "path=${response.request.url.encodedPath} code=${response.code}",
+            )
             if (response.request.url.host != REPORTS_HOST) throw KdpException.SessionExpired
             if (response.code == 401 || response.code == 403) throw KdpException.NotAuthorized
             if (!response.isSuccessful) throw KdpException.Http(response.code)
             response.body.string()
         }
 
-        val token = extractCsrfToken(html) ?: throw KdpException.SessionExpired
+        val token = extractCsrfToken(html) ?: run {
+            // The host check above already rejected a redirect to sign-in, so
+            // only the body can still identify a challenge page here.
+            val signIn = looksLikeSignInPage(html)
+            SessionTrace.log("royalties page has no csrf token signIn=$signIn")
+            throw if (signIn) KdpException.SessionExpired else KdpException.UnexpectedPage
+        }
         val (currency, rate) = fetchPreferences(token)
         val catalogSize = fetchCatalogSize(token)
 
@@ -95,6 +120,44 @@ class KdpClient(
             kenpRate = rate,
             catalogSize = catalogSize,
         )
+    }
+
+    /**
+     * One authenticated GET used to check a freshly captured session before
+     * the login screen closes. It is deliberately cheaper than
+     * [openRoyaltySession] and persists any rotated cookies through
+     * [executeAmazon].
+     *
+     * Returns normally when Amazon serves the reports shell. Throws
+     * [KdpException.SessionExpired] only for a real sign-in/challenge page or a
+     * `401`; other HTML is [KdpException.UnexpectedPage] and keeps the session.
+     */
+    suspend fun probeSession() = withContext(Dispatchers.IO) {
+        if (!networkGate()) throw KdpException.NotUnmetered
+        if (!cookieStore.hasSession()) throw KdpException.NotConnected
+
+        val request = amazonRequest(ROYALTIES_PAGE)
+            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+            .get()
+            .build()
+        executeAmazon(request).use { response ->
+            SessionTrace.log(
+                "probe host=${response.request.url.host} " +
+                    "path=${response.request.url.encodedPath} code=${response.code}",
+            )
+            if (response.request.url.host != REPORTS_HOST) {
+                throw KdpException.SessionExpired
+            }
+            if (response.code == 401) throw KdpException.SessionExpired
+            if (response.code == 403) throw KdpException.NotAuthorized
+            if (!response.isSuccessful) throw KdpException.Http(response.code)
+
+            val html = response.body.string()
+            if (extractCsrfToken(html) != null) return@use
+            val signIn = isSignInOrChallenge(response.request.url) ||
+                looksLikeSignInPage(html)
+            throw if (signIn) KdpException.SessionExpired else KdpException.UnexpectedPage
+        }
     }
 
     /**
@@ -152,7 +215,7 @@ class KdpClient(
         filterBy: JSONObject = JSONObject(),
     ): String = withContext(Dispatchers.IO) {
         if (!networkGate()) throw KdpException.NotUnmetered
-        if (cookieStore.load() == null) throw KdpException.NotConnected
+        if (!cookieStore.hasSession()) throw KdpException.NotConnected
 
         val start = month.atDay(1)
         val end = month.atEndOfMonth()
@@ -195,7 +258,7 @@ class KdpClient(
         grain: Grain,
     ): ByteArray = withContext(Dispatchers.IO) {
         if (!networkGate()) throw KdpException.NotUnmetered
-        if (cookieStore.load() == null) throw KdpException.NotConnected
+        if (!cookieStore.hasSession()) throw KdpException.NotConnected
 
         val payload = JSONObject().apply {
             put("reportStartDate", "${start}T00:00:00Z")
@@ -218,6 +281,9 @@ class KdpClient(
             // the one sent, not the one captured before the first 202.
             val request = amazonRequest(ENDPOINT)
                 .header("Content-Type", "application/json")
+                .header("X-Requested-With", "XMLHttpRequest")
+                .header("Referer", ROYALTIES_PAGE)
+                .header("Origin", BASE_URL)
                 .post(payload.toRequestBody(JSON))
                 .build()
             val response = executeAmazon(request)
@@ -233,10 +299,18 @@ class KdpClient(
 
                 val json = runCatching { JSONObject(text) }.getOrNull()
                 if (json == null) {
-                    throw if (text.trimStart().startsWith("<")) {
+                    val signIn = isSignInOrChallenge(it.request.url) ||
+                        looksLikeSignInPage(text)
+                    SessionTrace.log(
+                        "download html host=${it.request.url.host} " +
+                            "path=${it.request.url.encodedPath} code=${it.code} " +
+                            "type=${it.header("Content-Type")} signIn=$signIn " +
+                            "prefix=${text.take(120).replace('\n', ' ')}",
+                    )
+                    throw if (signIn) {
                         KdpException.SessionExpired
                     } else {
-                        KdpException.Http(it.code)
+                        KdpException.UnexpectedPage
                     }
                 }
 
@@ -307,21 +381,32 @@ class KdpClient(
             if (!response.isSuccessful) throw KdpException.Http(response.code)
             val text = response.body.string()
             runCatching { JSONObject(text) }.getOrNull()
-                ?: throw if (text.trimStart().startsWith("<")) {
-                    KdpException.SessionExpired
-                } else {
-                    KdpException.ReportFailed
+                ?: run {
+                    val signIn = isSignInOrChallenge(response.request.url) ||
+                        looksLikeSignInPage(text)
+                    SessionTrace.log(
+                        "json html host=${response.request.url.host} " +
+                            "path=${response.request.url.encodedPath} code=${response.code} " +
+                            "type=${response.header("Content-Type")} signIn=$signIn",
+                    )
+                    throw if (signIn) {
+                        KdpException.SessionExpired
+                    } else {
+                        KdpException.UnexpectedPage
+                    }
                 }
         }
     }
 
-    private fun amazonRequest(url: String): Request.Builder =
-        Request.Builder()
+    private fun amazonRequest(url: String): Request.Builder {
+        val host = url.toHttpUrl().host
+        return Request.Builder()
             .url(url)
-            .header("Cookie", cookieStore.load() ?: throw KdpException.NotConnected)
+            .header("Cookie", cookieStore.headerFor(host) ?: throw KdpException.NotConnected)
             .header("Accept", "application/json, text/plain, */*")
             .header("Accept-Language", "en-US,en;q=0.9")
             .header("User-Agent", USER_AGENT)
+    }
 
     private fun executeAmazon(request: Request): Response {
         val response = try {
@@ -336,9 +421,16 @@ class KdpClient(
     private fun rememberCookies(response: Response) {
         val setCookies = response.headers("Set-Cookie")
         if (setCookies.isEmpty()) return
-        val current = cookieStore.load() ?: return
-        val merged = mergeCookieHeader(current, setCookies)
-        if (merged != current) cookieStore.save(merged)
+
+        val url = response.request.url
+        if (!isAmazonHost(url.host)) return
+        if (isSignInOrChallenge(url)) {
+            // Never merge a sign-in/challenge page's cookies into the
+            // authenticated jar: it can reset session-id or expire at-main.
+            SessionTrace.log("skip cookies from challenge host=${url.host} path=${url.encodedPath}")
+            return
+        }
+        cookieStore.saveFromResponse(url, setCookies)
     }
 
     companion object {
@@ -362,7 +454,10 @@ class KdpClient(
                 "(KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
         private val JSON = "application/json; charset=utf-8".toMediaType()
 
-        fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
+        fun defaultClient(cookieStore: CookieStore): OkHttpClient = OkHttpClient.Builder()
+            // Replace the Cookie header on every redirect hop with the one for
+            // the target host, and never send it to S3 or any other domain.
+            .addNetworkInterceptor(AmazonCookieInterceptor(cookieStore::headerFor))
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)

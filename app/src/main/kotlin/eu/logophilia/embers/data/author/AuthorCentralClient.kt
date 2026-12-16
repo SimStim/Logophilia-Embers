@@ -1,7 +1,11 @@
 package eu.logophilia.embers.data.author
 
+import eu.logophilia.embers.data.auth.AmazonCookieInterceptor
 import eu.logophilia.embers.data.auth.CookieStore
-import eu.logophilia.embers.data.auth.mergeCookieHeader
+import eu.logophilia.embers.data.auth.SessionTrace
+import eu.logophilia.embers.data.auth.isAmazonHost
+import eu.logophilia.embers.data.auth.isSignInOrChallenge
+import eu.logophilia.embers.data.auth.looksLikeSignInPage
 import java.io.IOException
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
@@ -15,6 +19,7 @@ import okhttp3.Response
 sealed class AuthorCentralException(message: String) : Exception(message) {
     data object NotConnected : AuthorCentralException("Connect your Amazon account first")
     data object SessionExpired : AuthorCentralException("The Amazon session has expired")
+    data object UnexpectedPage : AuthorCentralException("Author Central returned a page")
     data class Http(val code: Int) : AuthorCentralException("Author Central responded with HTTP $code")
 }
 
@@ -28,20 +33,31 @@ sealed class AuthorCentralException(message: String) : Exception(message) {
  */
 class AuthorCentralClient(
     private val cookieStore: CookieStore,
-    private val client: OkHttpClient = defaultClient(),
+    private val client: OkHttpClient = defaultClient(cookieStore),
 ) {
 
     fun hasSession(): Boolean = cookieStore.hasSession()
 
     /** The current Author Central identity, or null when the page is not signed in. */
     suspend fun authorId(): String? = withContext(Dispatchers.IO) {
-        val request = amazonRequest(SALES_RANK_PAGE).get().build()
+        val request = amazonRequest(SALES_RANK_PAGE)
+            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+            .get()
+            .build()
         execute(request).use { response ->
             if (response.code == 401 || response.code == 403) {
                 throw AuthorCentralException.SessionExpired
             }
             if (!response.isSuccessful) throw AuthorCentralException.Http(response.code)
-            extractAuthorId(response.body.string())
+            val body = response.body.string()
+            if (isSignInOrChallenge(response.request.url) || looksLikeSignInPage(body)) {
+                SessionTrace.log(
+                    "author sign-in host=${response.request.url.host} " +
+                        "path=${response.request.url.encodedPath} code=${response.code}",
+                )
+                throw AuthorCentralException.SessionExpired
+            }
+            extractAuthorId(body)
         }
     }
 
@@ -66,7 +82,11 @@ class AuthorCentralClient(
             .apply { asins.forEach { addQueryParameter("bookAsins", it) } }
             .build()
 
-        val request = amazonRequest(url.toString()).get().build()
+        val request = amazonRequest(url.toString())
+            .header("X-Requested-With", "XMLHttpRequest")
+            .header("Origin", BASE_URL)
+            .get()
+            .build()
         execute(request).use { response ->
             if (response.code == 401 || response.code == 403) {
                 throw AuthorCentralException.SessionExpired
@@ -75,20 +95,33 @@ class AuthorCentralClient(
             val body = response.body.string()
             // A redirect to Amazon sign-in follows to an HTML page with a 200.
             if (body.trimStart().startsWith("<")) {
-                throw AuthorCentralException.SessionExpired
+                val signIn = isSignInOrChallenge(response.request.url) ||
+                    looksLikeSignInPage(body)
+                SessionTrace.log(
+                    "author html host=${response.request.url.host} " +
+                        "path=${response.request.url.encodedPath} code=${response.code} " +
+                        "signIn=$signIn",
+                )
+                throw if (signIn) {
+                    AuthorCentralException.SessionExpired
+                } else {
+                    AuthorCentralException.UnexpectedPage
+                }
             }
             parseSalesRankHistory(body)
         }
     }
 
-    private fun amazonRequest(url: String): Request.Builder =
-        Request.Builder()
+    private fun amazonRequest(url: String): Request.Builder {
+        val host = url.toHttpUrl().host
+        return Request.Builder()
             .url(url)
-            .header("Cookie", cookieStore.load() ?: throw AuthorCentralException.NotConnected)
+            .header("Cookie", cookieStore.headerFor(host) ?: throw AuthorCentralException.NotConnected)
             .header("Accept", "application/json, text/plain, */*")
             .header("Accept-Language", "en-US,en;q=0.9")
             .header("Referer", SALES_RANK_PAGE)
             .header("User-Agent", USER_AGENT)
+    }
 
     private fun execute(request: Request): Response {
         val response = try {
@@ -103,9 +136,14 @@ class AuthorCentralClient(
     private fun rememberCookies(response: Response) {
         val setCookies = response.headers("Set-Cookie")
         if (setCookies.isEmpty()) return
-        val current = cookieStore.load() ?: return
-        val merged = mergeCookieHeader(current, setCookies)
-        if (merged != current) cookieStore.save(merged)
+
+        val url = response.request.url
+        if (!isAmazonHost(url.host)) return
+        if (isSignInOrChallenge(url)) {
+            SessionTrace.log("author skip cookies host=${url.host} path=${url.encodedPath}")
+            return
+        }
+        cookieStore.saveFromResponse(url, setCookies)
     }
 
     companion object {
@@ -120,7 +158,10 @@ class AuthorCentralClient(
             "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
 
-        fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
+        fun defaultClient(cookieStore: CookieStore): OkHttpClient = OkHttpClient.Builder()
+            // Same redirect rule as KDP: only the target host's own header, and
+            // never a session header on a non-API host.
+            .addNetworkInterceptor(AmazonCookieInterceptor(cookieStore::headerFor))
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
