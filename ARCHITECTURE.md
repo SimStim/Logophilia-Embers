@@ -1169,8 +1169,19 @@ tap also starts the run exactly like the page's own Sync button; grey ink means 
 run can start, so the tap only opens the page. While a run is in flight the icon
 rotates anti-clockwise, with its arrows. This includes a run started by the Sync
 page's own button, since both use the same view model. A successful run stops it
-and the ten-minute cooldown leaves it grey; a failed run leaves it active again
-at once, because the failure does not arm the cooldown.
+and the sync cooldown leaves it grey; a failed run leaves it active again at
+once, because the failure does not arm the cooldown.
+
+While a sync is in flight, the system Back action is captured by `BackHandler`
+in `EmbersApp`, so it opens `SyncExitDialog` instead of finishing the activity.
+The modal explains that the sync will stop before finishing, that the next sync
+waits for the cooldown, and that saved offline data stays intact and will be
+completed by the next sync cycle(s); the cooldown sentence is its own editable
+string (`sync_exit_timeout` in `strings.xml`). "Exit app" finishes the activity,
+while "Return to app", tapping outside the dialog or Back while the dialog is
+open dismisses it. If the sync finishes while the dialog is open, its title and
+main text switch to a short "Sync finished" message (replacing the warning) and
+the dialog closes itself after three seconds unless the user reacts first.
 
 ### 5.2 Eligibility
 
@@ -1186,14 +1197,14 @@ at once, because the failure does not arm the cooldown.
   A partial backfill may always resume.
 - The cooldown is armed as the **last action of a successful run**, when the
   finish time is written to `lastSyncAt`, and lasts the full minimum interval
-  from there: the countdown starts at the full ten minutes when the run ends
-  (1:00 in the current test build), not at whatever the run's length would have
-  consumed. The run's own duration is
+  from there: the countdown starts at the full cooldown interval when the run
+  ends (1 minute during active development, 10 minutes in production; see
+  `AGENTS.md`), not at whatever the run's length would have consumed. The run's own duration is
   recorded in `lastSyncDurationMs` for diagnostics but does not shorten the
   wait. "Last sync" therefore names the moment the data was complete, not the
   moment the run began.
 - A failed run does **not** update `lastSyncAt`, so it does not arm the
-  ten-minute cooldown: Sync now is available again immediately.
+  cooldown: Sync now is available again immediately.
 
 ### 5.3 A sync run
 
@@ -1346,7 +1357,7 @@ files/kdp/
 - A missing network or malformed response fails the run without touching stored
   rows; the next run resumes from the last saved cursor.
 - No automatic retry or backoff. A failed run leaves `lastSyncAt` untouched, so the
-  ten-minute cooldown is not armed and Sync now is immediately available; only
+  cooldown is not armed and Sync now is immediately available; only
   OkHttp's connection-level retry remains. This is deliberate: a temporary ISP
   problem should not lock the user out for a whole cooldown.
 - The network gate is checked before every report request, every poll and the S3
@@ -1847,7 +1858,7 @@ summed across every stored day:
 - On failure: "Sync failed", the plain-language cause (session expired / Amazon busy /
   bad range), and "Nothing is lost. The next sync fetches whatever is missing." Sync
   now becomes available again immediately — a failure does not start the
-  ten-minute cooldown — and there is no separate Retry button.
+  cooldown — and there is no separate Retry button.
 - Disconnect sits at the end of the card, away from Sync now, as an error-coloured
   button sized to its label. It confirms first: the saved Amazon sign-in is deleted, the
   sales data stays, and reconnecting may need a password and a new verification code.
@@ -2302,10 +2313,11 @@ during daily use.
     the cookies. The app does not promise "never sign in again"; it promises
     "rarely, and without losing data". The reconnect copy points to an
     authenticator app as faster than SMS if Amazon asks for a code.
-27. **Ten-minute sync cooldown** — a successful run arms a ten-minute wait
-    before the next one, matching the interval offered by comparable sales
-    apps. The run is manual, so the cooldown only limits Amazon requests; it
-    never schedules work or background traffic.
+27. **Sync cooldown** — a successful run arms a wait before the next one
+    (10 minutes in production, 1 minute during active development; see
+    `AGENTS.md`), matching the interval offered by comparable sales apps. The
+    run is manual, so the cooldown only limits Amazon requests; it never
+    schedules work or background traffic.
 
 ---
 
@@ -3204,3 +3216,34 @@ context does not have to rediscover them.
   `B0GYGDPCRQ`) so the Day card now shows WED `47` with royalties `0.27` and
   `activity_day` covers 617 days, matching `marketplace_estimate_day`.
   `royalty_day_state` was untouched apart from its normal Dec 16 fetched marker.
+
+**Back-press guard during sync (2026-12-16)**
+
+- While `SyncViewModel.syncing` is true, `EmbersApp` captures the system Back
+  action with `BackHandler` and opens `SyncExitDialog` (`ui/sync`) instead of
+  finishing the activity. The dialog explains that the sync stops, the next sync
+  waits for the cooldown, and saved offline data is safe and will be completed by
+  the next sync cycle(s). The cooldown sentence is a dedicated string,
+  `sync_exit_timeout` in `strings.xml`, so its wording/value can be changed
+  without touching code.
+- "Exit app" finishes the host activity; "Return to app", tapping outside and
+  Back while the dialog is open dismiss it. If the sync finishes while the dialog
+  is open, its warning is replaced with "Sync has finished" and the dialog
+  auto-closes after three seconds unless the user reacts first.
+- Unit tests, lint and the debug build pass. Emulator check: starting a sync and
+  pressing Back showed the full dialog; "Return to app" closed it while the sync
+  continued to completion. A second live run kept the dialog open until finish:
+  its warning was replaced by "Sync has finished", and the dialog auto-closed
+  after the delay. The outside-tap and Exit app paths were not separately
+  exercised; they use the standard AlertDialog dismiss request and activity
+  `finish()`.
+
+**Active-development 1-minute sync cooldown (2026-12-16)**
+
+- `AGENTS.md` now records the active-development rule: keep
+  `SyncEngine.MIN_INTERVAL_MS` at 1 minute while developing and restore the
+  10-minute production value only when cutting a release. The constant is set
+  to `1L * 60L * 1000L` and the editable `sync_exit_timeout` string in
+  `strings.xml` matches it.
+- `SyncExitDialog` keeps its finished message for three seconds before closing
+  automatically instead of two.

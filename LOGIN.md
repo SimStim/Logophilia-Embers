@@ -435,7 +435,7 @@ On process start:
 3. Nothing starts automatically. A sync begins only when the user taps the
    top-bar control or the Sync page's Sync now.
 4. The requested run proceeds if the cooldown has elapsed. In production the
-   cooldown is 10 minutes; a test build uses 1 minute (§17).
+   cooldown is 10 minutes; active development uses 1 minute (§17 and AGENTS.md).
 5. If the request succeeds, the session is still good and `needsReconnect` is
    cleared.
 6. If Amazon returns a real sign-in/challenge page, the run fails with
@@ -852,7 +852,8 @@ escalates a real sign-in page immediately, while the `WebView` is still open.
 untouched, so the next attempt is allowed immediately. A successful run arms the
 cooldown:
 
-- production: 10 minutes.
+- production: 10 minutes;
+- active development: 1 minute (see `AGENTS.md`).
 
 `TooSoon` is not an error. The Sync screen already shows the countdown.
 
@@ -1371,6 +1372,8 @@ adb shell am start -n eu.logophilia.embers/.MainActivity
 
 - `SyncEngine.MIN_INTERVAL_MS` was restored to the production 10-minute value
   (`10L * 60L * 1000L`) for the 0.0.3 release.
+- During subsequent active development it is set back to 1 minute
+  (`1L * 60L * 1000L`) per `AGENTS.md`; restore 10 minutes for a release.
 - The debug build was installed over the existing app with data preserved.
 
 ### 17.4 Version naming
@@ -1642,4 +1645,4 @@ names.
 | **`SessionExpired`** | Amazon showed a sign-in/challenge page, or refused a JSON call with 401/403. |
 | **`UnexpectedPage`** | Amazon returned HTML that is not a sign-in page; transient, not an expiry. |
 | **Device trust** | Amazon's recognition of a device via cookies such as `ubid-main`, `sst-main` and `sso-state-main`. |
-| **`TEMP TEST`** | A test-only value that must be restored before a release; currently the 1-minute cooldown. |
+| **`TEMP TEST`** | A test-only value that must be restored before a release; active development uses the 1-minute cooldown per `AGENTS.md`. |

@@ -209,9 +209,10 @@ abstract class EmbersDatabase : RoomDatabase() {
 
         /**
          * Version 8 records how long the last successful run took so the
-         * cooldown can be armed when the run ends and still keep the ten-minute
-         * cadence. Existing rows default to zero: their cooldown keeps the old
-         * full-interval wait until the next successful run rewrites it.
+         * cooldown can be armed when the run ends and still keep the full
+         * minimum-interval cadence. Existing rows default to zero: their
+         * cooldown keeps the old full-interval wait until the next successful
+         * run rewrites it.
          */
         val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {

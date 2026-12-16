@@ -37,14 +37,21 @@ complete history.
   device-bound Android Keystore key. The password is only ever typed into
   Amazon's own page inside the app's WebView. The full sign-in and session
   lifecycle is documented in `LOGIN.md`.
-- Manual sync only; the control is rate-limited for ten minutes after a
-  successful run, and nothing syncs on its own when the app opens or after
+- Manual sync only; the control is rate-limited after a successful run (1 minute
+  during active development; 10 minutes in production), and nothing syncs on
+  its own when the app opens or after
   sign-in. Downloads happen only over an unmetered connection, so a sync never
   spends mobile data. The top bar's sync control replaces the Sync tab: every
   tap opens the Sync page,
   and when the icon is painted in active ink the tap also starts the run, just
   like the page's Sync button. It turns grey when no run can start and spins
-  while a run is in flight.
+  while a run is in flight. While a sync is running, pressing Back opens a
+  confirmation explaining that exiting stops the run, that the next sync waits
+  for the sync cooldown, and that saved offline data stays intact for the
+  next sync cycles; "Exit app" closes the app, while "Return to app" or tapping
+  outside dismisses the dialog. If the sync finishes while the dialog is open,
+  its message changes to "Sync has finished" and it closes after three seconds if
+  the user does nothing.
 - Book covers come from Amazon's image CDN by ASIN. They download during sync and
   are read from disk afterwards, so they work offline and never spend mobile data.
   Each sync compares the CDN's `Last-Modified` with the cached file's timestamp and

@@ -1,5 +1,9 @@
 package eu.logophilia.embers.ui
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -35,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -63,6 +68,7 @@ import eu.logophilia.embers.ui.login.LoginScreen
 import eu.logophilia.embers.ui.log.LogScreen
 import eu.logophilia.embers.ui.log.LogViewModel
 import eu.logophilia.embers.ui.settings.SettingsScreen
+import eu.logophilia.embers.ui.sync.SyncExitDialog
 import eu.logophilia.embers.ui.sync.SyncIndicatorState
 import eu.logophilia.embers.ui.sync.SyncScreen
 import eu.logophilia.embers.ui.sync.SyncScreenViewModel
@@ -98,9 +104,11 @@ fun EmbersApp(
 ) {
     val settings by settingsStore.settings.collectAsStateWithLifecycle()
     val darkTheme = LocalEmbersDarkTheme.current
+    val context = LocalContext.current
 
     var showLogin by rememberSaveable { mutableStateOf(false) }
     var showAbout by rememberSaveable { mutableStateOf(false) }
+    var showExitSyncDialog by rememberSaveable { mutableStateOf(false) }
     var section by rememberSaveable {
         mutableStateOf(settings.defaultView.section())
     }
@@ -179,6 +187,12 @@ fun EmbersApp(
             onClose = { showLogin = false },
         )
     } else {
+        // While a sync is running, the system back gesture opens an explanation
+        // instead of finishing the activity. Once the dialog is visible its own
+        // back/scrim handling closes the dialog first.
+        BackHandler(enabled = syncing && !showExitSyncDialog) {
+            showExitSyncDialog = true
+        }
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
@@ -267,7 +281,23 @@ fun EmbersApp(
         if (showAbout) {
             AboutDialog(onDismiss = { showAbout = false })
         }
+        if (showExitSyncDialog) {
+            SyncExitDialog(
+                syncing = syncing,
+                onDismiss = { showExitSyncDialog = false },
+                onExit = {
+                    showExitSyncDialog = false
+                    context.findActivity()?.finish()
+                },
+            )
+        }
     }
+}
+
+private fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

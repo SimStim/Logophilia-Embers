@@ -39,6 +39,26 @@
   Evidence, the candidate fix and its open questions are recorded under
   "Recorded findings" below; do not re-derive them.
 
+- [ ] **Low priority: daily native per-title royalty storage.** The daily
+  converted per-title data from `chart/tooltip/titles` is already stored in
+  `title_estimate_day` and feeds the Month/Ever Visual carousels. The remaining
+  monthly-grain fetch is `table/titles` per storefront into
+  `title_marketplace_estimate_month`, used only for Month Visual's native
+  per-currency lines under the covers (and as a fallback). Its response is a
+  monthly aggregate with no daily breakdown, so a daily native table would
+  require one-day `table/titles` requests per active storefront per day (see
+  `marketplace_estimate_day` for which storefronts were active). That would add
+  a new table + migration, parser/ingest/archive support and per-day
+  finalized/settlement markers. Database growth is minor (the whole DB is only
+  a few MB; daily rows would be thousands, not millions), but full-history
+  backfill would add roughly one request per storefront-day (~1,186 on the
+  current test account) and steady-state syncs would add per-storefront
+  today/yesterday requests, increasing sync time, battery/network use and
+  throttling/session risk. Sums of daily values can also differ by rounding
+  from KDP's monthly aggregate, so switching the display would change native
+  labels slightly. Leave as is unless a future visualization needs daily native
+  per-title data.
+
 ---
 
 ## Recorded findings
