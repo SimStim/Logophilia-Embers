@@ -2,11 +2,13 @@ package eu.logophilia.embers.data
 
 import eu.logophilia.embers.data.db.DayTitleRow
 import eu.logophilia.embers.data.db.EmbersDatabase
+import eu.logophilia.embers.data.db.EstimateMonthStateEntity
 import eu.logophilia.embers.data.db.RoyaltyDayStateEntity
 import eu.logophilia.embers.data.db.TitleBsrEntity
 import eu.logophilia.embers.data.kdp.ParsedEstimateReport
 import eu.logophilia.embers.data.kdp.ParsedMarketplaceEstimateReport
 import eu.logophilia.embers.data.kdp.ParsedReport
+import eu.logophilia.embers.data.kdp.ParsedTitleDailyEstimateReport
 import eu.logophilia.embers.data.kdp.ParsedTitleMarketplaceEstimateReport
 import java.io.InputStream
 import java.time.LocalDate
@@ -94,6 +96,17 @@ class EmbersRepository(val database: EmbersDatabase) {
     ): ParsedMarketplaceEstimateReport =
         ingestor.ingestMarketplaceDayEstimate(date, body, fallbackCurrency)
 
+    suspend fun ingestTitleDailyEstimate(
+        month: String,
+        body: String,
+        fallbackCurrency: String? = null,
+    ): ParsedTitleDailyEstimateReport =
+        ingestor.ingestTitleDailyEstimate(
+            month = month,
+            body = body,
+            fallbackCurrency = fallbackCurrency,
+        )
+
     suspend fun ingestTitleMarketplaceEstimate(
         month: String,
         marketplace: String,
@@ -123,12 +136,23 @@ class EmbersRepository(val database: EmbersDatabase) {
     suspend fun hasMarketplaceComponents(month: String): Boolean =
         database.marketplaceEstimateDao().countMissingComponents(month) == 0
 
+    suspend fun hasTitleDailyEstimate(month: String): Boolean =
+        database.titleEstimateDayDao().countForMonth(month) > 0
+
     suspend fun hasTitleMarketplaceEstimates(month: String): Boolean =
         database.titleMarketplaceEstimateDao().countForMonth(month) > 0
 
     /** True when this storefront's rows were already committed for the month. */
     suspend fun hasTitleMarketplaceEstimate(month: String, marketplace: String): Boolean =
         database.titleMarketplaceEstimateDao().countForMarketplace(month, marketplace) > 0
+
+    /** Months whose daily per-title royalty data has already been settled. */
+    suspend fun settledEstimateMonths(): Set<String> =
+        database.estimateMonthStateDao().settledMonths().toSet()
+
+    /** Marks a month's daily title settlement as stored, so it is not fetched again. */
+    suspend fun markEstimateSettled(month: String, at: Long) =
+        database.estimateMonthStateDao().save(EstimateMonthStateEntity(month, at))
 
     /** Storefronts with stored daily or monthly rows for this month, including zero rows. */
     suspend fun marketplaceNamesForMonth(month: String): List<String> =
@@ -181,17 +205,22 @@ class EmbersRepository(val database: EmbersDatabase) {
      * Display comes from the royalties page's per-marketplace title estimates:
      * native currency, orders plus KENP, so a KENP-only title still shows the
      * dollars and pounds it earned. The order workbook is only a fallback for
-     * months captured before that table existed. Ranking uses the converted
-     * figures from those same per-storefront responses; the unfiltered table is
-     * only a fallback for older snapshots captured before it existed.
+     * months captured before that table existed.
+     *
+     * Ranking uses the sum of the daily converted per-title rows from
+     * `chart/tooltip/titles` when they exist. The monthly per-storefront
+     * converted sum, then the older unfiltered monthly estimate, remain only as
+     * fallbacks for months without daily title data.
      */
     suspend fun monthlyTitleRoyalties(current: YearMonth = YearMonth.now()): List<TitleRoyalty> {
         val month = current.toString()
         val native = database.titleMarketplaceEstimateDao().titleAmountsForMonth(month)
-        val estimates = if (native.isNotEmpty()) {
-            database.titleMarketplaceEstimateDao().convertedTitleAmountsForMonth(month)
-        } else {
-            database.royaltyEstimateDao().titleEstimatesForMonth(month)
+        val dailyEstimates = database.titleEstimateDayDao().amountsForMonth(month)
+        val estimates = when {
+            dailyEstimates.isNotEmpty() -> dailyEstimates
+            native.isNotEmpty() ->
+                database.titleMarketplaceEstimateDao().convertedTitleAmountsForMonth(month)
+            else -> database.royaltyEstimateDao().titleEstimatesForMonth(month)
         }
         return groupTitleRoyalties(
             rows = database.royaltyDao().titleRoyaltiesForMonth(month),
@@ -295,6 +324,27 @@ class EmbersRepository(val database: EmbersDatabase) {
             currentDaysCovered = currentDays,
             previousDaysCovered = previousDays,
             baseCurrency = baseCurrency,
+        )
+    }
+
+    /**
+     * Ever's all-time totals, summed from every stored daily row. Counts come
+     * from `activity_day`; royalties from the one-day marketplace snapshots,
+     * with native currencies grouped by storefront currency and the converted
+     * total summed across all days.
+     */
+    suspend fun allTimeTotals(): AllTimeTotals {
+        val activity = database.activityDao().totalAllTime()
+        val daily = database.marketplaceEstimateDayDao()
+        val total = daily.totalAllTime()
+        return AllTimeTotals(
+            paidEbooks = activity.paidUnits,
+            freeEbooks = activity.freeUnits,
+            kenp = activity.pagesRead,
+            royalties = groupNativeRoyalties(daily.nativeRowsAllTime()),
+            royaltyTotal = total.total.takeIf { total.rowCount > 0 },
+            baseCurrency = daily.latestCurrency()
+                ?: database.marketplaceEstimateDao().latestCurrency(),
         )
     }
 

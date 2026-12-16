@@ -68,6 +68,23 @@ internal fun planDailyRoyalties(
     return listOf(today) + needed.sortedDescending()
 }
 
+/**
+ * Old activity days whose daily royalty rows still need their final settlement
+ * fetch. These are strictly before the same [SettlementPolicy.settledThrough]
+ * cutoff as the hard cap (the cap day itself is handled by the routine daily
+ * planner); newest first so recent history fills first.
+ */
+internal fun planDailyRoyaltySettlement(
+    today: LocalDate,
+    activityDays: Set<LocalDate>,
+    settledDays: Set<LocalDate>,
+): List<LocalDate> {
+    val settleThrough = SettlementPolicy.settledThrough(today)
+    return activityDays
+        .filter { it.isBefore(settleThrough) && it !in settledDays }
+        .sortedDescending()
+}
+
 private fun contiguousRuns(days: List<LocalDate>): List<List<LocalDate>> {
     if (days.isEmpty()) return emptyList()
     val runs = mutableListOf<MutableList<LocalDate>>()

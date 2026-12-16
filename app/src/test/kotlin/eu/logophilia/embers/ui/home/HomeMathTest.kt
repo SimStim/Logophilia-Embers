@@ -68,11 +68,11 @@ class HomeMathTest {
     }
 
     @Test
-    fun `royalty currencies are unioned, non-zero, largest first`() {
+    fun `royalty currencies are unioned, non-zero, alphabetical by code`() {
         val previous = MonthlyTotals(royalties = mapOf("USD" to 18.63, "JPY" to 0.0))
         val current = MonthlyTotals(royalties = mapOf("GBP" to 0.27, "USD" to 6.88))
 
-        assertEquals(listOf("USD", "GBP"), royaltyCurrencies(previous, current))
+        assertEquals(listOf("GBP", "USD"), royaltyCurrencies(previous, current))
     }
 
     @Test

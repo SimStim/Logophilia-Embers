@@ -9,11 +9,11 @@ import org.junit.Test
 class DayMathTest {
 
     @Test
-    fun `currencies are unioned across days, non-zero, largest first`() {
+    fun `currencies are unioned across days, non-zero, alphabetical by code`() {
         val days = listOf(
             DailyTotals(
                 LocalDate.of(2026, 12, 14),
-                royalties = mapOf("USD" to 1.0, "JPY" to 0.0),
+                royalties = mapOf("USD" to 3.0, "JPY" to 0.0),
             ),
             DailyTotals(
                 LocalDate.of(2026, 12, 15),

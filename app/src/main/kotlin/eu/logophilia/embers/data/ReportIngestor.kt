@@ -12,6 +12,7 @@ import eu.logophilia.embers.data.db.RoyaltyMonthEntity
 import eu.logophilia.embers.data.db.SummaryCurrencyEntity
 import eu.logophilia.embers.data.db.SummaryMonthEntity
 import eu.logophilia.embers.data.db.TitleEntity
+import eu.logophilia.embers.data.db.TitleEstimateDayEntity
 import eu.logophilia.embers.data.db.TitleMarketplaceEstimateMonthEntity
 import eu.logophilia.embers.data.kdp.Grain
 import eu.logophilia.embers.data.kdp.KdpWorkbookParser
@@ -19,8 +20,10 @@ import eu.logophilia.embers.data.kdp.MarketplaceEstimateParser
 import eu.logophilia.embers.data.kdp.ParsedEstimateReport
 import eu.logophilia.embers.data.kdp.ParsedMarketplaceEstimateReport
 import eu.logophilia.embers.data.kdp.ParsedReport
+import eu.logophilia.embers.data.kdp.ParsedTitleDailyEstimateReport
 import eu.logophilia.embers.data.kdp.ParsedTitleMarketplaceEstimateReport
 import eu.logophilia.embers.data.kdp.RoyaltyEstimateParser
+import eu.logophilia.embers.data.kdp.TitleDailyEstimateParser
 import eu.logophilia.embers.data.kdp.TitleMarketplaceEstimateParser
 import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +41,7 @@ class ReportIngestor(private val db: EmbersDatabase) {
     private val parser = KdpWorkbookParser()
     private val estimateParser = RoyaltyEstimateParser()
     private val marketplaceEstimateParser = MarketplaceEstimateParser()
+    private val titleDailyEstimateParser = TitleDailyEstimateParser()
     private val titleMarketplaceEstimateParser = TitleMarketplaceEstimateParser()
 
     /**
@@ -161,6 +165,40 @@ class ReportIngestor(private val db: EmbersDatabase) {
             )
             db.marketplaceEstimateDao().deleteMonth(month)
             if (monthRows.isNotEmpty()) db.marketplaceEstimateDao().upsert(monthRows)
+        }
+        report
+    }
+
+    /**
+     * Replaces one month's daily converted per-title estimates. The rows are
+     * kept by day and summed per ASIN when ranking the Visual carousel; a
+     * currency-less response must not wipe a month that already has rows.
+     */
+    suspend fun ingestTitleDailyEstimate(
+        month: String,
+        body: String,
+        fallbackCurrency: String? = null,
+    ): ParsedTitleDailyEstimateReport = withContext(Dispatchers.IO) {
+        val report = titleDailyEstimateParser.parse(month, body, fallbackCurrency)
+        if (report.currency.isBlank()) return@withContext report
+
+        val now = System.currentTimeMillis()
+        val rows = report.rows.map { row ->
+            TitleEstimateDayEntity(
+                date = row.date,
+                asin = row.asin,
+                format = row.format,
+                currency = row.currency,
+                orderRoyalty = row.orderRoyalty,
+                pagesReadRoyalty = row.pagesReadRoyalty,
+                totalRoyalty = row.totalRoyalty,
+                updatedAt = now,
+            )
+        }
+
+        db.withTransaction {
+            db.titleEstimateDayDao().deleteMonth(month)
+            if (rows.isNotEmpty()) db.titleEstimateDayDao().upsert(rows)
         }
         report
     }

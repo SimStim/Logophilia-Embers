@@ -191,6 +191,28 @@ data class MarketplaceEstimateDayEntity(
 )
 
 /**
+ * One title/format bin's converted estimate for one day, from
+ * `chart/tooltip/titles`. The Visual carousel ranks titles by summing these
+ * daily `totalRoyalty` values across the current month instead of trusting a
+ * monthly range aggregate.
+ */
+@Entity(
+    tableName = "title_estimate_day",
+    primaryKeys = ["date", "asin", "format"],
+    indices = [Index("date"), Index("asin")],
+)
+data class TitleEstimateDayEntity(
+    val date: String,
+    val asin: String,
+    val format: String,
+    val currency: String,
+    val orderRoyalty: Double = 0.0,
+    val pagesReadRoyalty: Double = 0.0,
+    val totalRoyalty: Double = 0.0,
+    val updatedAt: Long = 0L,
+)
+
+/**
  * One title's native-currency estimate in one marketplace for a month.
  *
  * [amount] is `TotalMarketplaceRoyalties`: order royalties plus KENP in the

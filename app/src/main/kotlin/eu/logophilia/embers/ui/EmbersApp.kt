@@ -54,6 +54,8 @@ import eu.logophilia.embers.data.sync.SyncEngine
 import eu.logophilia.embers.data.sync.nextSyncAt
 import eu.logophilia.embers.ui.day.DayScreen
 import eu.logophilia.embers.ui.day.DayViewModel
+import eu.logophilia.embers.ui.ever.EverScreen
+import eu.logophilia.embers.ui.ever.EverViewModel
 import eu.logophilia.embers.ui.home.HomeScreen
 import eu.logophilia.embers.ui.home.HomeViewModel
 import eu.logophilia.embers.ui.login.LoginCheck
@@ -109,6 +111,7 @@ fun EmbersApp(
         mutableStateOf(settings.defaultView == DefaultView.HOME_VISUAL)
     }
     var homeProjected by rememberSaveable { mutableStateOf(false) }
+    var everVisual by rememberSaveable { mutableStateOf(false) }
 
     val logViewModel: LogViewModel = viewModel(
         factory = LogViewModel.factory(repository),
@@ -124,6 +127,11 @@ fun EmbersApp(
         factory = DayViewModel.factory(repository, database),
     )
     val dayState by dayViewModel.state.collectAsStateWithLifecycle()
+
+    val everViewModel: EverViewModel = viewModel(
+        factory = EverViewModel.factory(repository, database),
+    )
+    val everState by everViewModel.state.collectAsStateWithLifecycle()
 
     val syncViewModel: SyncViewModel = viewModel(
         factory = SyncViewModel.factory(syncEngine, cookieStore, networkGate, database),
@@ -206,7 +214,11 @@ fun EmbersApp(
                 when (section) {
                     EmbersSection.Day -> DayScreen(state = dayState)
 
-                    EmbersSection.Ever -> EmptySection()
+                    EmbersSection.Ever -> EverScreen(
+                        state = everState,
+                        visualSelected = everVisual,
+                        onVisualSelectedChange = { everVisual = it },
+                    )
 
                     EmbersSection.Month -> HomeScreen(
                         state = homeState,
@@ -388,21 +400,6 @@ private fun SyncIndicator(
             contentDescription = description,
             tint = tint,
             modifier = Modifier.rotate(angle),
-        )
-    }
-}
-
-/** Placeholder for the Ever tab until its content is designed. */
-@Composable
-private fun EmptySection() {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = stringResource(R.string.section_placeholder),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

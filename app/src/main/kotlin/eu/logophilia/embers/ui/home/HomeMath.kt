@@ -25,7 +25,7 @@ internal fun normaliseToPeak(values: List<Double>): List<Float> {
     return values.map { value -> (value / peak).toFloat().coerceIn(0f, 1f) }
 }
 
-/** Currencies with a non-zero value in either month, largest first. */
+/** Currencies with a non-zero value in either month, alphabetical by code. */
 internal fun royaltyCurrencies(
     previous: MonthlyTotals?,
     current: MonthlyTotals?,
@@ -37,7 +37,5 @@ internal fun royaltyCurrencies(
             (previousRoyalties[code] ?: 0.0) != 0.0 ||
                 (currentRoyalties[code] ?: 0.0) != 0.0
         }
-        .sortedByDescending { code ->
-            (previousRoyalties[code] ?: 0.0) + (currentRoyalties[code] ?: 0.0)
-        }
+        .sorted()
 }

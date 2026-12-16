@@ -16,6 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RoyaltyEstimateMonthEntity::class,
         MarketplaceEstimateMonthEntity::class,
         MarketplaceEstimateDayEntity::class,
+        TitleEstimateDayEntity::class,
         TitleMarketplaceEstimateMonthEntity::class,
         SummaryMonthEntity::class,
         SummaryCurrencyEntity::class,
@@ -25,7 +26,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         EstimateMonthStateEntity::class,
         RoyaltyDayStateEntity::class,
     ],
-    version = 12,
+    version = 14,
     exportSchema = true,
 )
 abstract class EmbersDatabase : RoomDatabase() {
@@ -34,6 +35,7 @@ abstract class EmbersDatabase : RoomDatabase() {
     abstract fun royaltyEstimateDao(): RoyaltyEstimateDao
     abstract fun marketplaceEstimateDao(): MarketplaceEstimateDao
     abstract fun marketplaceEstimateDayDao(): MarketplaceEstimateDayDao
+    abstract fun titleEstimateDayDao(): TitleEstimateDayDao
     abstract fun titleMarketplaceEstimateDao(): TitleMarketplaceEstimateDao
     abstract fun summaryDao(): SummaryDao
     abstract fun titleDao(): TitleDao
@@ -386,6 +388,51 @@ abstract class EmbersDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Version 13 adds the daily converted per-title estimates used to rank
+         * the Visual carousel by summed daily royalties. The table starts
+         * empty; the current month's next sync (or archive replay) fills it.
+         */
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `title_estimate_day` (
+                        `date` TEXT NOT NULL,
+                        `asin` TEXT NOT NULL,
+                        `format` TEXT NOT NULL,
+                        `currency` TEXT NOT NULL,
+                        `orderRoyalty` REAL NOT NULL,
+                        `pagesReadRoyalty` REAL NOT NULL,
+                        `totalRoyalty` REAL NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`date`, `asin`, `format`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_title_estimate_day_date` " +
+                        "ON `title_estimate_day` (`date`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_title_estimate_day_asin` " +
+                        "ON `title_estimate_day` (`asin`)",
+                )
+            }
+        }
+
+        /**
+         * Version 14 repurposes `estimate_month_state` for the daily title
+         * settlement. Older rows marked the removed monthly marketplace
+         * overview as settled; clear them so every old month is settled with
+         * daily granularity once.
+         */
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DELETE FROM `estimate_month_state`")
+            }
+        }
+
         fun build(context: Context): EmbersDatabase =
             Room.databaseBuilder(context.applicationContext, EmbersDatabase::class.java, NAME)
                 .addMigrations(
@@ -400,6 +447,8 @@ abstract class EmbersDatabase : RoomDatabase() {
                     MIGRATION_9_10,
                     MIGRATION_10_11,
                     MIGRATION_11_12,
+                    MIGRATION_12_13,
+                    MIGRATION_13_14,
                 )
                 .build()
     }

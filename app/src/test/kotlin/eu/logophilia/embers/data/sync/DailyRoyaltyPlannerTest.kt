@@ -139,6 +139,39 @@ class DailyRoyaltyPlannerTest {
     }
 
     @Test
+    fun `old unsettled activity days are planned for daily settlement newest first`() {
+        val days = setOf(
+            settleThrough.minusDays(2),
+            settleThrough.minusDays(1),
+            settleThrough,
+            settleThrough.plusDays(1),
+        )
+
+        val plan = planDailyRoyaltySettlement(
+            today = today,
+            activityDays = days,
+            settledDays = setOf(settleThrough),
+        )
+
+        assertEquals(
+            listOf(settleThrough.minusDays(1), settleThrough.minusDays(2)),
+            plan,
+        )
+        assertTrue(plan.all { it.isBefore(settleThrough) })
+    }
+
+    @Test
+    fun `daily settlement skips settled and recent days`() {
+        val plan = planDailyRoyaltySettlement(
+            today = today,
+            activityDays = setOf(settleThrough.minusDays(1), settleThrough.plusDays(1)),
+            settledDays = setOf(settleThrough.minusDays(1)),
+        )
+
+        assertTrue(plan.isEmpty())
+    }
+
+    @Test
     fun `a zero day that was fetched while current is still finalized`() {
         val plan = plan(daysWithRows = setOf(yesterday))
 

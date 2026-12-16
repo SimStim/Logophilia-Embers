@@ -31,6 +31,7 @@ enum class SyncPhase {
     MONTHLY,
     ESTIMATES,
     DAILY_ROYALTIES,
+    SETTLEMENT,
     DOWNLOADING,
     READING,
     RANKS,
@@ -147,6 +148,28 @@ class SyncEngine(
                 throw cancelled
             } catch (_: Exception) {
                 // One bad file must not block the other days.
+            }
+        }
+        // Daily per-title histograms are one file per month. Replay a month
+        // whose daily title rows never committed; ranking falls back to the
+        // monthly per-storefront converted sums until it arrives. A settleable
+        // archived month is already final, so mark it settled.
+        for (month in archive.archivedTitleDayMonths()) {
+            currentCoroutineContext().ensureActive()
+            if (repository.hasTitleDailyEstimate(month)) continue
+            val body = archive.readTitleDayEstimate(month) ?: continue
+            try {
+                val report = repository.ingestTitleDailyEstimate(month, body)
+                val parsed = runCatching { YearMonth.parse(month) }.getOrNull()
+                if (report.currency.isNotBlank() && parsed != null &&
+                    SettlementPolicy.settleable(parsed, today)
+                ) {
+                    repository.markEstimateSettled(month, clock.millis())
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // One bad file must not block the other months or the app start.
             }
         }
         // Replay per storefront, not per month. A month can already have some
@@ -466,15 +489,23 @@ class SyncEngine(
             activeMonths = active,
         )
 
+        val activityDates = repository.activityDays()
+            .mapNotNull { day -> runCatching { LocalDate.parse(day) }.getOrNull() }
+            .toSet()
         val states = repository.royaltyDayStates()
         val stateDates = states
             .mapNotNull { state -> runCatching { LocalDate.parse(state.date) }.getOrNull() }
             .toSet()
+        val settledDays = states
+            .mapNotNull { state ->
+                state.settledAt?.let {
+                    runCatching { LocalDate.parse(state.date) }.getOrNull()
+                }
+            }
+            .toSet()
         val daily = planDailyRoyalties(
             today = today,
-            activityDays = repository.activityDays()
-                .mapNotNull { day -> runCatching { LocalDate.parse(day) }.getOrNull() }
-                .toSet(),
+            activityDays = activityDates,
             fetchedDays = repository.marketplaceDayDatesWithRows() + stateDates,
             finalizedDays = states
                 .mapNotNull { state ->
@@ -483,15 +514,35 @@ class SyncEngine(
                     }
                 }
                 .toSet(),
-            settledDays = states
-                .mapNotNull { state ->
-                    state.settledAt?.let {
-                        runCatching { LocalDate.parse(state.date) }.getOrNull()
-                    }
-                }
-                .toSet(),
+            settledDays = settledDays,
         )
-        if (monthly.work.isEmpty() && daily.isEmpty()) return
+        val settlementDays = planDailyRoyaltySettlement(
+            today = today,
+            activityDays = activityDates,
+            settledDays = settledDays,
+        )
+        val settleThrough = SettlementPolicy.settledThrough(today)
+        val oldActivityMonths = activityDates
+            .filter { it.isBefore(settleThrough) }
+            .map { YearMonth.from(it) }
+            .toSet()
+        val settledMonths = repository.settledEstimateMonths()
+        val monthsWithoutTitleDaily = active
+            .filter { month -> !repository.hasTitleDailyEstimate(month.toString()) }
+            .toSet()
+        val settlementMonths = active
+            .filter { month ->
+                month in oldActivityMonths &&
+                    month.toString() !in settledMonths &&
+                    (month in monthsWithoutTitleDaily ||
+                        SettlementPolicy.settleable(month, today))
+            }
+            .sorted()
+        if (monthly.work.isEmpty() && daily.isEmpty() &&
+            settlementDays.isEmpty() && settlementMonths.isEmpty()
+        ) {
+            return
+        }
 
         currentCoroutineContext().ensureActive()
         val session = try {
@@ -502,8 +553,22 @@ class SyncEngine(
             return
         }
 
-        if (daily.isNotEmpty()) syncDailyRoyalties(daily, today, session, archive)
+        if (daily.isNotEmpty()) {
+            syncDailyRoyalties(daily, today, session, archive, SyncPhase.DAILY_ROYALTIES)
+        }
         if (monthly.work.isNotEmpty()) syncMonthlyTitles(monthly, session, archive)
+        if (settlementDays.isNotEmpty()) {
+            syncDailyRoyalties(
+                settlementDays,
+                today,
+                session,
+                archive,
+                SyncPhase.SETTLEMENT,
+            )
+        }
+        if (settlementMonths.isNotEmpty()) {
+            syncSettledTitleMonths(settlementMonths, today, session, archive)
+        }
     }
 
     private suspend fun syncMonthlyTitles(
@@ -550,6 +615,68 @@ class SyncEngine(
                         // Keep the other storefronts; the next sync retries this one.
                     }
                 }
+                try {
+                    val body = client.downloadMonthTitleDailyEstimates(month, session)
+                    val report = repository.ingestTitleDailyEstimate(
+                        month = monthName,
+                        body = body,
+                        fallbackCurrency = session.baseCurrency,
+                    )
+                    if (report.currency.isNotBlank()) {
+                        archive.writeTitleDayEstimate(monthName, body)
+                    }
+                } catch (_: KdpException.SessionExpired) {
+                    return
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Keep the other monthly work; the next sync retries this one.
+                }
+            }
+        }
+    }
+
+    /**
+     * Settles old months' daily per-title estimates with one monthly-range
+     * request each. The response contains one histogram per day, so the rows
+     * stored in `title_estimate_day` remain daily; the month is marked settled
+     * only after the ingest and archive commit.
+     */
+    private suspend fun syncSettledTitleMonths(
+        months: List<YearMonth>,
+        today: LocalDate,
+        session: RoyaltySession,
+        archive: ReportArchive,
+    ) {
+        for ((index, month) in months.withIndex()) {
+            currentCoroutineContext().ensureActive()
+            _progress.value = SyncProgress(
+                phase = SyncPhase.SETTLEMENT,
+                step = index + 1,
+                steps = months.size,
+                start = month.atDay(1),
+                end = month.atEndOfMonth(),
+            )
+            val monthName = month.toString()
+            try {
+                val body = client.downloadMonthTitleDailyEstimates(month, session)
+                val report = repository.ingestTitleDailyEstimate(
+                    month = monthName,
+                    body = body,
+                    fallbackCurrency = session.baseCurrency,
+                )
+                if (report.currency.isNotBlank()) {
+                    archive.writeTitleDayEstimate(monthName, body)
+                    if (SettlementPolicy.settleable(month, today)) {
+                        repository.markEstimateSettled(monthName, clock.millis())
+                    }
+                }
+            } catch (_: KdpException.SessionExpired) {
+                return
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Keep the other months; the next sync retries this one.
             }
         }
     }
@@ -564,12 +691,13 @@ class SyncEngine(
         today: LocalDate,
         session: RoyaltySession,
         archive: ReportArchive,
+        phase: SyncPhase,
     ) {
         val settleThrough = SettlementPolicy.settledThrough(today)
         for ((index, date) in days.withIndex()) {
             currentCoroutineContext().ensureActive()
             _progress.value = SyncProgress(
-                phase = SyncPhase.DAILY_ROYALTIES,
+                phase = phase,
                 step = index + 1,
                 steps = days.size,
                 start = date,

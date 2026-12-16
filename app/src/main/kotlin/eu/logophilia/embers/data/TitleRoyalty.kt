@@ -65,7 +65,7 @@ internal fun groupTitleRoyalties(
                 asin = asin,
                 title = title,
                 amounts = display
-                    .sortedByDescending { it.amount }
+                    .sortedBy { it.currency }
                     .map { CurrencyAmount(it.currency, it.amount) },
                 rankAmount = when {
                     estimate.isNotEmpty() -> estimate.sumOf { it.amount }

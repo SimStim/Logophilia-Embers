@@ -53,8 +53,8 @@ data class DailyActivityRow(
     val pagesRead: Double,
 )
 
-/** One month's workbook totals summed from the daily rows, used by the Month tables. */
-data class MonthlyActivityTotals(
+/** Workbook totals summed from the daily rows, used by the Month and Ever tables. */
+data class ActivityTotals(
     val paidUnits: Double,
     val freeUnits: Double,
     val pagesRead: Double,
@@ -147,7 +147,19 @@ interface ActivityDao {
         WHERE substr(date, 1, 7) = :month
         """,
     )
-    suspend fun monthTotals(month: String): MonthlyActivityTotals
+    suspend fun monthTotals(month: String): ActivityTotals
+
+    /** Ever's all-time workbook totals, summed from every stored daily row. */
+    @Query(
+        """
+        SELECT COALESCE(SUM(paidUnits), 0.0) AS paidUnits,
+               COALESCE(SUM(freeUnits), 0.0) AS freeUnits,
+               COALESCE(SUM(pagesRead), 0.0) AS pagesRead,
+               COUNT(*) AS rowCount
+        FROM activity_day
+        """,
+    )
+    suspend fun totalAllTime(): ActivityTotals
 
     @Query(
         """
@@ -432,6 +444,26 @@ interface MarketplaceEstimateDayDao {
     )
     suspend fun totalForMonth(month: String): RoyaltyTotalRow
 
+    /** Ever's all-time native rows, summed across every stored day per storefront. */
+    @Query(
+        """
+        SELECT marketplace, SUM(nativeAmount) AS nativeAmount
+        FROM marketplace_estimate_day
+        GROUP BY marketplace
+        """,
+    )
+    suspend fun nativeRowsAllTime(): List<MarketplaceNativeRow>
+
+    /** Ever's all-time converted Total, summed across every stored daily snapshot. */
+    @Query(
+        """
+        SELECT COALESCE(SUM(amount), 0.0) AS total,
+               COUNT(*) AS rowCount
+        FROM marketplace_estimate_day
+        """,
+    )
+    suspend fun totalAllTime(): RoyaltyTotalRow
+
     /** The base currency of the newest daily snapshot on file. */
     @Query(
         """
@@ -486,6 +518,46 @@ interface RoyaltyEstimateDao {
         """,
     )
     suspend fun titleEstimatesForMonth(month: String): List<TitleRoyaltyRow>
+}
+
+/**
+ * Daily converted per-title estimates from `chart/tooltip/titles`. Rows are
+ * replaced per month on sync and summed per ASIN for the Visual carousel rank.
+ */
+@Dao
+interface TitleEstimateDayDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(rows: List<TitleEstimateDayEntity>)
+
+    @Query("DELETE FROM title_estimate_day WHERE substr(date, 1, 7) = :month")
+    suspend fun deleteMonth(month: String)
+
+    @Query("SELECT COUNT(*) FROM title_estimate_day WHERE substr(date, 1, 7) = :month")
+    suspend fun countForMonth(month: String): Int
+
+    @Query("SELECT COALESCE(MAX(updatedAt), 0) FROM title_estimate_day")
+    fun observeLastUpdate(): Flow<Long>
+
+    /**
+     * One row per title with the sum of its daily converted royalties for the
+     * month, used as the carousel's rank key. The title comes from the
+     * workbook-derived title table; a KENP-only title still gets its name.
+     */
+    @Query(
+        """
+        SELECT e.asin AS asin,
+               COALESCE(MAX(t.title), e.asin) AS title,
+               MAX(e.currency) AS currency,
+               SUM(e.totalRoyalty) AS amount
+        FROM title_estimate_day e
+        LEFT JOIN title t ON t.asin = e.asin
+        WHERE substr(e.date, 1, 7) = :month
+        GROUP BY e.asin
+        HAVING SUM(e.totalRoyalty) > 0
+        ORDER BY amount DESC
+        """,
+    )
+    suspend fun amountsForMonth(month: String): List<TitleRoyaltyRow>
 }
 
 /**

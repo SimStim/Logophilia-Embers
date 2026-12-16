@@ -3,8 +3,9 @@
 A small Android app for reading KDP sales, currently sideloaded. It replaces the
 previous app with a quiet daily log — one card per day, one row per title,
 orders and KENP as colour-coded badges — a Day card that compares today with the
-two days before it, and a Month dashboard that compares this month's totals with
-last month's, plus a linear full-month projection.
+two days before it, a Month dashboard that compares this month's totals with
+last month's, plus a linear full-month projection, and an Ever view summing the
+complete history.
 
 - No account, no cloud, no telemetry. Everything lives in a local Room database.
 - Settings are local too: the theme can be light, dark, or follow the system, and
@@ -23,6 +24,9 @@ last month's, plus a linear full-month projection.
   has not arrived reads `—`. The three columns always end on today, not on the
   newest stored day. Below it, a second card lists the books active today in the
   Log row layout: cover, title with best paid BSR, and order/KENP chips.
+- The Ever tab has a Detail/Visual switch; Detail shows the all-time table summed
+  from every stored day, with the semi-bold base-currency royalty Total and the
+  native currencies beneath it. Visual is still a placeholder.
 - The only credential is Amazon's post-login **session cookie**, encrypted with a
   device-bound Android Keystore key. The password is only ever typed into
   Amazon's own page inside the app's WebView. The full sign-in and session
@@ -61,8 +65,11 @@ last month's, plus a linear full-month projection.
   Monthly marketplace totals are summed locally from those daily rows instead of
   being fetched as a monthly aggregate, and the Month Detail tables sum the daily
   activity and royalty rows directly. The current month's per-storefront title
-  snapshots are refreshed after the daily pass for the Visual carousel; older
-  months are not re-requested. A failed request is retried by the next sync
+  snapshots are refreshed after the daily pass for the Visual carousel, and its
+  ranking sums the current month's daily `chart/tooltip/titles` values per title.
+  Data older than the 65-day cutoff is settled with daily granularity: old days
+  are fetched one at a time into the daily marketplace table, and old months get
+  their daily per-title histogram. A failed request is retried by the next sync
   rather than waiting for the daily refresh.
 
 ## Priorities
@@ -158,7 +165,7 @@ When the first sync finishes, Month opens in **Detail** with the monthly tables
 account's base currency — KDP's own converted figure, orders plus KENP — and then
 lists the native per-currency amounts below it. Its **Visual** side is a carousel
 of this month's titles, ranked by KDP's base-currency estimate (orders plus KENP).
-The native per-currency amounts under each cover are display-only and do not affect the
+The native per-currency amounts under each cover are in alphabetical currency order, display-only, and do not affect the
 order; they are the royalties page's own storefront totals, including KENP, so a
 KENP-only title still shows the dollars and pounds it earned. Below the carousel
 is **Book trends**, three normalised 30-day lines for Kindle+ pages, paid orders

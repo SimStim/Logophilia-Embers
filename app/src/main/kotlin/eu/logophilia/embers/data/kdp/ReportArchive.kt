@@ -30,6 +30,7 @@ class ReportArchive(root: File) {
     private val marketplaceDir = File(root, "marketplace")
     private val marketplaceDayDir = File(root, "marketplace-days")
     private val titleMarketplaceDir = File(root, "title-marketplaces")
+    private val titleDayDir = File(root, "title-days")
     private val ordersDir = File(root, "orders")
 
     suspend fun hasEstimate(month: String): Boolean = withContext(Dispatchers.IO) {
@@ -91,6 +92,26 @@ class ReportArchive(root: File) {
         val files = marketplaceDayDir.listFiles().orEmpty()
         files.asSequence()
             .mapNotNull { file -> DAY_FILE.matchEntire(file.name)?.groupValues?.get(1) }
+            .sortedDescending()
+            .toList()
+    }
+
+    suspend fun hasTitleDayEstimate(month: String): Boolean = withContext(Dispatchers.IO) {
+        titleDayFile(month).isFile
+    }
+
+    suspend fun writeTitleDayEstimate(month: String, body: String) = withContext(Dispatchers.IO) {
+        writeAtomically(titleDayFile(month), body.toByteArray(Charsets.UTF_8))
+    }
+
+    suspend fun readTitleDayEstimate(month: String): String? = withContext(Dispatchers.IO) {
+        titleDayFile(month).takeIf { it.isFile }?.readText(Charsets.UTF_8)
+    }
+
+    suspend fun archivedTitleDayMonths(): List<String> = withContext(Dispatchers.IO) {
+        val files = titleDayDir.listFiles().orEmpty()
+        files.asSequence()
+            .mapNotNull { file -> ESTIMATE_FILE.matchEntire(file.name)?.groupValues?.get(1) }
             .sortedDescending()
             .toList()
     }
@@ -170,6 +191,11 @@ class ReportArchive(root: File) {
     private fun marketplaceDayFile(date: String): File {
         require(DAY.matches(date)) { "Invalid estimate day: $date" }
         return File(marketplaceDayDir, "$date.json")
+    }
+
+    private fun titleDayFile(month: String): File {
+        require(MONTH.matches(month)) { "Invalid estimate month: $month" }
+        return File(titleDayDir, "$month.json")
     }
 
     private fun titleMarketplaceFile(month: String, marketplace: String): File {

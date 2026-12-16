@@ -50,8 +50,9 @@ class HomeViewModel(
         database.royaltyEstimateDao().observeLastUpdate(),
         database.marketplaceEstimateDao().observeLastUpdate(),
         database.marketplaceEstimateDayDao().observeLastUpdate(),
+        database.titleEstimateDayDao().observeLastUpdate(),
         database.titleMarketplaceEstimateDao().observeLastUpdate(),
-    ) { _, _, _, _ -> Unit }
+    ) { _, _, _, _, _ -> Unit }
 
     val state: StateFlow<HomeUiState> = combine(
         database.syncStateDao().observe(),

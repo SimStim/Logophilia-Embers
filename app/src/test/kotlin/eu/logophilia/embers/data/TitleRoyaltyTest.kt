@@ -20,7 +20,7 @@ class TitleRoyaltyTest {
         assertEquals(listOf("Alpha", "Beta", "Gamma"), titles.map { it.title })
         assertEquals(1.5, titles.first().rankAmount, 0.0001)
         assertEquals(
-            listOf(CurrencyAmount("USD", 1.0), CurrencyAmount("GBP", 0.5)),
+            listOf(CurrencyAmount("GBP", 0.5), CurrencyAmount("USD", 1.0)),
             titles.first().amounts,
         )
     }
@@ -51,7 +51,7 @@ class TitleRoyaltyTest {
         assertEquals(listOf("Alpha", "Beta"), titles.map { it.title })
         assertEquals(12.0, titles[0].rankAmount, 0.0001)
         assertEquals(
-            listOf(CurrencyAmount("USD", 1.0), CurrencyAmount("GBP", 0.5)),
+            listOf(CurrencyAmount("GBP", 0.5), CurrencyAmount("USD", 1.0)),
             titles[0].amounts,
         )
     }
@@ -96,7 +96,7 @@ class TitleRoyaltyTest {
         val titles = groupTitleRoyalties(orders, estimates, native)
 
         assertEquals(
-            listOf(CurrencyAmount("USD", 3.37), CurrencyAmount("GBP", 0.42)),
+            listOf(CurrencyAmount("GBP", 0.42), CurrencyAmount("USD", 3.37)),
             titles[0].amounts,
         )
         assertEquals(3.13, titles[0].rankAmount, 0.0001)

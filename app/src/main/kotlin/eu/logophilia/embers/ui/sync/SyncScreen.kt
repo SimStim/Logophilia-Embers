@@ -264,6 +264,11 @@ private fun progressText(progress: SyncProgress): String = when (progress.phase)
         progress.step,
         progress.steps,
     )
+    SyncPhase.SETTLEMENT -> stringResource(
+        R.string.sync_progress_settlement,
+        progress.step,
+        progress.steps,
+    )
     SyncPhase.DOWNLOADING -> windowText(progress, R.string.sync_progress_download)
     SyncPhase.READING -> windowText(progress, R.string.sync_progress_read)
     SyncPhase.RANKS -> if (progress.steps > 0) {

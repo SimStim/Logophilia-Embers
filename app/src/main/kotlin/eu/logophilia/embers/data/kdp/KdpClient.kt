@@ -194,6 +194,20 @@ class KdpClient(
         filterBy = JSONObject().put("MARKETPLACE", JSONArray().put(marketplace)),
     )
 
+    /** The raw daily per-title histograms for one month (`chart/tooltip/titles`). */
+    suspend fun downloadMonthTitleDailyEstimates(
+        month: YearMonth,
+        session: RoyaltySession,
+    ): String = downloadRoyaltiesHistogram(
+        endpoint = TITLE_HISTOGRAM_ENDPOINT,
+        start = month.atDay(1),
+        end = month.atEndOfMonth(),
+        session = session,
+        includeCatalogSize = true,
+    )
+
+
+
     private suspend fun downloadRoyaltiesHistogram(
         endpoint: String,
         start: LocalDate,
@@ -233,7 +247,9 @@ class KdpClient(
                 } else {
                     KdpException.ReportFailed
                 }
-            if (!json.has("histogram")) throw KdpException.ReportFailed
+            if (!json.has("histogram") && !json.has("nestedHistogram")) {
+                throw KdpException.ReportFailed
+            }
             text
         }
     }
@@ -427,6 +443,8 @@ class KdpClient(
             "$BASE_URL/download/report/orders/en_US/ordersReport.xslx"
         private const val ESTIMATES_ENDPOINT =
             "$BASE_URL/reports/royalties/table/titles"
+        private const val TITLE_HISTOGRAM_ENDPOINT =
+            "$BASE_URL/reports/royalties/chart/tooltip/titles"
         private const val MARKETPLACE_ESTIMATES_ENDPOINT =
             "$BASE_URL/reports/royalties/marketplaceOverviewV2"
         private const val PREFERENCES_ENDPOINT =
