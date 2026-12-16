@@ -26,7 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 sealed interface SyncMessage {
-    data class Complete(val windows: Int) : SyncMessage
+    data object Complete : SyncMessage
     data class Failed(val error: KdpException?) : SyncMessage
 }
 
@@ -128,7 +128,10 @@ class SyncViewModel(
                 when (val outcome = engine.sync()) {
                     is SyncOutcome.Success -> {
                         cookieStore.markValidated()
-                        _message.value = SyncMessage.Complete(outcome.windows)
+                        // The window count stays a diagnostic; the screen
+                        // reports the outcome, not the number of requests.
+                        SessionTrace.log("sync complete windows=${outcome.windows}")
+                        _message.value = SyncMessage.Complete
                     }
                     // The countdown on the Sync screen already explains the wait.
                     is SyncOutcome.TooSoon -> Unit

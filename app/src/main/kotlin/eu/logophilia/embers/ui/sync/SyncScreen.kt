@@ -155,12 +155,26 @@ fun SyncScreen(
             }
 
             if (message != null) {
-                val (text, color) = messageText(message)
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = color,
-                )
+                val text = messageText(message)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = text.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = text.color,
+                    )
+                    Text(
+                        text = text.detail,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (text.note != null) {
+                        Text(
+                            text = text.note,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -238,15 +252,34 @@ private fun windowText(progress: SyncProgress, stringId: Int): String {
     return stringResource(stringId, start, end, progress.step, progress.steps)
 }
 
-@Composable
-private fun messageText(message: SyncMessage): Pair<String, Color> = when (message) {
-    is SyncMessage.Complete -> pluralStringResource(
-        id = R.plurals.sync_complete_windows,
-        count = message.windows,
-        message.windows,
-    ) to MaterialTheme.colorScheme.secondary
+/**
+ * The finished-run message: a short heading, the cause when something went
+ * wrong, and a line that tells the user what the run means for their data.
+ * The window count is deliberately not shown; it is a sync detail, not
+ * something a reader can act on.
+ */
+private data class SyncMessageText(
+    val title: String,
+    val detail: String,
+    val note: String?,
+    val color: Color,
+)
 
-    is SyncMessage.Failed -> errorText(message.error) to MaterialTheme.colorScheme.error
+@Composable
+private fun messageText(message: SyncMessage): SyncMessageText = when (message) {
+    is SyncMessage.Complete -> SyncMessageText(
+        title = stringResource(R.string.sync_complete),
+        detail = stringResource(R.string.sync_complete_detail),
+        note = null,
+        color = MaterialTheme.colorScheme.secondary,
+    )
+
+    is SyncMessage.Failed -> SyncMessageText(
+        title = stringResource(R.string.sync_failed),
+        detail = errorText(message.error),
+        note = stringResource(R.string.sync_failed_detail),
+        color = MaterialTheme.colorScheme.error,
+    )
 }
 
 @Composable

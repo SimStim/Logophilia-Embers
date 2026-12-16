@@ -1016,7 +1016,8 @@ Manual only. No scheduler, no background worker.
 
 Show: last successful sync time, next eligible sync time, backfill progress
 ("June 2025 → now, 4 of 9 windows" when the total is known, or just the current
-range during the first backwards walk), and a plain-language failure message. Sync
+range during the first backwards walk), and a plain-language failure message that
+says the saved data is safe and the next sync fills the gap. Sync
 now re-enables after a failure; there is no separate Retry button.
 
 The top bar carries the same state as a sync control left of the theme toggle; it
@@ -1538,7 +1539,10 @@ and **Move down** actions on the grabber for users who cannot drag.
   open range.
 - Honest copy about what is happening. The sync runs while the screen is open; there is
   no cancel control, and the app stays navigable while a small run finishes.
-- On failure: a plain-language cause (session expired / Amazon busy / bad range). Sync
+- On success: "Sync complete" and "Your local data is complete and up to date." The
+  window count is not shown; it is a request detail the reader cannot act on.
+- On failure: "Sync failed", the plain-language cause (session expired / Amazon busy /
+  bad range), and "Nothing is lost. The next sync fetches whatever is missing." Sync
   now becomes available again immediately — a failure does not start the hourly
   cooldown — and there is no separate Retry button.
 - Disconnect clears the session and keeps the local sales data; there is no data-wipe
