@@ -44,3 +44,87 @@
   `SyncEngine.MIN_INTERVAL_MS` is `60_000L` with a `TEMP TEST` comment for the
   0.0.3 login testing. Restore `60L * 60L * 1000L` and rebuild the release APK
   before cutting a version. See `LOGIN.md` §17.3.
+
+- [ ] **KDP claim hop (`/ax/claim`).** Observe on a physical device before
+  changing anything. The report POST is sometimes bounced to
+  `www.amazon.com/ax/claim`; the API client cannot complete that hop, so it
+  reports `SessionExpired`. The WebView reconnect is then passwordless, because
+  the browser jar is still signed in. Count how often this happens in real use,
+  then decide whether to let the hop carry `www.amazon.com`'s own stored header.
+  Evidence, the candidate fix and its open questions are recorded under
+  "Recorded findings" below; do not re-derive them.
+
+---
+
+## Recorded findings
+
+Measurements from the 2026-12-15/16 emulator session. Recorded so the
+experiments are not repeated.
+
+### KDP claim hop
+
+Observed sequence, in this order, in one logcat capture:
+
+```
+download html host=www.amazon.com path=/ax/claim code=200 type=text/html signIn=true
+skip cookies from challenge host=www.amazon.com path=/ax/claim
+session expired: keeping cookies, asking to reconnect
+```
+
+Then, on tapping Reconnect:
+
+```
+webview start host=kdpreports.amazon.com path=/reports/orders
+webview done  host=kdpreports.amazon.com path=/reports/orders
+capture ... kdp=at-main,...,sess-at-main,session-id,...,session-token,...
+probe host=kdpreports.amazon.com path=/royalties code=200
+capture validation=ok
+```
+
+The WebView landed on the reports page directly: no sign-in page, no password.
+The capture already carried `at-main`, `sess-at-main`, `session-id` and
+`session-token`. So the Amazon account session was alive; only the KDP API's
+claim had gone stale. The `/ax/claim` bounce is not proof of an expiry.
+
+Timing on the emulator: a passwordless reconnect at 23:50, successful syncs at
+00:01 and 00:05, and the next attempt at 00:06 was bounced to `/ax/claim`
+again. That is ~15 minutes, one observation only. The physical-device run
+should record, for each reconnect: the time, whether a password was asked, and
+the gap since the last successful sync.
+
+Why the client cannot finish the hop: `AmazonCookieInterceptor` /
+`scopedCookie` return no header for any host that is not `kdpreports` or
+`author`, and `rememberCookies` skips challenge-page `Set-Cookie`. That is the
+deliberate redirect-scope rule, so the claim exchange cannot happen.
+
+Candidate fix, not yet tried: let each redirect hop send the header stored for
+that exact host. `CookieStore` already captures a `www.amazon.com` header at
+login (`LOGIN_HOSTS`) and never uses it. Sending it back to `www.amazon.com`
+is per-host, not a cross-host leak, so the KDP session still never leaves the
+API hosts. Two open questions need a live expiry to answer:
+
+1. does `/ax/claim` return a redirect once it receives its own cookies?
+2. OkHttp turns a `302` after `POST` into a `GET`; if the claim bounce happens
+   on the report POST, the report request may be lost.
+
+Do not relax the rule without proof that it fixes the hop.
+
+### Settlement window size
+
+The steady state settles one day, because `dailySettledThrough` ends every run
+at `today - 65`. The 90-day cap only applies to a catch-up. Measured by setting
+`sync_state.dailySettledThrough` back and running one sync per case, reading
+`lastSyncDurationMs` (each run also fetches today and refreshes the current
+month):
+
+| settlement range | duration | delta vs none |
+|---|---|---|
+| none (steady state) | 13.2 s / 14.5 s | — |
+| 1 day | 15.2 s | ~+1.5 s |
+| 60 days | 18.5 s | ~+4.5 s |
+| 90 days | 16.9 s | ~+3.5 s |
+
+Noise is about ±2 s, so 60 days appearing slower than 90 is noise. Report
+generation barely depends on the range: the cost is the job POST, a 5 s poll
+cadence and the S3 GET, not the row count. Fewer windows therefore wins for a
+given span: 835 days is 10 requests at 90 days and 21 at 40 days. 90 stays.
