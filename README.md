@@ -133,9 +133,11 @@ Use the **Android 36** system image. The Android 37 image crashes on this machin
    on mobile data; use an unmetered connection.
 
 When the first sync finishes, Home opens in **Detail** with the monthly tables
-(current and projected). Its **Visual** side is a carousel of this month's titles,
-ranked by KDP's base-currency estimate (orders plus KENP). The native
-per-currency amounts under each cover are display-only and do not affect the
+(current and projected). The **Royalties** row leads with the month's total in the
+account's base currency — KDP's own converted figure, orders plus KENP — and then
+lists the native per-currency amounts below it. Its **Visual** side is a carousel
+of this month's titles, ranked by KDP's base-currency estimate (orders plus KENP).
+The native per-currency amounts under each cover are display-only and do not affect the
 order; they are the royalties page's own storefront totals, including KENP, so a
 KENP-only title still shows the dollars and pounds it earned. Below the carousel
 is **Book trends**, three normalised 30-day lines for Kindle+ pages, paid orders

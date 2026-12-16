@@ -61,7 +61,7 @@
     <string name="home_empty">No monthly totals yet. Connect KDP and sync to fill this in.</string>
     <string name="home_empty_connected">No KDP sales yet. If you expected totals here, check that you signed in with the account you publish under.</string>
     <string name="home_estimates_missing">Royalty estimates for this month haven\'t arrived, so the marketplace and royalty-source cards are hidden. The next sync will ask KDP again.</string>
-    <string name="home_royalty_note">Royalties stay in their own currencies; each percentage compares that currency with the previous month.</string>
+    <string name="home_royalty_total_note">Royalty totals are in the account\'s base currency (%1$s).</string>
 
     <!-- ==================================================== Empty log ===== -->
     <string name="empty_title">Your log starts here</string>

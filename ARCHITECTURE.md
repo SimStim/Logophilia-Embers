@@ -1344,9 +1344,15 @@ comparison of the previous and current calendar months:
   is a decline (red), 100% or more is growth (green). A zero previous month
   shows `—`. Each cell prints the number with the locale's percent symbol
   (`66.67%`, `66,67 %`).
-- Royalties are never summed across currencies. The Royalties row expands to one
-  indented line per currency (`USD`, `GBP`, …), each with its own two amounts and
-  percentage; a currency absent in a month shows `—`.
+- Royalties are never summed across currencies. The Royalties row is a heavier
+  base-currency **Total** (the royalties dashboard's `Total` column, summed across
+  marketplaces and already converted by KDP), followed by one indented line per
+  native currency (`USD`, `GBP`, …), each with its own two amounts and percentage;
+  a currency absent in a month shows `—`.
+- The total and its percentage are set in a semi-bold face so the converted figure
+  stands out from the per-currency detail. A footnote names the base currency:
+  "Royalty totals are in the account's base currency (EUR)." It is omitted only
+  before any estimate has been captured, when the code is unknown.
 - Every table row — labels, month values, percentages, currency codes — is set in
   body copy (EB Garamond 18 sp), the same face and size as running text elsewhere.
   Only the column headings use the small label tier (Comfortaa).
@@ -1360,13 +1366,17 @@ so the requested window end is the denominator). A finished month comes back
 unchanged; a month still in progress is projected. The percentage column compares
 the two projections with the same rule and colours; counts are printed rounded
 and royalties to two decimals. A footnote states how many days the projection
-used, and is omitted when the month is already complete.
+used, and is omitted when the month is already complete. The base-currency note
+stays above it, because the Total row is still converted.
 
-Per-currency lines stay the Detail view. The Summary sheet lists royalties as
-separate native-currency columns and carries no exchange rate, so the Detail tables
-never invent a converted total. The royalties page does provide an authoritative
-converted figure per title — in the account's base currency and including an
-estimated KENP share — and that figure is the ranking key for the Visual carousel.
+Per-currency lines stay the Detail view, but the Royalties heading now carries the
+royalties dashboard's converted `Total` for the month, so the two months compare as
+one base-currency figure. The Summary sheet lists royalties as separate
+native-currency columns and carries no exchange rate, so the per-currency lines
+never invent a converted total; the total comes only from the marketplace estimate
+snapshot. The royalties page also provides an authoritative converted figure per
+title — in the account's base currency and including an estimated KENP share — and
+that figure is the ranking key for the Visual carousel.
 
 #### The Visual carousel
 
@@ -1815,9 +1825,10 @@ during daily use.
    beside the logo; long name when naming the app without it.
 10. **Home dashboard** — the monthly Summary is compared month-on-month. Change is
     `current × 100 / previous`: 100% is flat, below is red, 100% or more is green.
-    Royalties stay in their own currencies, one indented line each. A second table
-    projects each month to a full month by linear scaling from the days the sync has
-    covered.
+    The Royalties heading carries KDP's converted `Total` for the month in the
+    account's base currency, then royalties stay in their own currencies, one
+    indented line each. A second table projects each month to a full month by linear
+    scaling from the days the sync has covered.
 11. **Default view** — Home (Detail) by default, so the dashboard is the first thing
     seen. Settings can change it to Home (Visual), Log, Sync, or Settings; the
     choice applies on the next fresh launch.
@@ -2424,3 +2435,21 @@ context does not have to rediscover them.
   Plot taps still move the card and a page scroll still closes it.
 - Verified on the emulator: switch padding, selected label, switch track, a plot
   tap and a page scroll. Unit tests and the debug build pass.
+
+**Detail royalties total (2026-12-15)**
+
+- The Royalties heading row now carries the month's converted total: the
+  royalties dashboard's `Total` column (`TotalRoyaltiesInPreferredCurrency`,
+  orders plus KENP) summed across marketplaces. Both months print their total and
+  the usual month-on-month percentage, in a semi-bold face so the figure stands
+  out from the native-currency detail below.
+- Totals come from the existing `marketplace_estimate_month` snapshot, not from
+  the Summary sheet, which has no exchange rate. `MonthlyTotals.royaltyTotal` is
+  null when KDP has no estimate for the month, so "missing" prints `—` and is
+  never mistaken for a zero month; projection scales the total like every other
+  figure.
+- Replaced the "Royalties stay in their own currencies" footnote with "Royalty
+  totals are in the account's base currency (XXX).", using the newest captured
+  estimate's currency. The note is omitted only while no estimate exists.
+- Verified on the emulator against December/November 2026 data (base currency
+  EUR); unit tests and the debug build pass.

@@ -10,12 +10,19 @@ data class MonthlyTotals(
     val kenp: Double = 0.0,
     /** Royalties keyed by ISO currency code. Never summed across currencies. */
     val royalties: Map<String, Double> = emptyMap(),
+    /**
+     * The royalties dashboard's Total column, summed across marketplaces and
+     * already converted to the account's base currency. Null when KDP has no
+     * estimate for the month, which is different from a zero month.
+     */
+    val royaltyTotal: Double? = null,
 ) {
     val isEmpty: Boolean
         get() = paidEbooks == 0.0 &&
             freeEbooks == 0.0 &&
             kenp == 0.0 &&
-            royalties.values.all { it == 0.0 }
+            royalties.values.all { it == 0.0 } &&
+            (royaltyTotal ?: 0.0) == 0.0
 }
 
 /** A month and the one before it, ready for the Home comparison tables. */
@@ -30,6 +37,11 @@ data class MonthlyOverview(
     val previousEstimate: MonthlyTotals? = null,
     val currentDaysCovered: Int = 0,
     val previousDaysCovered: Int = 0,
+    /**
+     * The account's base currency for [MonthlyTotals.royaltyTotal], e.g. "USD".
+     * Null when no estimate has been captured yet.
+     */
+    val baseCurrency: String? = null,
 ) {
     val isEmpty: Boolean get() = current.isEmpty && previous.isEmpty
 }
@@ -61,5 +73,6 @@ fun MonthlyTotals.projectedTo(month: YearMonth, daysCovered: Int): MonthlyTotals
         freeEbooks = freeEbooks * factor,
         kenp = kenp * factor,
         royalties = royalties.mapValues { (_, value) -> value * factor },
+        royaltyTotal = royaltyTotal?.let { it * factor },
     )
 }

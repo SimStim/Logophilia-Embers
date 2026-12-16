@@ -199,6 +199,7 @@ class EmbersRepository(val database: EmbersDatabase) {
         val previousTotals = totalsFor(previous.toString())
         val currentDays = coveredDays(current, coverageEnd)
         val previousDays = coveredDays(previous, coverageEnd)
+        val baseCurrency = database.marketplaceEstimateDao().latestCurrency()
 
         return MonthlyOverview(
             currentMonth = current,
@@ -209,16 +210,19 @@ class EmbersRepository(val database: EmbersDatabase) {
             previousEstimate = previousTotals.projectedTo(previous, previousDays),
             currentDaysCovered = currentDays,
             previousDaysCovered = previousDays,
+            baseCurrency = baseCurrency,
         )
     }
 
     private suspend fun totalsFor(month: String): MonthlyTotals {
         val summary = database.summaryDao().month(month)
+        val total = database.marketplaceEstimateDao().totalForMonth(month)
         return MonthlyTotals(
             paidEbooks = summary?.paidUnitsEbook ?: 0.0,
             freeEbooks = summary?.freeUnitsEbook ?: 0.0,
             kenp = summary?.kenp ?: 0.0,
             royalties = royaltiesFor(month),
+            royaltyTotal = total.total.takeIf { total.rowCount > 0 },
         )
     }
 

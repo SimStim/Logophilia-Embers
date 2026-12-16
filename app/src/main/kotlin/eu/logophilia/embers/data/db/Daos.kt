@@ -36,6 +36,15 @@ data class RoyaltySplitRow(
     val pagesRead: Double,
 )
 
+/**
+ * The month's converted royalty total. [rowCount] distinguishes "no estimate
+ * for this month" from a genuine zero.
+ */
+data class RoyaltyTotalRow(
+    val total: Double,
+    val rowCount: Int,
+)
+
 /** One day's totals across every title and marketplace, used by Book trends. */
 data class DailyActivityRow(
     val date: String,
@@ -232,6 +241,35 @@ interface MarketplaceEstimateDao {
         """,
     )
     suspend fun splitForMonth(month: String): RoyaltySplitRow
+
+    /**
+     * The month's Total column, summed across marketplaces: KDP's own
+     * base-currency total including orders and KENP. [rowCount] is zero when
+     * the month has no estimate, so the caller can tell "missing" from "zero".
+     */
+    @Query(
+        """
+        SELECT COALESCE(SUM(amount), 0.0) AS total,
+               COUNT(*) AS rowCount
+        FROM marketplace_estimate_month
+        WHERE month = :month
+        """,
+    )
+    suspend fun totalForMonth(month: String): RoyaltyTotalRow
+
+    /**
+     * The base currency of the newest estimate on file. Used for the Detail
+     * note when the current or previous month has no estimate of its own.
+     */
+    @Query(
+        """
+        SELECT currency FROM marketplace_estimate_month
+        WHERE currency != ''
+        ORDER BY month DESC
+        LIMIT 1
+        """,
+    )
+    suspend fun latestCurrency(): String?
 
     /**
      * Rows written before the split columns existed have a nonzero total but

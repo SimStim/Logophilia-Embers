@@ -29,6 +29,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -215,11 +216,10 @@ private fun DetailOverview(
                     } else {
                         overview.current
                     },
-                    note = if (projectedSelected) {
-                        projectionNote(overview)
-                    } else {
-                        royaltyNote(overview)
-                    },
+                    notes = listOfNotNull(
+                        royaltyNote(overview.baseCurrency),
+                        if (projectedSelected) projectionNote(overview) else null,
+                    ),
                     projectedSelected = projectedSelected,
                     onProjectedSelectedChange = onProjectedSelectedChange,
                 )
@@ -234,7 +234,7 @@ private fun OverviewCard(
     currentMonth: YearMonth,
     previous: MonthlyTotals?,
     current: MonthlyTotals?,
-    note: String?,
+    notes: List<String>,
     projectedSelected: Boolean,
     onProjectedSelectedChange: (Boolean) -> Unit,
 ) {
@@ -306,12 +306,16 @@ private fun OverviewCard(
 
             RoyaltySection(previous = previous, current = current)
 
-            if (note != null) {
-                Text(
-                    text = note,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            if (notes.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    notes.forEach { note ->
+                        Text(
+                            text = note,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
     }
@@ -385,11 +389,15 @@ private fun StatValue(value: Double?, modifier: Modifier) {
 }
 
 @Composable
-private fun ChangeValue(ratio: Double?, modifier: Modifier = Modifier) {
+private fun ChangeValue(ratio: Double?, modifier: Modifier = Modifier, strong: Boolean = false) {
     Text(
         text = ratio?.let { formatPercent(it) } ?: "—",
         modifier = modifier,
-        style = tableRowText(),
+        style = if (strong) {
+            tableRowText().copy(fontWeight = FontWeight.SemiBold)
+        } else {
+            tableRowText()
+        },
         color = changeColor(ratio),
         textAlign = TextAlign.End,
         maxLines = 1,
@@ -399,16 +407,17 @@ private fun ChangeValue(ratio: Double?, modifier: Modifier = Modifier) {
 /**
  * KDP reports royalties in each marketplace's currency, so Royalties expands
  * to one indented line per currency. Amounts are never summed or converted;
- * each line carries its own month-on-month percentage.
+ * each line carries its own month-on-month percentage. The first line is the
+ * dashboard's own Total column, already converted to the account's base
+ * currency, so the two months can be compared as a single figure.
  */
 @Composable
 private fun RoyaltySection(previous: MonthlyTotals?, current: MonthlyTotals?) {
-    val currencies = royaltyCurrencies(previous, current)
-    Text(
-        text = stringResource(R.string.home_row_royalties),
-        style = tableRowText(),
-        color = MaterialTheme.colorScheme.onSurface,
+    TotalRoyaltyRow(
+        previous = previous?.royaltyTotal,
+        current = current?.royaltyTotal,
     )
+    val currencies = royaltyCurrencies(previous, current)
     if (currencies.isEmpty()) {
         CurrencyRow(code = null, previous = null, current = null)
     } else {
@@ -420,6 +429,46 @@ private fun RoyaltySection(previous: MonthlyTotals?, current: MonthlyTotals?) {
             )
         }
     }
+}
+
+/** The Royalties heading row: the base-currency total, set in a heavier face. */
+@Composable
+private fun TotalRoyaltyRow(previous: Double?, current: Double?) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.home_row_royalties),
+            modifier = Modifier.weight(LABEL_WEIGHT),
+            style = tableRowText().copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+        )
+        TotalValue(previous, Modifier.weight(MONTH_WEIGHT))
+        TotalValue(current, Modifier.weight(MONTH_WEIGHT))
+        ChangeValue(
+            ratio = ratioOf(previous, current),
+            modifier = Modifier.weight(CHANGE_WEIGHT),
+            strong = true,
+        )
+    }
+}
+
+@Composable
+private fun TotalValue(value: Double?, modifier: Modifier) {
+    Text(
+        text = value?.let(::formatMoney) ?: "—",
+        modifier = modifier,
+        style = tableRowText().copy(fontWeight = FontWeight.SemiBold),
+        color = if (value == null) {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        textAlign = TextAlign.End,
+        maxLines = 1,
+    )
 }
 
 @Composable
@@ -473,12 +522,8 @@ private fun changeColor(ratio: Double?): Color {
 }
 
 @Composable
-private fun royaltyNote(overview: MonthlyOverview): String? =
-    if (royaltyCurrencies(overview.previous, overview.current).size > 1) {
-        stringResource(R.string.home_royalty_note)
-    } else {
-        null
-    }
+private fun royaltyNote(baseCurrency: String?): String? =
+    baseCurrency?.let { stringResource(R.string.home_royalty_total_note, it) }
 
 @Composable
 private fun projectionNote(overview: MonthlyOverview): String? {
@@ -542,12 +587,14 @@ private fun previewOverview(
         freeEbooks = free.first,
         kenp = kenp.first,
         royalties = royalties.first,
+        royaltyTotal = 71.25,
     )
     val previousTotals = MonthlyTotals(
         paidEbooks = paid.second,
         freeEbooks = free.second,
         kenp = kenp.second,
         royalties = royalties.second,
+        royaltyTotal = 118.40,
     )
     return MonthlyOverview(
         currentMonth = currentMonth,
@@ -558,6 +605,7 @@ private fun previewOverview(
         previousEstimate = previousTotals.projectedTo(previousMonth, previousMonth.lengthOfMonth()),
         currentDaysCovered = daysCovered,
         previousDaysCovered = previousMonth.lengthOfMonth(),
+        baseCurrency = "USD",
     )
 }
 

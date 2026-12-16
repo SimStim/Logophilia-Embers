@@ -100,6 +100,7 @@ class HomeMathTest {
             freeEbooks = 38.0,
             kenp = 1441.0,
             royalties = mapOf("USD" to 6.88, "GBP" to 0.27),
+            royaltyTotal = 14.34,
         )
 
         val estimate = partial.projectedTo(december, daysCovered = 13)!!
@@ -109,6 +110,7 @@ class HomeMathTest {
         assertEquals(3436.231, estimate.kenp, 0.001)
         assertEquals(16.406, estimate.royalties.getValue("USD"), 0.001)
         assertEquals(0.644, estimate.royalties.getValue("GBP"), 0.001)
+        assertEquals(34.196, estimate.royaltyTotal!!, 0.001)
     }
 
     @Test
