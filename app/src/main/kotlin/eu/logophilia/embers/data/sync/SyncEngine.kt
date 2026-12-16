@@ -59,10 +59,11 @@ sealed interface SyncOutcome {
  * The cursor is persisted after each window so a killed process resumes where
  * it stopped instead of restarting.
  *
- * Later syncs walk forward from the newest stored day, requesting today again
- * and only the days that are missing. Each day is fetched one last time when
- * it is old enough to be final. The monthly report is seeded for the same
- * history in calendar-year chunks, then refreshed daily.
+ * Later syncs walk forward from the daily Log workbook markers: today is
+ * always fetched, any recent day without a post-end finalized marker is fetched
+ * too, and each day is fetched one last time when it is old enough to settle.
+ * The monthly report is seeded for the same history in calendar-year chunks,
+ * then refreshed daily.
  */
 class SyncEngine(
     private val repository: EmbersRepository,
@@ -758,12 +759,23 @@ class SyncEngine(
 
     private suspend fun walkForward(initial: SyncStateEntity, today: LocalDate): Pair<SyncStateEntity, Int> {
         var state = initial
-        val cursor = SyncPlanner.incrementalStart(
-            newest = state.newestDayFetched?.let(LocalDate::parse),
+        val states = repository.logDayStates()
+        val finalized = states
+            .mapNotNull { row ->
+                row.finalizedAt?.let { runCatching { LocalDate.parse(row.date) }.getOrNull() }
+            }
+            .toSet()
+        val settled = states
+            .mapNotNull { row ->
+                row.settledAt?.let { runCatching { LocalDate.parse(row.date) }.getOrNull() }
+            }
+            .toSet()
+        val ranges = planLogDays(
             today = today,
+            oldest = state.oldestDayFetched?.let(LocalDate::parse),
+            finalizedDays = finalized,
+            settledDays = settled,
         )
-
-        val ranges = SyncPlanner.windows(cursor, today)
 
         ranges.forEachIndexed { index, range ->
             currentCoroutineContext().ensureActive()
@@ -789,12 +801,11 @@ class SyncEngine(
                 end = end,
             )
             repository.ingest(bytes.inputStream())
+            markLogDaysFetched(start, end, today, clock.millis())
 
-            val next = end.plusDays(1)
-            val done = next.isAfter(today)
             state = state.copy(
-                backfillNext = if (done) null else next.toString(),
-                backfillComplete = state.backfillComplete || done,
+                backfillNext = null,
+                backfillComplete = true,
                 oldestDayFetched = earliest(state.oldestDayFetched, start.toString()),
                 newestDayFetched = latest(state.newestDayFetched, end.toString()),
             )
@@ -845,6 +856,7 @@ class SyncEngine(
                 return state to windows
             }
 
+            markLogDaysFetched(start, end, today, clock.millis())
             state = state.copy(
                 oldestDayFetched = earliest(state.oldestDayFetched, start.toString()),
                 newestDayFetched = latest(state.newestDayFetched, end.toString()),
@@ -916,11 +928,34 @@ class SyncEngine(
                 end = end,
             )
             repository.ingest(bytes.inputStream())
+            markLogDaysFetched(start, end, today, clock.millis())
 
             state = state.copy(dailySettledThrough = end.toString())
             stateDao.save(state)
         }
         return state to ranges.size
+    }
+
+    /**
+     * Records the Log workbook fetch markers for a successfully ingested DAY
+     * range. A past day is finalized because the request ran after that day
+     * ended; today stays unfinalized so the next sync checks it again. Days at
+     * or before the settlement cutoff are also marked settled.
+     */
+    private suspend fun markLogDaysFetched(
+        start: LocalDate,
+        end: LocalDate,
+        today: LocalDate,
+        at: Long,
+    ) {
+        val settleThrough = SettlementPolicy.settledThrough(today)
+        repository.markLogDaysFetched(
+            start = start,
+            end = end,
+            at = at,
+            finalized = { date -> date.isBefore(today) },
+            settled = { date -> !date.isAfter(settleThrough) },
+        )
     }
 
     private fun today(): LocalDate = LocalDate.now(clock.withZone(ZONE))

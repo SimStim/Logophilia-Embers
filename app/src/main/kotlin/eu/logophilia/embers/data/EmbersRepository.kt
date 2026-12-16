@@ -3,6 +3,7 @@ package eu.logophilia.embers.data
 import eu.logophilia.embers.data.db.DayTitleRow
 import eu.logophilia.embers.data.db.EmbersDatabase
 import eu.logophilia.embers.data.db.EstimateMonthStateEntity
+import eu.logophilia.embers.data.db.LogDayStateEntity
 import eu.logophilia.embers.data.db.RoyaltyDayStateEntity
 import eu.logophilia.embers.data.db.TitleBsrEntity
 import eu.logophilia.embers.data.kdp.ParsedEstimateReport
@@ -186,6 +187,43 @@ class EmbersRepository(val database: EmbersDatabase) {
         database.marketplaceEstimateDayDao().datesWithRows()
             .mapNotNull { date -> runCatching { LocalDate.parse(date) }.getOrNull() }
             .toSet()
+
+    /** Per-day fetch markers for the daily Log workbook series. */
+    suspend fun logDayStates(): List<LogDayStateEntity> =
+        database.logDayStateDao().all()
+
+    /**
+     * Records a successful Log workbook request for every day in the fetched
+     * range. Finalisation and settlement are monotonic: a later routine fetch
+     * of a day must not clear an earlier marker. The activity and order-royalty
+     * rows themselves are never deleted here.
+     */
+    suspend fun markLogDaysFetched(
+        start: LocalDate,
+        end: LocalDate,
+        at: Long,
+        finalized: (LocalDate) -> Boolean,
+        settled: (LocalDate) -> Boolean,
+    ) {
+        val existing = database.logDayStateDao().all().associateBy { it.date }
+        val rows = buildList {
+            var date = start
+            while (!date.isAfter(end)) {
+                val key = date.toString()
+                val previous = existing[key]
+                add(
+                    LogDayStateEntity(
+                        date = key,
+                        fetchedAt = at,
+                        finalizedAt = previous?.finalizedAt ?: at.takeIf { finalized(date) },
+                        settledAt = previous?.settledAt ?: at.takeIf { settled(date) },
+                    ),
+                )
+                date = date.plusDays(1)
+            }
+        }
+        if (rows.isNotEmpty()) database.logDayStateDao().upsert(rows)
+    }
 
     /** Per-day fetch markers for the daily royalty series. */
     suspend fun royaltyDayStates(): List<RoyaltyDayStateEntity> =

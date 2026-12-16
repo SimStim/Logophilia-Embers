@@ -43,20 +43,6 @@ object SyncPlanner {
     }
 
     /**
-     * Where a routine sync resumes: the day after the newest stored day.
-     *
-     * Today is always requested, even when it is already stored, because a
-     * day's orders keep arriving until it is over. Past days are requested
-     * only when they are missing: there is no overlap, so a sync that already
-     * has yesterday does not download yesterday again. A gap of several
-     * missing days is filled window by window.
-     */
-    fun incrementalStart(newest: LocalDate?, today: LocalDate): LocalDate {
-        val next = newest?.plusDays(1) ?: today
-        return next.coerceAtMost(today)
-    }
-
-    /**
      * The ranges whose daily report still needs its one final fetch.
      *
      * [dailySettledThrough] is the newest day already settled and [oldest] is

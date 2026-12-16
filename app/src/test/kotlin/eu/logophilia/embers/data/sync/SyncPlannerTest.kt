@@ -2,7 +2,6 @@ package eu.logophilia.embers.data.sync
 
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -71,41 +70,6 @@ class SyncPlannerTest {
                 LocalDate.of(2026, 12, 12),
             ).isEmpty(),
         )
-    }
-
-    @Test
-    fun `incremental start asks for today when today is already stored`() {
-        val today = LocalDate.of(2026, 12, 13)
-        assertEquals(today, SyncPlanner.incrementalStart(today, today))
-    }
-
-    @Test
-    fun `incremental start asks for today when yesterday is stored`() {
-        val today = LocalDate.of(2026, 12, 13)
-        assertEquals(today, SyncPlanner.incrementalStart(today.minusDays(1), today))
-    }
-
-    @Test
-    fun `incremental start with nothing stored asks for today`() {
-        val today = LocalDate.of(2026, 12, 13)
-        assertEquals(today, SyncPlanner.incrementalStart(null, today))
-    }
-
-    @Test
-    fun `incremental start reaches back across a long gap`() {
-        val today = LocalDate.of(2026, 12, 13)
-        val newest = today.minusDays(30)
-        assertEquals(
-            newest.plusDays(1),
-            SyncPlanner.incrementalStart(newest, today),
-        )
-    }
-
-    @Test
-    fun `incremental start never goes into the future`() {
-        val today = LocalDate.of(2026, 12, 13)
-        val start = SyncPlanner.incrementalStart(today.plusDays(5), today)
-        assertFalse(start.isAfter(today))
     }
 
     @Test

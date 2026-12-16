@@ -328,6 +328,23 @@ data class EstimateMonthStateEntity(
 )
 
 /**
+ * Per-day progress for the daily Log workbooks (orders, KENP and order
+ * royalties in [ActivityDayEntity] and [RoyaltyDayEntity]).
+ *
+ * [finalizedAt] is set after the first successful DAY fetch that ran once the
+ * day was over; fetching today leaves it null so the next sync fetches the day
+ * again. [settledAt] is set after the one fetch at the 65-day cutoff. The
+ * workbook rows themselves are kept after both markers.
+ */
+@Entity(tableName = "log_day_state")
+data class LogDayStateEntity(
+    @PrimaryKey val date: String,
+    val fetchedAt: Long = 0L,
+    val finalizedAt: Long? = null,
+    val settledAt: Long? = null,
+)
+
+/**
  * Per-day progress for the daily royalty series.
  *
  * [finalizedAt] is set after the first successful request that ran once the day

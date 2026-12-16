@@ -1086,6 +1086,21 @@ settled.
 The state row records progress only. The marketplace rows are kept after both
 markers, so settled days remain available to the Day card.
 
+`log_day_state` — per-day progress for the daily Log workbooks (orders, KENP
+and order royalties). Room v16 adds it via `MIGRATION_15_16`; the table starts
+empty so the next sync checks the recent unfinalized window once.
+
+| column | type | notes |
+|---|---|---|
+| `date` | TEXT PK | `YYYY-MM-DD` |
+| `fetchedAt` | INTEGER | epoch ms of the last successful DAY request covering the day |
+| `finalizedAt` | INTEGER | epoch ms of the post-end fetch; null until fetched once after the day ended |
+| `settledAt` | INTEGER | epoch ms of the 65-day settlement fetch; null until settled |
+
+The workbook rows in `activity_day` and `royalty_day` are kept after both
+markers; the markers exist so a finalized day is not requested again until its
+settlement.
+
 ### 3.6 Best paid and free Sales Rank
 
 `title_bsr` — one row per ASIN, refreshed by the sync from Author Central:
@@ -1201,19 +1216,26 @@ at once, because the failure does not arm the cooldown.
   the walk early. That is the accepted "until no data found" heuristic; it can be
   revisited if a real account ever hits it.
 
-Once the backfill is complete, later syncs walk **forward** from
-`min(newestDayFetched + 1 day, today)`. Today is always requested, even when it
-is already stored, because its orders keep arriving until the day is over. Past
-days are requested only when they are missing: there is no overlap, so a sync
-that already has yesterday does not download it again, and a gap is filled window
-by window. Both directions split at **90 days inclusive**, the API limit.
+Once the backfill is complete, later syncs walk **forward** using the
+`log_day_state` per-day markers. Today is always requested, even when it is
+already stored, because its orders, KENP and order royalties keep arriving until
+the day is over. Every day in the recent window after the settlement cutoff
+(`SettlementPolicy.settledThrough(today) + 1` through yesterday) that has no
+finalized marker is also requested, grouped into contiguous ranges. A day gets
+its finalized marker only after a successful fetch that ran once the day was
+over, so a fetch made during the day leaves it unmarked; a marked day is not
+requested again until settlement. A gap of several unsynced days is therefore
+filled over the whole unmarked window, not only from the newest stored day.
+Today's fetch leaves today unmarked so the next sync checks it again. Both
+directions split at **90 days inclusive**, the API limit.
 
 A day gets one final fetch when it is **65 days old**. The engine stores
 `dailySettledThrough` in `sync_state`, starts at the oldest fetched day on the
 first run, fetches the settled range in 90-day DAY windows, and advances the
-watermark after each window, so a killed run resumes at the next window. Days
-newer than the cutoff keep the value they had while current; that is the accepted
-temporary inaccuracy.
+watermark after each window, so a killed run resumes at the next window. The
+same fetch sets the day's `settledAt` marker in `log_day_state`. Days newer than
+the cutoff keep the value they had while current until their post-end fetch; that
+is the accepted temporary inaccuracy.
 
 **Step B — monthly seed (once, then refreshed when older than a day).**
 
@@ -2026,8 +2048,12 @@ JVM:
   KENP `-01` normalisation, no placeholder values, plus a full 90-day DAY window.
   Reads `app/src/test/resources/seed/` and skips when it is absent.
 - `SyncPlannerTest` — 90-day forward windows, 90-vs-91 edge, single day,
-  backwards windows clamped at the 2007 safety stop, incremental start (today
-  always requested, no overlap), settlement windows and long-gap resume.
+  backwards windows clamped at the 2007 safety stop, settlement windows and
+  long-gap resume.
+- `LogDayPlannerTest` — today always fetched, finalized days skipped,
+  unfinalized and missing recent days grouped into ranges across skipped syncs,
+  settlement-cutoff boundary, oldest-day bound, settled-day skip, empty account
+  and the 90-day request cap.
 - `SettlementPolicyTest` — the 65-day day cutoff and the month-end + 65-day
   settlement boundary.
 - `EstimatePlannerTest` — only the current month gets per-storefront title
@@ -3151,3 +3177,30 @@ context does not have to rediscover them.
   values map forward (HOME_DETAIL/HOME_VISUAL to the Month views, removed
   SYNC/SETTINGS values to Month Detail). Added `DefaultViewTest`; unit tests,
   lint and the debug build pass.
+
+**Log workbook per-day fetch markers (2026-12-16)**
+
+- The daily Log workbook import now follows the same per-day marker workflow as
+  the daily royalty snapshots. Room v16 adds `log_day_state` via
+  `MIGRATION_15_16` (`LogDayStateEntity`, `LogDayStateDao`), with monotonic
+  `fetchedAt` / `finalizedAt` / `settledAt` markers written by
+  `EmbersRepository.markLogDaysFetched`.
+- Replaced `SyncPlanner.incrementalStart` with `planLogDays`: today is always
+  requested, and every day after `SettlementPolicy.settledThrough(today)` that
+  has no finalized marker is requested too, grouped into contiguous ranges of at
+  most 90 days. A fetch during the day leaves that day unfinalized, so the next
+  sync checks it again; once finalized it is skipped until the 65-day settlement
+  pass. The same fetch marks days at or before the cutoff settled.
+- `walkForward` plans from the markers instead of `newestDayFetched`;
+  `walkBackward` and `settleDays` write the same markers for their fetched
+  ranges. `newestDayFetched` still tracks coverage for the monthly projection.
+- Added `LogDayPlannerTest`; removed the obsolete `incrementalStart` tests from
+  `SyncPlannerTest`. Unit tests, lint, debug build and AndroidTest compilation
+  pass.
+- Emulator verification: v15→v16 migrated in place with an empty marker table;
+  the next live sync downloaded the 65-day recent window
+  (`day-2026-10-13-2026-12-16.xlsx`), marked Oct 13–Dec 15 finalized, left
+  Dec 16 unfinalized, and filled Dec 16's missing KENP (47 pages, new book
+  `B0GYGDPCRQ`) so the Day card now shows WED `47` with royalties `0.27` and
+  `activity_day` covers 617 days, matching `marketplace_estimate_day`.
+  `royalty_day_state` was untouched apart from its normal Dec 16 fetched marker.

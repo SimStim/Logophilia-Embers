@@ -70,7 +70,10 @@ complete history.
   first, one day at a time: today
   every sync, yesterday once more as a final value, missing days backfilled
   newest-first but never further back than 65 days (the same settlement cutoff),
-  and each day settled after 65 days while its daily rows remain.
+  and each day settled after 65 days while its daily rows remain. The Log
+  workbook days follow the same marker rule: today is always fetched, any recent
+  day not yet fetched after it ended is fetched next, and a marked day is left
+  alone until the 65-day settlement pass.
   Monthly marketplace totals are summed locally from those daily rows instead of
   being fetched as a monthly aggregate, and the Month Detail tables sum the daily
   activity and royalty rows directly. The current month's per-storefront title
@@ -165,8 +168,9 @@ Use the **Android 36** system image. The Android 37 image crashes on this machin
    history (about two minutes here; this account's data begins in August 2024).
    A publication gap longer than 90 days before the first sale would end the walk
    early.
-3. Later syncs fetch today and any missing days, then re-fetch each day once when
-   it is 65 days old. Sync now is disabled on mobile data; use an unmetered
+3. Later syncs always fetch today and any recent day not yet fetched after it
+   ended (back to the 65-day settlement cutoff), then re-fetch each day once
+   when it is 65 days old. Sync now is disabled on mobile data; use an unmetered
    connection.
 
 When the first sync finishes, Month opens in **Detail** with the monthly tables

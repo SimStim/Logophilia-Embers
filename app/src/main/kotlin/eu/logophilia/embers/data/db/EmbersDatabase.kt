@@ -25,8 +25,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SyncStateEntity::class,
         EstimateMonthStateEntity::class,
         RoyaltyDayStateEntity::class,
+        LogDayStateEntity::class,
     ],
-    version = 15,
+    version = 16,
     exportSchema = true,
 )
 abstract class EmbersDatabase : RoomDatabase() {
@@ -43,6 +44,7 @@ abstract class EmbersDatabase : RoomDatabase() {
     abstract fun syncStateDao(): SyncStateDao
     abstract fun estimateMonthStateDao(): EstimateMonthStateDao
     abstract fun royaltyDayStateDao(): RoyaltyDayStateDao
+    abstract fun logDayStateDao(): LogDayStateDao
 
     companion object {
         private const val NAME = "embers.db"
@@ -447,6 +449,27 @@ abstract class EmbersDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Version 16 adds per-day Log workbook fetch markers. The table starts
+         * empty: the next sync checks the recent unfinalized window once, then
+         * each day is left alone until the 65-day settlement pass.
+         */
+        val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `log_day_state` (
+                        `date` TEXT NOT NULL,
+                        `fetchedAt` INTEGER NOT NULL,
+                        `finalizedAt` INTEGER,
+                        `settledAt` INTEGER,
+                        PRIMARY KEY(`date`)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
         fun build(context: Context): EmbersDatabase =
             Room.databaseBuilder(context.applicationContext, EmbersDatabase::class.java, NAME)
                 .addMigrations(
@@ -464,6 +487,7 @@ abstract class EmbersDatabase : RoomDatabase() {
                     MIGRATION_12_13,
                     MIGRATION_13_14,
                     MIGRATION_14_15,
+                    MIGRATION_15_16,
                 )
                 .build()
     }
