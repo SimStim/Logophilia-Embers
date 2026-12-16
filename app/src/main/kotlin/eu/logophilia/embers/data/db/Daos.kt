@@ -195,6 +195,10 @@ interface MarketplaceEstimateDao {
     @Query("SELECT COUNT(*) FROM marketplace_estimate_month WHERE month = :month")
     suspend fun countForMonth(month: String): Int
 
+    /** Months that already have a stored marketplace snapshot. */
+    @Query("SELECT DISTINCT month FROM marketplace_estimate_month")
+    suspend fun monthsWithRows(): List<String>
+
     @Query("SELECT COALESCE(MAX(updatedAt), 0) FROM marketplace_estimate_month")
     fun observeLastUpdate(): Flow<Long>
 
@@ -454,4 +458,13 @@ interface SyncStateDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun save(state: SyncStateEntity)
+}
+
+@Dao
+interface EstimateMonthStateDao {
+    @Query("SELECT month FROM estimate_month_state WHERE settledAt IS NOT NULL")
+    suspend fun settledMonths(): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun save(state: EstimateMonthStateEntity)
 }

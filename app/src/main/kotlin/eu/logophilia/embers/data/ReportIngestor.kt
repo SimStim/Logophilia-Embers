@@ -51,7 +51,10 @@ class ReportIngestor(private val db: EmbersDatabase) {
         kenpRate: Double = 1.0,
     ): ParsedEstimateReport = withContext(Dispatchers.IO) {
         val report = estimateParser.parse(month, body, fallbackCurrency, kenpRate)
-        if (report.currency.isBlank()) return@withContext report
+        // A blank currency or an empty row set is an error page or an empty
+        // response, not a month that became empty. Do not delete the stored
+        // rows for it: the next sync retries the request.
+        if (report.currency.isBlank() || report.rows.isEmpty()) return@withContext report
 
         val now = System.currentTimeMillis()
         val rows = report.rows.map { row ->
@@ -86,7 +89,9 @@ class ReportIngestor(private val db: EmbersDatabase) {
         fallbackCurrency: String? = null,
     ): ParsedMarketplaceEstimateReport = withContext(Dispatchers.IO) {
         val report = marketplaceEstimateParser.parse(month, body, fallbackCurrency)
-        if (report.currency.isBlank()) return@withContext report
+        // Same guard as the title estimates: an empty report must not wipe a
+        // month that already has rows.
+        if (report.currency.isBlank() || report.rows.isEmpty()) return@withContext report
 
         val now = System.currentTimeMillis()
         val rows = report.rows.map { row ->

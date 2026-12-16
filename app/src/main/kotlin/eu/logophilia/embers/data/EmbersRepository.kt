@@ -2,6 +2,7 @@ package eu.logophilia.embers.data
 
 import eu.logophilia.embers.data.db.DayTitleRow
 import eu.logophilia.embers.data.db.EmbersDatabase
+import eu.logophilia.embers.data.db.EstimateMonthStateEntity
 import eu.logophilia.embers.data.db.TitleBsrEntity
 import eu.logophilia.embers.data.kdp.ParsedEstimateReport
 import eu.logophilia.embers.data.kdp.ParsedMarketplaceEstimateReport
@@ -114,6 +115,18 @@ class EmbersRepository(val database: EmbersDatabase) {
     /** True when this storefront's rows were already committed for the month. */
     suspend fun hasTitleMarketplaceEstimate(month: String, marketplace: String): Boolean =
         database.titleMarketplaceEstimateDao().countForMarketplace(month, marketplace) > 0
+
+    /** Months that already have a stored marketplace snapshot. */
+    suspend fun monthsWithMarketplaceEstimates(): Set<String> =
+        database.marketplaceEstimateDao().monthsWithRows().toSet()
+
+    /** Months whose royalty estimates have already been fetched for the last time. */
+    suspend fun settledEstimateMonths(): Set<String> =
+        database.estimateMonthStateDao().settledMonths().toSet()
+
+    /** Marks a month's final values as stored, so settlement never fetches it again. */
+    suspend fun markEstimateSettled(month: String, at: Long) =
+        database.estimateMonthStateDao().save(EstimateMonthStateEntity(month, at))
 
     /** Storefronts the month's marketplace overview reported, including zero rows. */
     suspend fun marketplaceNamesForMonth(month: String): List<String> =

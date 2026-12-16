@@ -2,6 +2,7 @@ package eu.logophilia.embers.data.db
 
 import androidx.room.Entity
 import androidx.room.Index
+import androidx.room.PrimaryKey
 
 /**
  * Daily grain. One row per title, marketplace and day. Orders and KENP are
@@ -248,7 +249,24 @@ data class SyncStateEntity(
     val newestDayFetched: String? = null,
     val backfillComplete: Boolean = false,
     val backfillNext: String? = null,
+    /**
+     * The newest day whose report has had its final fetch. Null means the
+     * history has not been settled yet; the first pass starts at
+     * [oldestDayFetched].
+     */
+    val dailySettledThrough: String? = null,
     val monthlySeedDone: Boolean = false,
     val lastMonthlySyncAt: Long? = null,
     val schemaVersion: Int = 1,
+)
+
+/**
+ * Per-month settlement state for royalty estimates. A month is settled once
+ * KDP's values are final and its marketplace overview has been fetched one
+ * last time. Months absent from this table are unsettled.
+ */
+@Entity(tableName = "estimate_month_state")
+data class EstimateMonthStateEntity(
+    @PrimaryKey val month: String,
+    val settledAt: Long? = null,
 )

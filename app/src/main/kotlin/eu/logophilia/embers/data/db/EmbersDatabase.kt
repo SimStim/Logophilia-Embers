@@ -21,8 +21,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TitleEntity::class,
         TitleBsrEntity::class,
         SyncStateEntity::class,
+        EstimateMonthStateEntity::class,
     ],
-    version = 8,
+    version = 10,
     exportSchema = true,
 )
 abstract class EmbersDatabase : RoomDatabase() {
@@ -35,6 +36,7 @@ abstract class EmbersDatabase : RoomDatabase() {
     abstract fun titleDao(): TitleDao
     abstract fun titleBsrDao(): TitleBsrDao
     abstract fun syncStateDao(): SyncStateDao
+    abstract fun estimateMonthStateDao(): EstimateMonthStateDao
 
     companion object {
         private const val NAME = "embers.db"
@@ -212,6 +214,96 @@ abstract class EmbersDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Version 10 adds the daily settlement watermark and the per-month
+         * estimate settlement table. Both start empty: the next sync performs
+         * the one-time final pass over the history already stored.
+         */
+        val MIGRATION_8_10 = object : Migration(8, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `sync_state` " +
+                        "ADD COLUMN `dailySettledThrough` TEXT",
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `estimate_month_state` (
+                        `month` TEXT NOT NULL,
+                        `settledAt` INTEGER,
+                        PRIMARY KEY(`month`)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
+        /**
+         * Version 9 was built once by an abandoned revision and left a
+         * `lastEstimateFetchAt` gate column behind. A database from that build
+         * must still open, so its sync state is copied into the current shape
+         * and the gate column is dropped. Nothing is lost: the gate timestamp
+         * only controlled an estimate refresh that no longer exists.
+         *
+         * A version 9 database without that column is upgraded in place.
+         */
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val columns = mutableSetOf<String>()
+                db.query("PRAGMA table_info(`sync_state`)").use { cursor ->
+                    val name = cursor.getColumnIndexOrThrow("name")
+                    while (cursor.moveToNext()) columns += cursor.getString(name)
+                }
+
+                if ("lastEstimateFetchAt" in columns) {
+                    val watermark =
+                        if ("dailySettledThrough" in columns) "`dailySettledThrough`" else "NULL"
+                    db.execSQL(
+                        """
+                        CREATE TABLE `sync_state_new` (
+                            `id` INTEGER NOT NULL,
+                            `lastSyncAt` INTEGER,
+                            `lastSyncDurationMs` INTEGER NOT NULL,
+                            `oldestDayFetched` TEXT,
+                            `newestDayFetched` TEXT,
+                            `backfillComplete` INTEGER NOT NULL,
+                            `backfillNext` TEXT,
+                            `dailySettledThrough` TEXT,
+                            `monthlySeedDone` INTEGER NOT NULL,
+                            `lastMonthlySyncAt` INTEGER,
+                            `schemaVersion` INTEGER NOT NULL,
+                            PRIMARY KEY(`id`)
+                        )
+                        """.trimIndent(),
+                    )
+                    db.execSQL(
+                        """
+                        INSERT INTO `sync_state_new` (
+                            `id`, `lastSyncAt`, `lastSyncDurationMs`,
+                            `oldestDayFetched`, `newestDayFetched`,
+                            `backfillComplete`, `backfillNext`,
+                            `dailySettledThrough`, `monthlySeedDone`,
+                            `lastMonthlySyncAt`, `schemaVersion`
+                        )
+                        SELECT
+                            `id`, `lastSyncAt`, `lastSyncDurationMs`,
+                            `oldestDayFetched`, `newestDayFetched`,
+                            `backfillComplete`, `backfillNext`,
+                            $watermark, `monthlySeedDone`,
+                            `lastMonthlySyncAt`, `schemaVersion`
+                        FROM `sync_state`
+                        """.trimIndent(),
+                    )
+                    db.execSQL("DROP TABLE `sync_state`")
+                    db.execSQL("ALTER TABLE `sync_state_new` RENAME TO `sync_state`")
+                } else if ("dailySettledThrough" !in columns) {
+                    db.execSQL(
+                        "ALTER TABLE `sync_state` " +
+                            "ADD COLUMN `dailySettledThrough` TEXT",
+                    )
+                }
+            }
+        }
+
         fun build(context: Context): EmbersDatabase =
             Room.databaseBuilder(context.applicationContext, EmbersDatabase::class.java, NAME)
                 .addMigrations(
@@ -222,6 +314,8 @@ abstract class EmbersDatabase : RoomDatabase() {
                     MIGRATION_5_6,
                     MIGRATION_6_7,
                     MIGRATION_7_8,
+                    MIGRATION_8_10,
+                    MIGRATION_9_10,
                 )
                 .build()
     }

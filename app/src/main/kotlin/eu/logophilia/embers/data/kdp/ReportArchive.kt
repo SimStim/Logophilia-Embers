@@ -21,7 +21,7 @@ import kotlinx.coroutines.withContext
  * Estimates are monthly and immutable once KDP finalises them, so the presence
  * of a month's JSON is also the "already downloaded" marker. Order workbooks
  * are kept per requested range and overwritten when the same range is fetched
- * again (the routine sync re-reads the current month).
+ * again (the routine sync re-reads today).
  */
 class ReportArchive(root: File) {
 

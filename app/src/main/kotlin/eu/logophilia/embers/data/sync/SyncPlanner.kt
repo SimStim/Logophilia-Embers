@@ -9,7 +9,6 @@ import java.time.LocalDate
 object SyncPlanner {
 
     const val WINDOW_DAYS = 90L
-    const val OVERLAP_DAYS = 7L
 
     /**
      * KDP opened in 2007. This is only a safety stop so a malformed response
@@ -44,12 +43,34 @@ object SyncPlanner {
     }
 
     /**
-     * Where to resume after a completed backfill: continue after the newest
-     * stored day, but always re-read the last [OVERLAP_DAYS] so revisions land.
-     * If the gap is longer than the overlap, the earlier date wins.
+     * Where a routine sync resumes: the day after the newest stored day.
+     *
+     * Today is always requested, even when it is already stored, because a
+     * day's orders keep arriving until it is over. Past days are requested
+     * only when they are missing: there is no overlap, so a sync that already
+     * has yesterday does not download yesterday again. A gap of several
+     * missing days is filled window by window.
      */
     fun incrementalStart(newest: LocalDate?, today: LocalDate): LocalDate {
-        val resume = newest?.plusDays(1) ?: today.minusDays(OVERLAP_DAYS)
-        return minOf(resume, today.minusDays(OVERLAP_DAYS)).coerceAtMost(today)
+        val next = newest?.plusDays(1) ?: today
+        return next.coerceAtMost(today)
+    }
+
+    /**
+     * The ranges whose daily report still needs its one final fetch.
+     *
+     * [dailySettledThrough] is the newest day already settled and [oldest] is
+     * the first day the app has fetched. A null watermark means the history
+     * has never been settled, so the pass starts at [oldest]. Nothing is
+     * returned until a day is [SettlementPolicy.SETTLE_AFTER_DAYS] old.
+     */
+    fun settlementWindows(
+        dailySettledThrough: LocalDate?,
+        oldest: LocalDate?,
+        today: LocalDate,
+    ): List<ClosedRange<LocalDate>> {
+        val settleThrough = SettlementPolicy.settledThrough(today)
+        val from = dailySettledThrough?.plusDays(1) ?: oldest ?: return emptyList()
+        return windows(from, settleThrough)
     }
 }

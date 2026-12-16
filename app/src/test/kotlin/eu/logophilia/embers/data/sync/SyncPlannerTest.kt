@@ -74,12 +74,21 @@ class SyncPlannerTest {
     }
 
     @Test
-    fun `incremental start re-reads the overlap`() {
+    fun `incremental start asks for today when today is already stored`() {
         val today = LocalDate.of(2026, 12, 13)
-        assertEquals(
-            today.minusDays(7),
-            SyncPlanner.incrementalStart(today, today),
-        )
+        assertEquals(today, SyncPlanner.incrementalStart(today, today))
+    }
+
+    @Test
+    fun `incremental start asks for today when yesterday is stored`() {
+        val today = LocalDate.of(2026, 12, 13)
+        assertEquals(today, SyncPlanner.incrementalStart(today.minusDays(1), today))
+    }
+
+    @Test
+    fun `incremental start with nothing stored asks for today`() {
+        val today = LocalDate.of(2026, 12, 13)
+        assertEquals(today, SyncPlanner.incrementalStart(null, today))
     }
 
     @Test
@@ -158,5 +167,57 @@ class SyncPlannerTest {
 
         assertTrue(end.isBefore(SyncPlanner.EARLIEST))
         assertTrue("a 20-year history should need many windows", windows > 80)
+    }
+
+    @Test
+    fun `settlement covers the whole history when it was never settled`() {
+        val today = LocalDate.of(2026, 12, 13)
+        val oldest = LocalDate.of(2024, 8, 2)
+        val windows = SyncPlanner.settlementWindows(null, oldest, today)
+
+        assertEquals(oldest, windows.first().start)
+        assertEquals(today.minusDays(65), windows.last().endInclusive)
+        for (window in windows) {
+            val days = window.endInclusive.toEpochDay() - window.start.toEpochDay() + 1
+            assertTrue("window $window has $days days", days in 1..90)
+        }
+    }
+
+    @Test
+    fun `settlement resumes after the watermark`() {
+        val today = LocalDate.of(2026, 12, 13)
+        val watermark = today.minusDays(70)
+        val window = SyncPlanner.settlementWindows(
+            dailySettledThrough = watermark,
+            oldest = LocalDate.of(2024, 8, 2),
+            today = today,
+        ).single()
+
+        assertEquals(watermark.plusDays(1), window.start)
+        assertEquals(today.minusDays(65), window.endInclusive)
+    }
+
+    @Test
+    fun `settlement does nothing when the watermark has reached the cutoff`() {
+        val today = LocalDate.of(2026, 12, 13)
+        assertTrue(
+            SyncPlanner.settlementWindows(
+                dailySettledThrough = today.minusDays(65),
+                oldest = LocalDate.of(2024, 8, 2),
+                today = today,
+            ).isEmpty(),
+        )
+    }
+
+    @Test
+    fun `settlement does nothing before a day is old enough`() {
+        val today = LocalDate.of(2026, 12, 13)
+        assertTrue(
+            SyncPlanner.settlementWindows(
+                dailySettledThrough = null,
+                oldest = today.minusDays(10),
+                today = today,
+            ).isEmpty(),
+        )
     }
 }
