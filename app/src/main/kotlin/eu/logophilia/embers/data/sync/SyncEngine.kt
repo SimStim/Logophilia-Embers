@@ -933,9 +933,8 @@ class SyncEngine(
 
     companion object {
         val ZONE: ZoneId = ZoneId.of("America/Los_Angeles")
-        // TEMP TEST: the production value is 10 minutes. One minute lets the
-        // login/session trace exercise a sync on every launch during testing.
-        const val MIN_INTERVAL_MS = 60_000L
+        /** Ten minutes between successful syncs. */
+        const val MIN_INTERVAL_MS = 10L * 60L * 1000L
         private const val DAY_MS = 24L * 60L * 60L * 1000L
         private const val MONTH_CHUNK_MONTHS = 12L
         private const val MAX_ASINS_PER_REQUEST = 50

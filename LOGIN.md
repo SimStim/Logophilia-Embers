@@ -852,8 +852,7 @@ escalates a real sign-in page immediately, while the `WebView` is still open.
 untouched, so the next attempt is allowed immediately. A successful run arms the
 cooldown:
 
-- production: 10 minutes;
-- current test build: 1 minute, marked `TEMP TEST` in `SyncEngine.kt`.
+- production: 10 minutes.
 
 `TooSoon` is not an error. The Sync screen already shows the countdown.
 
@@ -1370,16 +1369,14 @@ adb shell am start -n eu.logophilia.embers/.MainActivity
 
 **Test-only settings**
 
-- `SyncEngine.MIN_INTERVAL_MS` is `60_000L` with a `TEMP TEST` comment.
-  Production is 10 minutes. This is not a release setting.
+- `SyncEngine.MIN_INTERVAL_MS` was restored to the production 10-minute value
+  (`10L * 60L * 1000L`) for the 0.0.3 release.
 - The debug build was installed over the existing app with data preserved.
 
 ### 17.4 Version naming
 
 `versionCode` and `versionName` change only when a release is cut, on direct
-instruction. At the time of writing the installed build still reports
-`0.0.2 (2)` even though it contains the 0.0.3 login work. The next release will
-be numbered then.
+instruction. The 0.0.3 release carries version `0.0.3 (3)`.
 
 ---
 

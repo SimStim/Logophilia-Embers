@@ -112,7 +112,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 The signed APK is at `app/build/outputs/apk/release/app-release.apk`
-(currently `0.0.2 (2)`); release artifacts are staged in the Nextcloud `Apps/`
+(currently `0.0.3 (3)`); release artifacts are staged in the Nextcloud `Apps/`
 folder as `LogophiliaEmbers-<version>.apk`. Release signing reads `keystore.properties` from the
 repository root. The actual keystore and password file live outside the repo,
 next to Hermes' (in `Documents/keystores/`):

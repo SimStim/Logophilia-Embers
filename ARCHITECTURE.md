@@ -8,9 +8,9 @@ A small Android app that replaces the previous app for reading KDP sales data.
 No accounts, no cloud, no telemetry. Local data only, with each publisher's own
 KDP session; the app ships no personal or sales data.
 
-Status: **milestones 1–6 and the added Home and unmetered-sync milestones are
+Status: **milestones 1–6 and the added Month and unmetered-sync milestones are
 complete; 7 is code-complete but the Play/business account is external.** Version is
-`0.0.2 (2)`. The full history was live-verified on
+`0.0.3 (3)`. The full history was live-verified on
 2026-12-14; the first sync walks backwards for general distribution. Month carries
 the two monthly-stat tables (current and projected), Day compares the last three
 days, and the log is the daily document.

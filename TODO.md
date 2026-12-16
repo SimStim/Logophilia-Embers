@@ -30,12 +30,6 @@
   login plus a 24-hour persistence test. Roll back if the login layout, the
   redirect chain or the session lifetime regresses. See `LOGIN.md` §19.3.
 
-- [ ] **Restore the production sync cooldown before release.**
-  `SyncEngine.MIN_INTERVAL_MS` is `60_000L` with a `TEMP TEST` comment for the
-  0.0.3 login testing. The production value is now ten minutes: restore
-  `10L * 60L * 1000L` and rebuild the release APK before cutting a version.
-  See `LOGIN.md` §17.3.
-
 - [ ] **KDP claim hop (`/ax/claim`).** Observe on a physical device before
   changing anything. The report POST is sometimes bounced to
   `www.amazon.com/ax/claim`; the API client cannot complete that hop, so it
