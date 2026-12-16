@@ -50,6 +50,7 @@ import eu.logophilia.embers.data.settings.DefaultView
 import eu.logophilia.embers.data.settings.SettingsStore
 import eu.logophilia.embers.data.settings.ThemeMode
 import eu.logophilia.embers.data.sync.SyncEngine
+import eu.logophilia.embers.data.sync.nextSyncAt
 import eu.logophilia.embers.ui.home.HomeScreen
 import eu.logophilia.embers.ui.home.HomeViewModel
 import eu.logophilia.embers.ui.login.LoginCheck
@@ -128,11 +129,8 @@ fun EmbersApp(
 
     val syncing by syncViewModel.syncing.collectAsStateWithLifecycle()
     val needsReconnect by syncViewModel.needsReconnect.collectAsStateWithLifecycle()
-    val nextSyncAt = syncState
-        ?.takeIf { it.backfillComplete }
-        ?.lastSyncAt
-        ?.plus(SyncEngine.MIN_INTERVAL_MS)
-    val coolingDown = cooldownActive(nextSyncAt)
+    val nextSync = nextSyncAt(syncState)
+    val coolingDown = cooldownActive(nextSync)
     val syncIndicator = syncIndicatorState(
         connected = connected,
         needsReconnect = needsReconnect,
@@ -220,7 +218,7 @@ fun EmbersApp(
                         message = message,
                         networkStatus = networkStatus,
                         lastSyncAt = syncState?.lastSyncAt,
-                        nextSyncAt = nextSyncAt,
+                        nextSyncAt = nextSync,
                         sessionExpired = needsReconnect,
                         onConnect = { showLogin = true },
                         onSync = syncViewModel::sync,

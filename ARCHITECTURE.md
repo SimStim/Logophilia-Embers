@@ -942,7 +942,8 @@ and order-only; they cannot substitute for the converted daily figures.
 | column | type | notes |
 |---|---|---|
 | `id` | INTEGER PK = 1 | |
-| `lastSyncAt` | INTEGER | epoch ms; enforces the 1-hour minimum |
+| `lastSyncAt` | INTEGER | epoch ms of the run's **finish**; with the duration, arms the 1-hour minimum |
+| `lastSyncDurationMs` | INTEGER | how long that run took; diagnostics only |
 | `oldestDayFetched` | TEXT | `YYYY-MM-DD` or null |
 | `newestDayFetched` | TEXT | `YYYY-MM-DD` or null |
 | `backfillComplete` | INTEGER | 0/1 |
@@ -1027,6 +1028,13 @@ once, because the failure does not arm the cooldown.
   "Next sync available in MM:SS" (H:MM:SS if ever needed), updated once a second.
   The button re-enables when the countdown reaches zero, without a reload.
   A partial backfill may always resume.
+- The cooldown is armed as the **last action of a successful run**, when the
+  finish time is written to `lastSyncAt`, and lasts the full minimum interval
+  from there: the countdown starts at 1:00 when the run ends, not at 0:48 or
+  whatever the run's length would have consumed. The run's own duration is
+  recorded in `lastSyncDurationMs` for diagnostics but does not shorten the
+  wait. "Last sync" therefore names the moment the data was complete, not the
+  moment the run began.
 - A failed run does **not** update `lastSyncAt`, so it does not arm the hourly
   cooldown: Sync now is available again immediately.
 
@@ -2453,3 +2461,20 @@ context does not have to rediscover them.
   estimate's currency. The note is omitted only while no estimate exists.
 - Verified on the emulator against December/November 2026 data (base currency
   EUR); unit tests and the debug build pass.
+
+**Cooldown armed at the end of a run (2026-12-15)**
+
+- `lastSyncAt` was captured before the work began, so "Last sync" named the start
+  and a long run consumed part of the hourly cooldown. It is now written as the
+  last action of a successful run, after ranks and covers, so the timestamp is
+  the finish time.
+- The run also stores `lastSyncDurationMs` for diagnostics, but the wait is the
+  full `MIN_INTERVAL_MS` from the finish. The countdown therefore starts at 1:00
+  when the run ends (00:59 after the first tick), instead of 1:00 minus the run's
+  length.
+- Shared helper `nextSyncAt(state)` in `data/sync/SyncCooldown.kt` now drives the
+  engine's gate, the top-bar ink and the Sync screen countdown, so all three
+  agree. Schema 8 adds the duration column (`MIGRATION_7_8`); existing rows
+  default to zero.
+- Added `SyncCooldownTest`; unit tests and the debug build pass, and the version-7
+  database on the emulator migrated and opened cleanly.

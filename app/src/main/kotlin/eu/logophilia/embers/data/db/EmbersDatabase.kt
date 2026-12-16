@@ -22,7 +22,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TitleBsrEntity::class,
         SyncStateEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 abstract class EmbersDatabase : RoomDatabase() {
@@ -197,6 +197,21 @@ abstract class EmbersDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Version 8 records how long the last successful run took so the
+         * cooldown can be armed when the run ends and still keep the hourly
+         * cadence. Existing rows default to zero: their cooldown keeps the old
+         * full-interval wait until the next successful run rewrites it.
+         */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `sync_state` " +
+                        "ADD COLUMN `lastSyncDurationMs` INTEGER NOT NULL DEFAULT 0",
+                )
+            }
+        }
+
         fun build(context: Context): EmbersDatabase =
             Room.databaseBuilder(context.applicationContext, EmbersDatabase::class.java, NAME)
                 .addMigrations(
@@ -206,6 +221,7 @@ abstract class EmbersDatabase : RoomDatabase() {
                     MIGRATION_4_5,
                     MIGRATION_5_6,
                     MIGRATION_6_7,
+                    MIGRATION_7_8,
                 )
                 .build()
     }

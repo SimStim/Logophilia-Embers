@@ -234,7 +234,16 @@ data class TitleBsrEntity(
 @Entity(tableName = "sync_state")
 data class SyncStateEntity(
     @androidx.room.PrimaryKey val id: Int = 1,
+    /**
+     * When the last successful run finished. The cooldown is armed here, not at
+     * the start, so "last sync" names the moment the data was complete.
+     */
     val lastSyncAt: Long? = null,
+    /**
+     * How long that run took, recorded for diagnostics. It does not shorten the
+     * cooldown: the wait is the full minimum interval from [lastSyncAt].
+     */
+    val lastSyncDurationMs: Long = 0L,
     val oldestDayFetched: String? = null,
     val newestDayFetched: String? = null,
     val backfillComplete: Boolean = false,

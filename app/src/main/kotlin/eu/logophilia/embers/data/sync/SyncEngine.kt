@@ -159,12 +159,13 @@ class SyncEngine(
         // and this gate also protects a run started from the top bar.
         if (!networkGate()) return SyncOutcome.NotUnmetered
 
-        val now = clock.millis()
+        val startedAt = clock.millis()
         var state = stateDao.get() ?: SyncStateEntity()
 
-        val lastSync = state.lastSyncAt
-        if (state.backfillComplete && lastSync != null && now - lastSync < MIN_INTERVAL_MS) {
-            return SyncOutcome.TooSoon(lastSync + MIN_INTERVAL_MS)
+        // The cooldown is armed when a run finishes; the wait is the full
+        // minimum interval from there. See [nextSyncAt].
+        nextSyncAt(state)?.let { eligibleAt ->
+            if (startedAt < eligibleAt) return SyncOutcome.TooSoon(eligibleAt)
         }
 
         try {
@@ -172,13 +173,11 @@ class SyncEngine(
             // fills the log newest-first, and the monthly seed can then use the
             // discovered start instead of a hard-coded floor.
             val (walked, windows) = walkDays(state)
-            state = seedMonthlyIfNeeded(walked, now)
+            state = seedMonthlyIfNeeded(walked, startedAt)
             // Estimates sit outside the 24-hour monthly-seed gate: a run that
             // failed (session, network, a changed endpoint) must be retried by
             // the next sync, not only after the daily monthly refresh.
             syncEstimates(today())
-            state = state.copy(lastSyncAt = now)
-            stateDao.save(state)
 
             // Sales Rank is auxiliary: a missing Author Central session, an
             // unclaimed book, or a page change must never fail the KDP sync.
@@ -203,6 +202,16 @@ class SyncEngine(
             } catch (_: Exception) {
                 // Keep the successful report sync; the next run retries covers.
             }
+
+            // Arm the cooldown as the very last action, so the full minimum
+            // interval starts when the data is complete and "last sync" names
+            // the finish time rather than the start.
+            val finishedAt = clock.millis()
+            state = state.copy(
+                lastSyncAt = finishedAt,
+                lastSyncDurationMs = (finishedAt - startedAt).coerceAtLeast(0L),
+            )
+            stateDao.save(state)
 
             return SyncOutcome.Success(windows)
         } catch (_: KdpException.NotUnmetered) {
