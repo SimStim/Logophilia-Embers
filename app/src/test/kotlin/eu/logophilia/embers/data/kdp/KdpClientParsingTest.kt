@@ -79,6 +79,8 @@ class KdpClientParsingTest {
     fun `sign-in and challenge pages are recognised`() {
         assertTrue(isSignInOrChallenge("https://www.amazon.com/ap/signin?openid=1".toHttpUrl()))
         assertTrue(isSignInOrChallenge("https://www.amazon.com/errors/validateCaptcha".toHttpUrl()))
+        assertTrue(isSignInOrChallenge("https://www.amazon.com/ax/claim".toHttpUrl()))
+        assertTrue(isSignInOrChallenge("https://kdpreports.amazon.com/ax/claim".toHttpUrl()))
         assertFalse(isSignInOrChallenge("https://kdpreports.amazon.com/reports/orders".toHttpUrl()))
         assertFalse(isSignInOrChallenge("https://example.com/ap/signin".toHttpUrl()))
     }

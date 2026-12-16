@@ -28,6 +28,9 @@ internal fun isSignInOrChallenge(url: HttpUrl): Boolean {
     val path = url.encodedPath.lowercase()
     return path.contains("/ap/signin") ||
         path.contains("/signin") ||
+        // The report POST ends here when the stored session cannot be claimed.
+        // It is a 200 HTML page, not a sign-in form, so the path is the signal.
+        path.contains("/ax/claim") ||
         path.contains("/errors/") ||
         path.contains("validatecaptcha") ||
         path.contains("/ap/cvf") ||

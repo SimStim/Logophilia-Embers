@@ -719,6 +719,7 @@ one captured before the first request.
 
 - `/ap/signin`
 - `/signin`
+- `/ax/claim`
 - `/errors/`
 - `validatecaptcha`
 - `/ap/cvf`
@@ -783,6 +784,10 @@ This distinction is the core of the minimum fix.
   maintenance page, an error page, a bot check, a changed endpoint, a proxy
   page. That is **not** proof the session is gone. Treating it as expiry is what
   caused unnecessary logins.
+
+The report POST ends on `www.amazon.com/ax/claim` when the stored session cannot
+be claimed. That page is a challenge, so it is `SessionExpired`, not
+`UnexpectedPage`.
 
 `UnexpectedPage` is a new exception in 0.0.3. It maps to:
 

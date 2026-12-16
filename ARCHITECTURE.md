@@ -1278,8 +1278,9 @@ publishing account.
 ### 6.4 Expiry
 
 - Only a real Amazon sign-in/challenge page (by final URL, or by page content as a
-  fallback) is `SessionExpired`. Any other HTML page is `UnexpectedPage`, a
-  transient failure that does not touch the credential.
+  fallback) is `SessionExpired`. The `/ax/claim` page the report POST lands on when
+  the stored session cannot be claimed counts as a challenge. Any other HTML page
+  is `UnexpectedPage`, a transient failure that does not touch the credential.
 - The post-capture probe (`GET /royalties`) is the first authenticated check and
   runs outside the cooldown, so a bad capture is reported while the WebView is
   still open.
