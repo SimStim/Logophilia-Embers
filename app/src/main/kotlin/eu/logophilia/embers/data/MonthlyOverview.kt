@@ -3,7 +3,7 @@ package eu.logophilia.embers.data
 import java.time.LocalDate
 import java.time.YearMonth
 
-/** One month's dashboard totals, taken from KDP's monthly Summary sheet. */
+/** One month's dashboard totals, summed from the daily activity and royalty rows. */
 data class MonthlyTotals(
     val paidEbooks: Double = 0.0,
     val freeEbooks: Double = 0.0,

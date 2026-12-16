@@ -403,12 +403,13 @@ Daily snapshots:
   `royalty_day_state`, while its rows stay in place; older data is left to the
   existing settlement paths.
 - Each day ingested rolls up into `marketplace_estimate_month` by summing that
-  month's daily rows. The Month dashboard, its Detail native rows, its converted
-  Total row and both pies now read that local rollup. No monthly
-  `marketplaceOverviewV2` request is made. Because the rollup uses the per-day
-  figures rather than Amazon's monthly aggregate, a month can differ by a few
-  cents from an older monthly snapshot (typically because the monthly snapshot
-  was fetched earlier or because per-day values round independently).
+  month's daily rows for the Visual pies. The Month Detail tables sum
+  `marketplace_estimate_day` directly for royalties and `activity_day` directly
+  for counts, so they never depend on a potentially stale monthly aggregate. No
+  monthly `marketplaceOverviewV2` request is made. Because the values use the
+  per-day figures rather than Amazon's monthly aggregate, a month can differ by a
+  few cents from an older monthly snapshot (typically because the monthly
+  snapshot was fetched earlier or because per-day values round independently).
 
 Monthly title snapshots:
 
@@ -869,7 +870,8 @@ colliding with a real day-1 row.
 | `currency` | TEXT | part of PK |
 | `royalty` | REAL | native-currency total from `Summary` |
 
-Used for checksums and the Detail tables.
+Used for checksums and as a fallback for months without daily rows. The Month
+Detail tables' KENP and order counts are summed directly from `activity_day`.
 
 ### 3.4 Converted estimates (Visual ranking and pies)
 
@@ -894,8 +896,8 @@ is retained for archived or older snapshots captured before the per-storefront
 table existed, and replay still imports those files. A month with no rows but an
 archived JSON is a legitimate zero-royalty month.
 
-`marketplace_estimate_month` — the Month dashboard's marketplace snapshot in the
-account base currency, now rolled up locally from `marketplace_estimate_day`:
+`marketplace_estimate_month` — the Visual pies' marketplace snapshot in the
+account base currency, rolled up locally from `marketplace_estimate_day`:
 
 | column | type | notes |
 |---|---|---|
@@ -929,12 +931,14 @@ row that carries only a total falls back to a proportional split by the native
 components, or order-only when those are absent too.
 
 `nativeAmount` is the same marketplace total in its own currency, including print
-and KENP. The Detail table sums these rows by currency, which reproduces the
-royalties dashboard's per-currency totals exactly; the per-title rows are rounded
-per title and lose a few cents when summed. Native columns are nullable because
-snapshots captured before v7 did not have them. When a month has no native data,
-Detail falls back to the workbook's `summary_currency` (digital-retail only); a
-month with captured native zeros is a genuine zero and does not fall back.
+and KENP. The Detail table sums `marketplace_estimate_day` directly by currency
+for each month (falling back to this monthly rollup only when the month has no
+daily rows), which reproduces the royalties dashboard's per-currency totals
+exactly; the per-title rows are rounded per title and lose a few cents when
+summed. Native columns are nullable because snapshots captured before v7 did not
+have them. When a month has no native data, Detail falls back to the workbook's
+`summary_currency` (digital-retail only); a month with captured native zeros is a
+genuine zero and does not fall back.
 
 `title_marketplace_estimate_month` — the per-title native amounts under the Visual
 carousel:
@@ -1480,8 +1484,11 @@ The first overview is headed with the current month's full name (e.g.
 comparison of the previous and current calendar months:
 
 - Rows: KENP pages, Ebooks (paid), Ebooks (free), Royalties.
-- The month columns show the monthly Summary aggregates, headed by the
-  locale's short month names, uppercased (`NOV`, `DEC`).
+- The month columns are summed directly from the daily rows (`activity_day` for
+  KENP and orders; `marketplace_estimate_day` for royalties), headed by the
+  locale's short month names, uppercased (`NOV`, `DEC`). The monthly Summary
+  sheet and monthly rollup are only fallbacks for months without daily rows, so
+  the tables never show a stale monthly value while fresher daily data exists.
 - The **Change** column is `current × 100 / previous`: 100% is flat, below 100%
   is a decline (red), 100% or more is growth (green). A zero previous month
   shows `—`. Each cell prints the number with the locale's percent symbol
@@ -1515,11 +1522,12 @@ Per-currency lines stay the Detail view, but the Royalties heading now carries t
 royalties dashboard's converted `Total` for the month, so the two months compare as
 one base-currency figure. The Summary sheet lists royalties as separate
 native-currency columns and carries no exchange rate, so the per-currency lines
-never invent a converted total; the total comes only from the marketplace estimate
-snapshot. The royalties page also provides converted per-title figures — in the account's
-base currency and including an estimated KENP share, summed from the
-per-storefront `table/titles` responses — and that converted figure is the
-ranking key for the Visual carousel.
+never invent a converted total; the total is summed from the daily
+`marketplace_estimate_day` snapshots (with the monthly rollup as fallback only
+when no daily rows exist). The royalties page also provides converted per-title
+figures — in the account's base currency and including an estimated KENP share,
+summed from the per-storefront `table/titles` responses — and that converted
+figure is the ranking key for the Visual carousel.
 
 #### The Visual carousel
 
@@ -2821,3 +2829,16 @@ context does not have to rediscover them.
 - Updated `DailyRoyaltyPlannerTest` for the cap, the cap day's one-time
   settlement and the cap-equals-settlement invariant. Unit tests, lint and the
   debug build pass.
+
+**Month Detail tables from daily rows (2026-12-16)**
+
+- `EmbersRepository.monthlyOverview` now sums KENP, paid and free counts directly
+  from `activity_day` per month, instead of reading `summary_month`. The monthly
+  Summary remains only as a fallback for months with no daily activity rows.
+- Royalty native lines and the converted Total are summed directly from
+  `marketplace_estimate_day`; the monthly `marketplace_estimate_month` rollup and
+  `summary_currency` remain only as fallbacks when daily rows are absent.
+- `HomeViewModel` also observes the daily marketplace table's update flow so the
+  Detail table refreshes when a daily royalty ingest commits. Added
+  `groupNativeRoyalties` and its unit test. Unit tests, lint and the debug build
+  pass.

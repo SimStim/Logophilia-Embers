@@ -58,7 +58,8 @@ last month's, plus a linear full-month projection.
   newest-first but never further back than 65 days (the same settlement cutoff),
   and each day settled after 65 days while its daily rows remain.
   Monthly marketplace totals are summed locally from those daily rows instead of
-  being fetched as a monthly aggregate. The current month's per-storefront title
+  being fetched as a monthly aggregate, and the Month Detail tables sum the daily
+  activity and royalty rows directly. The current month's per-storefront title
   snapshots are refreshed after the daily pass for the Visual carousel; older
   months are not re-requested. A failed request is retried by the next sync
   rather than waiting for the daily refresh.

@@ -46,13 +46,18 @@ class HomeViewModel(
      * drives the carousel, and the daily activity table drives Book trends, so
      * both are observed alongside the converted estimates.
      */
+    private val estimatesChanged = combine(
+        database.royaltyEstimateDao().observeLastUpdate(),
+        database.marketplaceEstimateDao().observeLastUpdate(),
+        database.marketplaceEstimateDayDao().observeLastUpdate(),
+        database.titleMarketplaceEstimateDao().observeLastUpdate(),
+    ) { _, _, _, _ -> Unit }
+
     val state: StateFlow<HomeUiState> = combine(
         database.syncStateDao().observe(),
         database.activityDao().observeLastUpdate(),
-        database.royaltyEstimateDao().observeLastUpdate(),
-        database.marketplaceEstimateDao().observeLastUpdate(),
-        database.titleMarketplaceEstimateDao().observeLastUpdate(),
-    ) { _, _, _, _, _ -> Unit }
+        estimatesChanged,
+    ) { _, _, _ -> Unit }
         .map {
             val current = YearMonth.now()
             val overview = repository.monthlyOverview(current)

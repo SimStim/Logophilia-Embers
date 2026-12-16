@@ -53,6 +53,14 @@ data class DailyActivityRow(
     val pagesRead: Double,
 )
 
+/** One month's workbook totals summed from the daily rows, used by the Month tables. */
+data class MonthlyActivityTotals(
+    val paidUnits: Double,
+    val freeUnits: Double,
+    val pagesRead: Double,
+    val rowCount: Int,
+)
+
 /** One day's royalty total in one native currency, used by the Day table. */
 data class DailyRoyaltyRow(
     val date: String,
@@ -123,6 +131,23 @@ interface ActivityDao {
         """,
     )
     suspend fun dailyTotals(start: String, end: String): List<DailyActivityRow>
+
+    /**
+     * The Month tables' KENP, paid and free totals, summed from the daily
+     * workbook rows instead of the monthly Summary sheet. [rowCount] tells a
+     * real zero month from one with no daily coverage.
+     */
+    @Query(
+        """
+        SELECT COALESCE(SUM(paidUnits), 0.0) AS paidUnits,
+               COALESCE(SUM(freeUnits), 0.0) AS freeUnits,
+               COALESCE(SUM(pagesRead), 0.0) AS pagesRead,
+               COUNT(*) AS rowCount
+        FROM activity_day
+        WHERE substr(date, 1, 7) = :month
+        """,
+    )
+    suspend fun monthTotals(month: String): MonthlyActivityTotals
 
     @Query(
         """
@@ -362,6 +387,45 @@ interface MarketplaceEstimateDayDao {
         """,
     )
     suspend fun nativeRows(start: String, end: String): List<DailyMarketplaceRoyaltyRow>
+
+    /**
+     * The Month tables' native royalty rows, summed from the daily snapshots
+     * per storefront. This is the direct daily source, not the monthly rollup.
+     */
+    @Query(
+        """
+        SELECT marketplace, SUM(nativeAmount) AS nativeAmount
+        FROM marketplace_estimate_day
+        WHERE substr(date, 1, 7) = :month
+        GROUP BY marketplace
+        """,
+    )
+    suspend fun nativeRowsForMonth(month: String): List<MarketplaceNativeRow>
+
+    /**
+     * The Month tables' converted Total, summed from the daily snapshots.
+     * [rowCount] is zero when the month has no daily royalty rows.
+     */
+    @Query(
+        """
+        SELECT COALESCE(SUM(amount), 0.0) AS total,
+               COUNT(*) AS rowCount
+        FROM marketplace_estimate_day
+        WHERE substr(date, 1, 7) = :month
+        """,
+    )
+    suspend fun totalForMonth(month: String): RoyaltyTotalRow
+
+    /** The base currency of the newest daily snapshot on file. */
+    @Query(
+        """
+        SELECT currency FROM marketplace_estimate_day
+        WHERE currency != ''
+        ORDER BY date DESC
+        LIMIT 1
+        """,
+    )
+    suspend fun latestCurrency(): String?
 
     @Query("SELECT COALESCE(MAX(updatedAt), 0) FROM marketplace_estimate_day")
     fun observeLastUpdate(): Flow<Long>

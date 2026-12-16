@@ -1,5 +1,6 @@
 package eu.logophilia.embers.data
 
+import eu.logophilia.embers.data.db.MarketplaceNativeRow
 import eu.logophilia.embers.data.db.MarketplaceRoyaltyRow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -46,6 +47,26 @@ class MarketplaceRoyaltyTest {
         assertEquals("Germany", marketplaceCountryName("Amazon.de"))
         assertEquals("Australia", marketplaceCountryName("Amazon.com.au"))
         assertEquals("Unknown.example", marketplaceCountryName("Unknown.example"))
+    }
+
+    @Test
+    fun `native storefront totals group by currency and skip unknown or zero rows`() {
+        val grouped = groupNativeRoyalties(
+            listOf(
+                MarketplaceNativeRow("Amazon.com", 10.0),
+                MarketplaceNativeRow("Amazon.co.uk", 2.0),
+                MarketplaceNativeRow("Amazon.de", 0.5),
+                MarketplaceNativeRow("Amazon.fr", 0.25),
+                MarketplaceNativeRow("Unknown", 1.0),
+                MarketplaceNativeRow("Amazon.es", 0.0),
+                MarketplaceNativeRow("Amazon.it", null),
+            ),
+        )
+
+        assertEquals(setOf("USD", "GBP", "EUR"), grouped.keys)
+        assertEquals(10.0, grouped.getValue("USD"), 1e-9)
+        assertEquals(2.0, grouped.getValue("GBP"), 1e-9)
+        assertEquals(0.75, grouped.getValue("EUR"), 1e-9)
     }
 
     @Test

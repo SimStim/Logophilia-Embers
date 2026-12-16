@@ -259,8 +259,9 @@ class EmbersRepository(val database: EmbersDatabase) {
     }
 
     /**
-     * The current calendar month and the one before it, from the monthly
-     * summary, plus a linear projection of each to a whole month.
+     * The current calendar month and the one before it, summed from the daily
+     * activity and royalty rows, plus a linear projection of each to a whole
+     * month.
      *
      * Coverage ends at the newest day the sync fetched: KDP sheets are sparse,
      * and this app treats an absent day as zero, so the requested window end is
@@ -277,7 +278,8 @@ class EmbersRepository(val database: EmbersDatabase) {
         val previousTotals = totalsFor(previous.toString())
         val currentDays = coveredDays(current, coverageEnd)
         val previousDays = coveredDays(previous, coverageEnd)
-        val baseCurrency = database.marketplaceEstimateDao().latestCurrency()
+        val baseCurrency = database.marketplaceEstimateDayDao().latestCurrency()
+            ?: database.marketplaceEstimateDao().latestCurrency()
 
         return MonthlyOverview(
             currentMonth = current,
@@ -293,38 +295,51 @@ class EmbersRepository(val database: EmbersDatabase) {
     }
 
     private suspend fun totalsFor(month: String): MonthlyTotals {
-        val summary = database.summaryDao().month(month)
-        val total = database.marketplaceEstimateDao().totalForMonth(month)
+        val activity = database.activityDao().monthTotals(month)
+        // Fall back to the monthly Summary only for months without daily rows.
+        val summary = if (activity.rowCount == 0) database.summaryDao().month(month) else null
+        val dailyTotal = database.marketplaceEstimateDayDao().totalForMonth(month)
+        val total = if (dailyTotal.rowCount > 0) {
+            dailyTotal
+        } else {
+            database.marketplaceEstimateDao().totalForMonth(month)
+        }
         return MonthlyTotals(
-            paidEbooks = summary?.paidUnitsEbook ?: 0.0,
-            freeEbooks = summary?.freeUnitsEbook ?: 0.0,
-            kenp = summary?.kenp ?: 0.0,
+            paidEbooks = if (activity.rowCount > 0) {
+                activity.paidUnits
+            } else {
+                summary?.paidUnitsEbook ?: 0.0
+            },
+            freeEbooks = if (activity.rowCount > 0) {
+                activity.freeUnits
+            } else {
+                summary?.freeUnitsEbook ?: 0.0
+            },
+            kenp = if (activity.rowCount > 0) {
+                activity.pagesRead
+            } else {
+                summary?.kenp ?: 0.0
+            },
             royalties = royaltiesFor(month),
             royaltyTotal = total.total.takeIf { total.rowCount > 0 },
         )
     }
 
     /**
-     * Native royalties by currency, from the royalties dashboard's marketplace
-     * overview. The workbook's Summary sheet only carries the digital-retail
-     * column, so it understates every month with print or KENP. The overview's
-     * `TotalMarketplaceRoyalties` is the dashboard's own total, including both,
-     * and its unrounded per-marketplace values add up to the figure the user
-     * sees. Old snapshots have no native column; for those, and only those, the
-     * workbook remains the fallback.
+     * Native royalties by currency, summed directly from the daily marketplace
+     * snapshots. The workbook's Summary sheet only carries the digital-retail
+     * column, so it understates every month with print or KENP. The daily
+     * snapshots' `TotalMarketplaceRoyalties` is the dashboard's own total,
+     * including both, and its unrounded per-marketplace values add up to the
+     * figure the user sees. Only months without daily rows fall back to the
+     * monthly rollup, and finally to the workbook's Summary currencies.
      */
     private suspend fun royaltiesFor(month: String): Map<String, Double> {
+        val daily = database.marketplaceEstimateDayDao().nativeRowsForMonth(month)
+        if (daily.isNotEmpty()) return groupNativeRoyalties(daily)
+
         val native = database.marketplaceEstimateDao().nativeRowsForMonth(month)
-        if (native.any { it.nativeAmount != null }) {
-            return native.mapNotNull { row ->
-                val amount = row.nativeAmount ?: return@mapNotNull null
-                val currency = marketplaceCurrency(row.marketplace) ?: return@mapNotNull null
-                currency to amount
-            }
-                .groupBy { it.first }
-                .mapValues { (_, entries) -> entries.sumOf { it.second } }
-                .filterValues { it != 0.0 }
-        }
+        if (native.any { it.nativeAmount != null }) return groupNativeRoyalties(native)
 
         return database.summaryDao().currenciesFor(month)
             .filter { it.royalty != 0.0 }
