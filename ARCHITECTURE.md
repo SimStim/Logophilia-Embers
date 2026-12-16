@@ -1421,7 +1421,9 @@ Kindle+ reads, paid orders and free orders for that day; swiping horizontally
 inside the plot moves the card from day to day without lifting the finger. Every
 line is always present, so zero values are shown as zeros and the card always
 has four lines. The card closes on a tap anywhere outside the plot (including
-the card itself) or on a page scroll.
+the card itself) or on a page scroll. The observer sits on the whole Home
+screen, so the Detail/Visual switch row above the cards counts as outside even
+where a tap lands on its padding or beside its track.
 
 Below Book trends, **Top marketplaces** shows the same month's royalty share by
 marketplace as a pie chart, largest region first. The values come from KDP's
@@ -2409,3 +2411,16 @@ context does not have to rediscover them.
   away with it, since every tap already lands there.
 - Updated the indicator unit test, README and this document. Unit tests and the
   debug build pass.
+
+**Book-trends popover dismissal covers the Home switch (2026-12-15)**
+
+- Moved the outside-press observer from `VisualOverview` to `HomeScreen`. The
+  Detail/Visual switch row sits above `VisualOverview`, so a tap on its padding
+  or in the gap beside the track never reached the observer and left the
+  popover open; only taps on the labels or the track worked, because those
+  changed the view. Tapping the already-selected option had the same gap.
+- The popover state is hoisted to `HomeScreen` and passed into `VisualOverview`;
+  it is cleared when switching to Detail so a stale popover does not return.
+  Plot taps still move the card and a page scroll still closes it.
+- Verified on the emulator: switch padding, selected label, switch track, a plot
+  tap and a page scroll. Unit tests and the debug build pass.

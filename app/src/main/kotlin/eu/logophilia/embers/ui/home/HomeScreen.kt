@@ -16,15 +16,23 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import eu.logophilia.embers.R
 import eu.logophilia.embers.data.MonthlyOverview
@@ -52,6 +60,11 @@ private const val LABEL_WEIGHT = 1.05f
 private const val MONTH_WEIGHT = 0.72f
 private const val CHANGE_WEIGHT = 0.75f
 
+/** Plain holder for the plot's window bounds, refreshed on every layout pass. */
+private class PlotWindowBounds {
+    var value: IntRect? = null
+}
+
 /*
  * Table rows are body copy: labels and figures share the one body size and
  * family, so no row mixes the heading face with the reading face.
@@ -71,45 +84,88 @@ fun HomeScreen(
     onVisualOrderChange: (List<VisualCard>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxSize()) {
-        BinarySwitch(
-            leftLabel = stringResource(R.string.home_view_detail),
-            rightLabel = stringResource(R.string.home_view_visual),
-            rightSelected = visualSelected,
-            onSelect = onVisualSelectedChange,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 4.dp),
-        )
-        if (visualSelected) {
-            if (state.estimatesMissing) {
-                Text(
-                    text = stringResource(R.string.home_estimates_missing),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 4.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    var trendSelection by remember { mutableStateOf<Int?>(null) }
+    val rootCoordinates = remember { WindowCoordinates() }
+    val plotBounds = remember { PlotWindowBounds() }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .onGloballyPositioned { rootCoordinates.value = it }
+            // Observe presses before the children handle them, but never
+            // consume: a tap outside the plot closes the popover and still
+            // performs its own action. This covers the whole Home screen,
+            // including the Detail/Visual switch above the cards, whose gaps
+            // and padding would otherwise swallow the dismissal. The plot
+            // itself is exempt so a fresh swipe there keeps updating the date.
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.type != PointerEventType.Press) continue
+                        if (trendSelection == null) continue
+                        val position = event.changes.firstOrNull()?.position ?: continue
+                        val windowPosition =
+                            rootCoordinates.value?.localToWindow(position) ?: continue
+                        val bounds = plotBounds.value ?: continue
+                        val onPlot = windowPosition.x >= bounds.left &&
+                            windowPosition.x <= bounds.right &&
+                            windowPosition.y >= bounds.top &&
+                            windowPosition.y <= bounds.bottom
+                        if (!onPlot) trendSelection = null
+                    }
+                }
+            },
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            BinarySwitch(
+                leftLabel = stringResource(R.string.home_view_detail),
+                rightLabel = stringResource(R.string.home_view_visual),
+                rightSelected = visualSelected,
+                onSelect = { visual ->
+                    // A switch away from Visual unmounts the chart; do not
+                    // bring the old popover back when the user returns.
+                    if (!visual) trendSelection = null
+                    onVisualSelectedChange(visual)
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
+            )
+            if (visualSelected) {
+                if (state.estimatesMissing) {
+                    Text(
+                        text = stringResource(R.string.home_estimates_missing),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                VisualOverview(
+                    titleRoyalties = state.titleRoyalties,
+                    marketplaceRoyalties = state.marketplaceRoyalties,
+                    royaltySplit = state.royaltySplit,
+                    bookTrend = state.bookTrend,
+                    visualOrder = visualOrder,
+                    onVisualOrderChange = onVisualOrderChange,
+                    trendSelection = trendSelection,
+                    onTrendSelect = { trendSelection = it },
+                    onTrendDismiss = { trendSelection = null },
+                    onPlotBounds = { plotBounds.value = it },
+                    loading = state.loading,
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                DetailOverview(
+                    state = state,
+                    connected = connected,
+                    projectedSelected = projectedSelected,
+                    onProjectedSelectedChange = onProjectedSelectedChange,
+                    modifier = Modifier.weight(1f),
                 )
             }
-            VisualOverview(
-                titleRoyalties = state.titleRoyalties,
-                marketplaceRoyalties = state.marketplaceRoyalties,
-                royaltySplit = state.royaltySplit,
-                bookTrend = state.bookTrend,
-                visualOrder = visualOrder,
-                onVisualOrderChange = onVisualOrderChange,
-                loading = state.loading,
-                modifier = Modifier.weight(1f),
-            )
-        } else {
-            DetailOverview(
-                state = state,
-                connected = connected,
-                projectedSelected = projectedSelected,
-                onProjectedSelectedChange = onProjectedSelectedChange,
-                modifier = Modifier.weight(1f),
-            )
         }
     }
 }

@@ -56,8 +56,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
@@ -114,13 +112,8 @@ private val ARROW_GUTTER = 48.dp
 private val ARROW_SIZE = 40.dp
 
 /** Plain holder so the root's layout coordinates never trigger recomposition. */
-private class WindowCoordinates {
+internal class WindowCoordinates {
     var value: LayoutCoordinates? = null
-}
-
-/** Plain holder for the plot's window bounds, refreshed on every layout pass. */
-private class PlotWindowBounds {
-    var value: IntRect? = null
 }
 
 /*
@@ -177,19 +170,21 @@ internal fun VisualOverview(
     bookTrend: BookTrend,
     visualOrder: List<VisualCard>,
     onVisualOrderChange: (List<VisualCard>) -> Unit,
+    trendSelection: Int?,
+    onTrendSelect: (Int) -> Unit,
+    onTrendDismiss: () -> Unit,
+    onPlotBounds: (IntRect) -> Unit,
     loading: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val scrollState = rememberScrollState()
-    var trendSelection by remember { mutableStateOf<Int?>(null) }
     val rootCoordinates = remember { WindowCoordinates() }
-    val plotBounds = remember { PlotWindowBounds() }
 
     // The popover is anchored to the plot, so a page scroll would leave it
     // stranded. Close it as soon as the user starts moving the page.
     LaunchedEffect(scrollState) {
         snapshotFlow { scrollState.isScrollInProgress }.collect { scrolling ->
-            if (scrolling) trendSelection = null
+            if (scrolling) onTrendDismiss()
         }
     }
 
@@ -208,29 +203,7 @@ internal fun VisualOverview(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .onGloballyPositioned { rootCoordinates.value = it }
-            // Observe presses before the children handle them, but never
-            // consume: a tap outside the plot closes the popover and still
-            // performs its own action. The plot itself is exempt so a fresh
-            // swipe there keeps updating the date.
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        if (event.type != PointerEventType.Press) continue
-                        if (trendSelection == null) continue
-                        val position = event.changes.firstOrNull()?.position ?: continue
-                        val windowPosition =
-                            rootCoordinates.value?.localToWindow(position) ?: continue
-                        val bounds = plotBounds.value ?: continue
-                        val onPlot = windowPosition.x >= bounds.left &&
-                            windowPosition.x <= bounds.right &&
-                            windowPosition.y >= bounds.top &&
-                            windowPosition.y <= bounds.bottom
-                        if (!onPlot) trendSelection = null
-                    }
-                }
-            },
+            .onGloballyPositioned { rootCoordinates.value = it },
     ) {
         when {
             loading -> CircularProgressIndicator(
@@ -261,9 +234,9 @@ internal fun VisualOverview(
                     VisualCard.TRENDS -> BookTrendsCard(
                         trend = bookTrend,
                         selected = trendSelection,
-                        onSelect = { trendSelection = it },
-                        onDismiss = { trendSelection = null },
-                        onPlotBounds = { plotBounds.value = it },
+                        onSelect = onTrendSelect,
+                        onDismiss = onTrendDismiss,
+                        onPlotBounds = onPlotBounds,
                     )
 
                     VisualCard.MARKETPLACE -> MarketplacePie(
