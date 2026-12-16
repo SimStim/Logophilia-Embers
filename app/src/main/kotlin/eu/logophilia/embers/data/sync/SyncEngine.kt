@@ -156,7 +156,7 @@ class SyncEngine(
         importArchivedEstimates()
 
         // Downloads must never spend metered data; the UI disables Sync now,
-        // and this gate also protects the automatic sync on app open.
+        // and this gate also protects a run started from the top bar.
         if (!networkGate()) return SyncOutcome.NotUnmetered
 
         val now = clock.millis()

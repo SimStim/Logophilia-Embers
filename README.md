@@ -18,11 +18,12 @@ month's totals with last month's, plus a linear full-month projection.
   device-bound Android Keystore key. The password is only ever typed into
   Amazon's own page inside the app's WebView. The full sign-in and session
   lifecycle is documented in `LOGIN.md`.
-- Manual sync only, at most once an hour after a successful run (a sync also runs on
-  open when due). Downloads happen only over an unmetered connection, so a sync never
-  spends mobile data. A sync control in the top bar starts a run when one is possible,
-  turns grey otherwise, spins while the run is in flight, and opens the Sync page when
-  the run fails.
+- Manual sync only, at most once an hour after a successful run; nothing syncs on
+  its own when the app opens or after sign-in. Downloads happen only over an
+  unmetered connection, so a sync never spends mobile data. The top bar's sync
+  control replaces the Sync tab: every tap opens the Sync page, and when the icon
+  is painted in active ink the tap also starts the run, just like the page's Sync
+  button. It turns grey when no run can start and spins while a run is in flight.
 - Book covers come from Amazon's image CDN by ASIN. They download during sync and
   are read from disk afterwards, so they work offline and never spend mobile data.
   Each sync compares the CDN's `Last-Modified` with the cached file's timestamp and
@@ -51,7 +52,7 @@ month's totals with last month's, plus a linear full-month projection.
 
 Battery use is a first-class constraint. Embers is meant to sit idle without network
 or background work: every screen reads the local Room database, and network traffic
-happens only during a sync (manual, or the once-per-open automatic sync). Do not add
+happens only during a manual sync. Do not add
 polling, periodic wake-ups, background workers, long-lived connections, or a
 foreground service. For comparison, the previous app was observed draining roughly
 35–40% more battery overnight than the next-highest app; Embers must stay far below

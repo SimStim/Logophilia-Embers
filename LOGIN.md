@@ -116,7 +116,7 @@ full new-device login with password **and** OTP every launch.
 - Android only, `minSdk 33`, `targetSdk 37`.
 - Kotlin + Jetpack Compose + Room.
 - One `WebView` for sign-in; OkHttp for API calls.
-- Sync is manual, or once on app open when due, and only over an unmetered
+- Sync is manual and only over an unmetered
   connection. There is no background work.
 
 ---
@@ -462,7 +462,7 @@ evidence Amazon uses to trust the device.
 
 `needsReconnect` is persisted in the same private preferences as the encrypted
 headers. If the process dies, the next launch shows the reconnect card
-immediately instead of a false **Connected**; the automatic sync still tries the
+immediately instead of a false **Connected**; the next sync still tries the
 stored session, and a success clears the flag. If the link is metered, the card
 remains until the next check. Nothing is lost either way.
 
@@ -1454,7 +1454,7 @@ a specific message.
 
 `needsReconnect` is now persisted, so a process death shows the reconnect card
 instead of a false **Connected**. It can still be stale if Amazon would accept
-the session again; the automatic sync clears it on success. If the link is
+the session again; a successful sync clears it. If the link is
 metered, the card remains until a check can run. A future version could store a
 last-checked timestamp and say "not checked since …" instead of implying the
 failure is current.
@@ -1504,8 +1504,8 @@ A plain-language description that can be shared:
 > sent to any other service.
 >
 > The app does not automate sign-in, solve captchas, bypass OTP, scrape other
-> pages, change account settings, or run in the background. Syncs are manual or
-> once on app open, at most once an hour in production, and only over
+> pages, change account settings, or run in the background. Syncs are manual,
+> at most once an hour in production, and only over
 > Wi-Fi/unmetered connections. There is no analytics, telemetry or cloud storage.
 > All sales data stays in a local database on the device.
 >

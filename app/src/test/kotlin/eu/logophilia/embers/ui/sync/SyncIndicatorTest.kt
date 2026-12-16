@@ -7,18 +7,18 @@ class SyncIndicatorTest {
 
     private fun state(
         connected: Boolean = true,
+        needsReconnect: Boolean = false,
         syncing: Boolean = false,
         hasProgress: Boolean = false,
         coolingDown: Boolean = false,
         unmetered: Boolean = true,
-        failed: Boolean = false,
     ) = syncIndicatorState(
         connected = connected,
+        needsReconnect = needsReconnect,
         syncing = syncing,
         hasProgress = hasProgress,
         coolingDown = coolingDown,
         unmetered = unmetered,
-        failed = failed,
     )
 
     @Test
@@ -29,7 +29,7 @@ class SyncIndicatorTest {
     @Test
     fun `a run in flight spins even between progress phases`() {
         assertEquals(SyncIndicatorState.SYNCING, state(syncing = true, hasProgress = false))
-        assertEquals(SyncIndicatorState.SYNCING, state(syncing = true, failed = true))
+        assertEquals(SyncIndicatorState.SYNCING, state(syncing = true, coolingDown = true))
     }
 
     @Test
@@ -40,12 +40,12 @@ class SyncIndicatorTest {
     }
 
     @Test
-    fun `the hour after a success is unavailable`() {
-        assertEquals(SyncIndicatorState.UNAVAILABLE, state(coolingDown = true))
+    fun `an expired session needs reconnect before a run`() {
+        assertEquals(SyncIndicatorState.UNAVAILABLE, state(needsReconnect = true))
     }
 
     @Test
-    fun `a failure greys out until the next attempt`() {
-        assertEquals(SyncIndicatorState.UNAVAILABLE, state(failed = true))
+    fun `the hour after a success is unavailable`() {
+        assertEquals(SyncIndicatorState.UNAVAILABLE, state(coolingDown = true))
     }
 }

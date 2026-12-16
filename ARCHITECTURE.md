@@ -32,7 +32,8 @@ Sync downloads only over unmetered connections.
 - Per-title dashboards and charts beyond the Visual view's Book trends overlay.
   The monthly comparison and its linear projection are the only forecast, and
   they are in scope.
-- Pull-to-refresh and a cancel button. The Sync tab is the only refresh path, and a
+- Pull-to-refresh and a cancel button. The Sync screen, reached from the top-bar
+  control, is the only refresh path, and a
   run is small enough to let finish; the app stays navigable.
 - Publishing data from other retailers. Amazon Ads would be a separate, future plan.
 - Notifications and background sync: nothing syncs in the background.
@@ -44,7 +45,7 @@ Sync downloads only over unmetered connections.
 
 - **Battery first.** No polling, no scheduled or background sync, no long-lived
   connections, and no foreground service. The UI reads Room only; network work
-  happens only during an explicit or once-per-open sync. This is a high-priority
+  happens only during an explicit sync. This is a high-priority
   constraint, not an optimisation to add later.
 - **Never** store the Amazon password. Only the post-login cookies.
 - **Never** show a missing day as an error. KDP sheets are sparse; absent = zero.
@@ -1004,24 +1005,24 @@ Show: last successful sync time, next eligible sync time, backfill progress
 range during the first backwards walk), and a plain-language failure message. Sync
 now re-enables after a failure; there is no separate Retry button.
 
-The top bar carries the same state as a sync control left of the theme toggle. It
-uses active ink (purple in light, gold in dark) when a tap would start a sync and
-grey when one cannot start; a grey tap opens the Sync page instead of doing
-nothing. While a run is in flight the icon rotates anti-clockwise, with its
-arrows. This includes a run started by the Sync page's own button, since both use
-the same view model. A successful run stops it and the hourly cooldown leaves it
-grey; a failed run opens the Sync page with its failure message and leaves the
-control grey until the next attempt.
+The top bar carries the same state as a sync control left of the theme toggle; it
+replaces the former bottom-bar Sync destination. Every tap opens the Sync page.
+It uses active ink (purple in light, gold in dark) when a sync can start, and that
+tap also starts the run exactly like the page's own Sync button; grey ink means no
+run can start, so the tap only opens the page. While a run is in flight the icon
+rotates anti-clockwise, with its arrows. This includes a run started by the Sync
+page's own button, since both use the same view model. A successful run stops it
+and the hourly cooldown leaves it grey; a failed run leaves it active again at
+once, because the failure does not arm the cooldown.
 
 ### 5.2 Eligibility
 
-- Sync (manual or automatic) requires a **validated, unmetered** active network.
+- Sync requires a **validated, unmetered** active network.
   On a metered connection "Sync now" is disabled and the screen says why; offline it
   is disabled without extra copy. Nothing is ever downloaded over mobile data.
-- Sync runs automatically **once per app open** iff:
-  - a session is stored,
-  - the active network is unmetered, and
-  - either the backfill is unfinished or `now - lastSyncAt >= 1 hour`.
+- Nothing syncs automatically: not on app open, not after sign-in. A run starts
+  only when the user taps the top-bar control while it is active, or presses
+  "Sync now" on the Sync page.
 - While the cooldown runs, "Sync now" is **disabled** and the screen counts down:
   "Next sync available in MM:SS" (H:MM:SS if ever needed), updated once a second.
   The button re-enables when the countdown reaches zero, without a reload.
@@ -1175,7 +1176,7 @@ in `LOGIN.md`. This section is the short version and must not contradict it.
 
 ### 6.1 WebView
 
-- Compose `LoginScreen` hosting a `WebView`, opened from the Sync tab or the empty log.
+- Compose `LoginScreen` hosting a `WebView`, opened from the Sync page or the empty log.
 - `javaScriptEnabled`, `domStorageEnabled` on; file and content access off; mixed
   content never allowed; popups disabled.
 - No password/form autofill touching: the app never reads the fields.
@@ -1260,11 +1261,14 @@ publishing account.
 
 ### 7.1 Navigation
 
-Three bottom-bar destinations, mirroring Hermes:
+Two bottom-bar destinations:
 
 - **Home** (default) — the dashboard: two monthly-stat tables, current and projected.
 - **Log** — the daily document.
-- **Sync** — connection state, sync now, disconnect, and local-data summary.
+
+The **Sync** screen (connection state, sync now, disconnect, and local-data
+summary) is not a bottom-bar destination: the top-bar sync control opens it and,
+when active, starts a run.
 
 About lives in a modal opened by tapping the wordmark/name in the top bar.
 
@@ -1315,9 +1319,9 @@ About lives in a modal opened by tapping the wordmark/name in the top bar.
 - Days with no activity are simply absent (never a "no data" error row).
 - Empty state: the wordmark card ("Your log starts here"), a "How entries read" legend
   card, and the privacy note.
-- The list ends with the privacy note. Sync timing lives on the Sync tab; there is no
+- The list ends with the privacy note. Sync timing lives on the Sync page; there is no
   "updated at" footer.
-- Pull-to-refresh is not planned; the Sync tab is the only way to refresh.
+- Pull-to-refresh is not planned; the Sync page is the only way to refresh.
 - No charts and no totals clutter in the log; the Home tab carries the monthly tables.
 
 Typography is deliberately large: day header 18 sp, body (book titles, status lines,
@@ -1470,7 +1474,7 @@ the view toggle says so and promises the next sync retry, so a best-effort
 estimate failure is never mistaken for zero royalties. TalkBack exposes **Move up**
 and **Move down** actions on the grabber for users who cannot drag.
 
-### 7.4 Sync tab
+### 7.4 Sync screen
 
 - The connection status ("Connected" / "Not connected") is a heading in Comfortaa;
   the supporting line stays body copy.
@@ -1565,7 +1569,8 @@ Rules that fall out of the numbers:
 Material 3 component conventions to follow throughout:
 
 - Standard M3 top app bar, filled/tonal buttons, `FilterChip`-style chips, `ListItem`-like
-  rows. Sync is a bottom-bar destination, not a modal sheet. `FloatingActionButton` only
+  rows. Sync is a top-bar destination reached from the sync control, not a modal sheet.
+  `FloatingActionButton` only
   if it earns its place.
 - Dynamic colour **off** (keep the brand identity), `dynamicColor = false`.
 - Use `MaterialTheme.colorScheme` and `MaterialTheme.typography`; no hard-coded colours
@@ -1825,7 +1830,7 @@ during daily use.
     action to the left of the gear shows the theme it will switch to (moon in
     Light, sun in Dark), toggles between those explicit themes, and persists the
     choice; System can only be selected on the Settings page.
-14. **No pull-to-refresh, cancel or automatic retry** — the Sync tab is the only
+14. **No pull-to-refresh, cancel or automatic retry** — the Sync page is the only
     refresh path, a run is small enough to let finish while the app stays navigable,
     and a failed run leaves `lastSyncAt` untouched so Sync now is immediately
     available. A temporary ISP problem must not lock the user out for an hour.
@@ -2386,3 +2391,21 @@ context does not have to rediscover them.
 - Checked the grey and active inks on the emulator (grey and gold in dark, grey in
   light), grey-tap navigation, rotation, and a forced failure that opened the Sync
   page. Unit tests, lint and the debug build pass.
+
+**Manual sync only; the top-bar control replaces the Sync tab (2026-12-15)**
+
+- Removed every automatic run: the once-per-open sync in `SyncViewModel.init` and
+  the post-login sync after a captured session. A sync now starts only from the
+  user: the top-bar control or the Sync page's own button.
+- The top-bar sync control replaces the bottom-bar Sync destination, which is gone
+  from the navigation bar (Home and Log remain). Every tap opens the Sync page;
+  when the icon is in active ink the tap also starts the run, exactly like the
+  page's Sync button.
+- `SyncIndicatorState` no longer takes `failed`: a failure does not arm the hourly
+  cooldown, so the Sync button is immediately available and the control returns to
+  active ink at once instead of staying grey. It now takes `needsReconnect`, so an
+  expired session shows grey (the page offers Reconnect, not Sync now) and a tap
+  only opens the page. The automatic navigation to the Sync page on failure went
+  away with it, since every tap already lands there.
+- Updated the indicator unit test, README and this document. Unit tests and the
+  debug build pass.

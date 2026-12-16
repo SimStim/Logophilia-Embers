@@ -26,7 +26,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -128,7 +127,6 @@ fun EmbersApp(
     val syncScreenState by syncScreenViewModel.state.collectAsStateWithLifecycle()
 
     val syncing by syncViewModel.syncing.collectAsStateWithLifecycle()
-    val syncFailed by syncViewModel.failed.collectAsStateWithLifecycle()
     val needsReconnect by syncViewModel.needsReconnect.collectAsStateWithLifecycle()
     val nextSyncAt = syncState
         ?.takeIf { it.backfillComplete }
@@ -137,17 +135,12 @@ fun EmbersApp(
     val coolingDown = cooldownActive(nextSyncAt)
     val syncIndicator = syncIndicatorState(
         connected = connected,
+        needsReconnect = needsReconnect,
         syncing = syncing,
         hasProgress = progress != null,
         coolingDown = coolingDown,
         unmetered = networkStatus == NetworkStatus.UNMETERED,
-        failed = syncFailed,
     )
-
-    // A failed run needs the page's detail and retry button, so bring it up.
-    LaunchedEffect(syncFailed) {
-        if (syncFailed) section = EmbersSection.Sync
-    }
 
     if (showLogin) {
         LoginScreen(
@@ -161,10 +154,9 @@ fun EmbersApp(
                 }
             },
             onCaptured = {
+                // The capture was already validated. Nothing syncs on its own:
+                // the first run starts when the user asks for it.
                 showLogin = false
-                // The capture was already checked; a full sync may still be on
-                // cooldown, which is fine.
-                syncViewModel.sync()
             },
             onClose = { showLogin = false },
         )
@@ -176,10 +168,12 @@ fun EmbersApp(
                     darkTheme = darkTheme,
                     syncIndicator = syncIndicator,
                     onSync = {
+                        // The control replaces the bottom-bar Sync destination:
+                        // every tap opens the page, and active ink also starts
+                        // the run, exactly like the page's own Sync button.
+                        section = EmbersSection.Sync
                         if (syncIndicator == SyncIndicatorState.AVAILABLE) {
                             syncViewModel.sync()
-                        } else {
-                            section = EmbersSection.Sync
                         }
                     },
                     onToggleTheme = {
@@ -336,9 +330,9 @@ private fun EmbersTopBar(
 }
 
 /**
- * The top-bar sync control. It mirrors the Sync screen's button: active ink only
- * when a sync can start, grey otherwise, and it rotates while a run is in flight.
- * A grey tap opens the Sync page rather than doing nothing.
+ * The top-bar sync control, in place of the bottom-bar Sync destination. Every
+ * tap opens the Sync page; when the icon is in active ink a sync can start, so
+ * the tap also triggers the run just like the page's own Sync button.
  */
 @Composable
 private fun SyncIndicator(
@@ -391,7 +385,9 @@ private fun EmbersNavigationBar(
 ) {
     NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
         EmbersSection.entries
-            .filter { it != EmbersSection.Settings }
+            // Settings lives behind the gear, and Sync behind the top-bar
+            // control, so neither needs a bottom-bar destination.
+            .filter { it != EmbersSection.Settings && it != EmbersSection.Sync }
             .forEach { section ->
                 NavigationBarItem(
                     selected = selected == section,

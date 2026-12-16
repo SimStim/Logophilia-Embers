@@ -59,10 +59,6 @@ class SyncViewModel(
     private val _syncing = MutableStateFlow(false)
     val syncing: StateFlow<Boolean> = _syncing.asStateFlow()
 
-    /** A failed run stays grey in the top bar until the next attempt clears it. */
-    private val _failed = MutableStateFlow(false)
-    val failed: StateFlow<Boolean> = _failed.asStateFlow()
-
     /**
      * Amazon asked for a fresh sign-in. The stored cookies are deliberately
      * kept: the WebView may still hold a trusted-device session, and clearing
@@ -76,7 +72,8 @@ class SyncViewModel(
     init {
         // Replay any archived estimates the database is missing even when the
         // account is logged out: this is local, and it is how a test install or
-        // a rebuilt database is seeded.
+        // a rebuilt database is seeded. Nothing else runs on open: syncs only
+        // start when the user asks for one.
         viewModelScope.launch {
             try {
                 engine.importArchivedEstimates()
@@ -86,10 +83,6 @@ class SyncViewModel(
                 // An unreadable archive must not stop the screens from opening.
             }
         }
-
-        // The automatic sync on app open is a download too: skip it on a
-        // metered or absent connection instead of letting the engine reject it.
-        if (cookieStore.hasSession() && networkGate.isUnmetered()) sync()
     }
 
     /**
@@ -100,7 +93,6 @@ class SyncViewModel(
     suspend fun saveSession(cookieHeaders: Map<String, String>): KdpException? =
         withContext(Dispatchers.IO) {
             cookieStore.saveLogin(cookieHeaders)
-            _failed.value = false
             _message.value = null
 
             val error = try {
@@ -130,7 +122,6 @@ class SyncViewModel(
         // The Sync screen shows why the button is disabled; nothing to report.
         if (!networkGate.isUnmetered()) return
         _syncing.value = true
-        _failed.value = false
         _message.value = null
         syncJob = viewModelScope.launch {
             try {
@@ -154,10 +145,8 @@ class SyncViewModel(
                     SessionTrace.log("session expired: keeping cookies, asking to reconnect")
                     cookieStore.markReconnectNeeded()
                 }
-                _failed.value = true
                 _message.value = SyncMessage.Failed(error)
             } catch (error: Exception) {
-                _failed.value = true
                 _message.value = SyncMessage.Failed(null)
             } finally {
                 _syncing.value = false
@@ -171,7 +160,6 @@ class SyncViewModel(
         clearSession()
         _message.value = null
         _syncing.value = false
-        _failed.value = false
     }
 
     private fun clearSession() {
