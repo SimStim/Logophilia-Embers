@@ -124,6 +124,7 @@
 
     <!-- ============================================================ Day ===== -->
     <string name="day_activity_empty">No book activity yet today.</string>
+    <string name="day_activity_empty_day">No book activity on this day.</string>
 
     <!-- ============================================================ Ever ===== -->
     <string name="ever_title">Ever</string>

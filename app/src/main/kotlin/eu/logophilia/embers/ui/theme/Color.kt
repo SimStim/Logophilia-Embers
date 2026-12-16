@@ -30,6 +30,13 @@ val LightOnTertiaryContainer = Color(0xFF2E1406)
 val LightError = Color(0xFFA81F5E)
 val LightSurface = Color(0xFFFAF4EA)
 val LightSurfaceVariant = Color(0xFFE7DCCB)
+// Warm surface-container ladder, slightly stronger than Hermes' dynamic Vault
+// alternation so the Day totals row reads on physical screens without shouting.
+val LightSurfaceContainerLowest = Color(0xFFFFFDF8)
+val LightSurfaceContainerLow = Color(0xFFF6EFE4)
+val LightSurfaceContainer = Color(0xFFF3EBDE)
+val LightSurfaceContainerHigh = Color(0xFFEFE6D7)
+val LightSurfaceContainerHighest = Color(0xFFECE2D1)
 val LightOnSurfaceVariant = Color(0xFF5F5A53)
 val LightOutline = Color(0xFF8A8075)
 val LightOutlineVariant = Color(0xFFD6C8B4)
@@ -62,6 +69,11 @@ val DarkOnErrorContainer = Color(0xFFFFD9E3)
 val DarkOnSurfaceVariant = Color(0xFFA9ABAD)
 val DarkOutline = UltimateGray
 val DarkOutlineVariant = Color(0xFF4C6E9E) // cobalt-500
+val DarkSurfaceContainerLowest = Color(0xFF1E2E46)
+val DarkSurfaceContainerLow = DarkBackground
+val DarkSurfaceContainer = DarkSurface
+val DarkSurfaceContainerHigh = Color(0xFF2F4869)
+val DarkSurfaceContainerHighest = Color(0xFF304A70)
 
 /*
  * Data tokens. A chip's colour encodes the metric, so these deliberately do

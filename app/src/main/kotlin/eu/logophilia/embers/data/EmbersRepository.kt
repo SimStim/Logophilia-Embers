@@ -371,19 +371,22 @@ class EmbersRepository(val database: EmbersDatabase) {
     /**
      * The three-day window ending today for the Day table. Counts come from the
      * daily Log workbooks; royalties come from the one-day marketplace
-     * snapshots, which include KENP and are shown per native currency. Days with
-     * no snapshot are empty, not zero, so the card stays stable while KDP's
-     * reports catch up.
+     * snapshots, which include KENP, both as the converted base-currency total
+     * and per native currency. Days with no snapshot are empty, not zero, so the
+     * card stays stable while KDP's reports catch up.
      */
     suspend fun dailyOverview(today: LocalDate = LocalDate.now()): DailyOverview {
         val start = today.minusDays(2)
+        val startDate = start.toString()
+        val endDate = today.toString()
+        val daily = database.marketplaceEstimateDayDao()
         return buildDailyOverview(
             currentDay = today,
-            activity = database.activityDao().dailyTotals(start.toString(), today.toString()),
-            royalties = dailyRoyaltiesByCurrency(
-                database.marketplaceEstimateDayDao()
-                    .nativeRows(start.toString(), today.toString()),
-            ),
+            activity = database.activityDao().dailyTotals(startDate, endDate),
+            royalties = dailyRoyaltiesByCurrency(daily.nativeRows(startDate, endDate)),
+            convertedTotals = daily.dailyRoyaltyTotals(startDate, endDate),
+            baseCurrency = daily.latestCurrency()
+                ?: database.marketplaceEstimateDao().latestCurrency(),
         )
     }
 

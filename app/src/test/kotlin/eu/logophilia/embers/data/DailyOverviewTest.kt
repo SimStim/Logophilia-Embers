@@ -3,8 +3,10 @@ package eu.logophilia.embers.data
 import eu.logophilia.embers.data.db.DailyActivityRow
 import eu.logophilia.embers.data.db.DailyMarketplaceRoyaltyRow
 import eu.logophilia.embers.data.db.DailyRoyaltyRow
+import eu.logophilia.embers.data.db.DailyRoyaltyTotalRow
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -105,6 +107,25 @@ class DailyOverviewTest {
         )
 
         assertTrue(rows.isEmpty())
+    }
+
+    @Test
+    fun `converted royalty totals fill matching days and stay null when absent`() {
+        val overview = buildDailyOverview(
+            currentDay = today,
+            activity = emptyList(),
+            royalties = emptyList(),
+            convertedTotals = listOf(
+                DailyRoyaltyTotalRow("2026-12-14", 0.17),
+                DailyRoyaltyTotalRow("2026-12-15", 0.11),
+            ),
+            baseCurrency = "EUR",
+        )
+
+        assertEquals("EUR", overview.baseCurrency)
+        assertEquals(0.17, overview.days[0].royaltyTotal!!, 0.0)
+        assertEquals(0.11, overview.days[1].royaltyTotal!!, 0.0)
+        assertNull(overview.days[2].royaltyTotal)
     }
 
     @Test

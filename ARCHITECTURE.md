@@ -446,8 +446,9 @@ all-time royalty totals) and for old months during settlement (daily per-title
 rows). The app's workbook daily tables (`activity_day`, `royalty_day`) still come
 from the orders workbook and are native-currency/order-only: Day counts read
 `activity_day`, and the Day card's native royalties read
-`marketplace_estimate_day`, not `royalty_day`. The Day card never derives or
-displays a converted total.
+`marketplace_estimate_day`, not `royalty_day`. The Day card's Royalties row also
+shows the daily converted base-currency total from
+`marketplace_estimate_day.amount`, matching Month Detail's Total column.
 
 #### Field semantics
 
@@ -1002,8 +1003,10 @@ Same fields and parser as `marketplace_estimate_month`, but requested with
 `startDate` and `endDate` on the same day. The endpoint aggregates over the
 requested range, so this is that day's total including KENP. Rows are replaced
 per day and immediately rolled up into their month's `marketplace_estimate_month`.
-The Day card groups `nativeAmount` by the marketplace's native currency and
-never sums across currencies.
+The Day card's Royalties heading row shows `SUM(amount)`, the converted
+base-currency total, while the lines beneath group `nativeAmount` by the
+marketplace's native currency and never sum across currencies. A small note
+below the table names the base currency, matching Month Detail.
 
 `title_estimate_day` — daily converted per-title estimates from
 `chart/tooltip/titles`, used to rank the Visual carousel:
@@ -1745,38 +1748,49 @@ projection has no meaning at this grain, so only the "current" table exists.
 - The card is headed by today's full weekday name (e.g. **Wednesday**).
 - The three numeric columns are today-2, today-1 and today, headed by the
   locale's short weekday names, uppercased (`MON`, `TUE`, `WED`). There is no
-  Change column; the third column is today's own figure, not a ratio.
+  Change column; the third column is today's own figure, not a ratio. Tapping
+  anywhere in a day column — header, values, or vertical gaps — selects that
+  day; the hit test uses the table's column weights and ignores the label column,
+  so there are no dead gaps inside the day columns. The selected header uses the
+  primary colour and semi-bold weight; today is selected by default.
 - Rows: KENP pages, Orders (paid), Orders (free), Royalties.
 - KENP and order figures come from `activity_day`, the daily Log workbooks,
   summed across titles and marketplaces. A day with no row is a real zero, the
   same rule as Book trends and the Log.
 - Royalties come from `marketplace_estimate_day`, the one-day
-  `marketplaceOverviewV2` snapshots that include KENP. Each storefront's
-  `nativeAmount` is grouped into its native currency for that day. Amounts are
-  never summed across currencies, so the Day card deliberately omits the Month
-  card's bold converted Total row even though the snapshot also carries the
-  converted fields. A bold **Royalties** heading is followed by one indented
-  line per currency in alphabetical code order; a currency that is zero or absent
-  on a particular day reads `—`. When no currency has a non-zero amount in the
-  window, one blank currency line with three dashes stands in, mirroring the
-  Month card's empty-royalty line.
+  `marketplaceOverviewV2` snapshots that include KENP. The bold **Royalties**
+  row carries each day's converted base-currency total (`SUM(amount)`), matching
+  Month Detail's Total row; a missing day reads `—`. Like Hermes Vault's
+  alternating rows, the row uses a full-width flat `surfaceContainerHighest`
+  shade (no rounding or extra inset) with the normal 20 dp content padding, so
+  columns stay left/right aligned; the shade is slightly stronger than Hermes'
+  subtle alternation. The light/dark surface-container ladder is defined in the
+  brand palette. Below it, one indented line
+  per native currency in alphabetical code order groups each storefront's
+  `nativeAmount`; a currency that is zero or absent on a particular day reads
+  `—`. When no currency has a non-zero amount in the window, one blank currency
+  line with three dashes stands in, mirroring the Month card's empty-royalty
+  line. A small note below the table reads "Royalty totals are in the account's
+  base currency (XXX)." when the base currency is known, matching Month Detail.
 - The window always ends on today's calendar date, not on the newest stored
   day. KDP's reports lag, so the newest column may read zero and the royalty
   section may still be dashes until the next sync. That is deliberate: moving
   the window backwards would silently change what "today" means.
-- A second card below the table lists every title affected on the current day,
+- A second card below the table lists every title affected on the selected day,
   without repeating the weekday or adding a card title. Each row uses the Log
   view's shared `TitleActivityRow`: cover left, title and best paid BSR middle,
   order and KENP chips right, with the same metric-details and BSR-date popups.
   Rows are sorted by combined units + pages descending, then title, matching the
-  Log view. A day with no activity shows a muted "No book activity yet today."
-  line in the card. The rows come from `activity_day` for today, joined with
-  `title_bsr` for the round's rank and date.
-- `DayViewModel` recomputes the window and current-day list whenever the daily
-  activity table, daily marketplace table or BSR table changes. Unit tests cover
-  the three-day assembly and marketplace-currency grouping (`DailyOverviewTest`),
-  the currency union/order (`DayMathTest`), the title row ordering/BSR mapping
-  (`TitleActivityTest`) and the daily fetch planner (`DailyRoyaltyPlannerTest`).
+  Log view. A selected day with no activity shows a muted "No book activity yet
+  today." line for today or "No book activity on this day." for a past day. The
+  rows come from `activity_day` for the selected date, joined with `title_bsr`
+  for the round's rank and date.
+- `DayViewModel` recomputes the window and all three days' title lists whenever
+  the daily activity table, daily marketplace table or BSR table changes. Unit
+  tests cover the three-day assembly and marketplace-currency grouping
+  (`DailyOverviewTest`), the currency union/order and day-column hit testing
+  (`DayMathTest`), the title row ordering/BSR mapping (`TitleActivityTest`) and
+  the daily fetch planner (`DailyRoyaltyPlannerTest`).
 
 ### 7.5 Ever dashboard
 
@@ -2090,12 +2104,15 @@ JVM:
   cases.
 
 - `DailyOverviewTest` — the three-day window ending today, sparse activity rows
-  filled with zero, marketplace rows grouped into native currencies, royalties
-  kept separate per day and currency, rows outside the window ignored, and a
-  window crossing a month boundary.
+  filled with zero, marketplace rows grouped into native currencies, converted
+  totals per day (null when absent), royalties kept separate per day and
+  currency, rows outside the window ignored, and a window crossing a month
+  boundary.
 
 - `DayMathTest` — the Day card's royalty-currency union: non-zero currencies
-  across the three days, alphabetical code order, zero-only currencies dropped.
+  across the three days, alphabetical code order, zero-only currencies dropped;
+  plus day-column hit testing (label column ignored, all points across each day
+  column mapped to the right index).
 - `EverMathTest` — Ever's native-currency alphabetical ordering, zero filtering,
   BSR title ordering (paid ascending, then free for unranked-paid titles, both
   missing last, title/ASIN ties), and all-time royalty title ordering.
@@ -3247,3 +3264,43 @@ context does not have to rediscover them.
   `strings.xml` matches it.
 - `SyncExitDialog` keeps its finished message for three seconds before closing
   automatically instead of two.
+
+**Day column selection (2026-12-16)**
+
+- The Day overview card's three day columns are now selectable by tapping
+  anywhere in a column (header, values, or gaps), using the same column weights
+  as the table layout; the label column is ignored. The selected header is
+  highlighted in the primary colour and semi-bold; today is selected by default.
+- `DayViewModel` now loads the Log-style title rows for all three days into
+  `DayUiState.titlesByDate`, so the activity card switches to the selected day
+  without a new query. Past empty days show "No book activity on this day.";
+  today keeps "No book activity yet today." Added day-column hit-test coverage
+  to `DayMathTest`.
+- Unit tests, lint and debug build pass. Emulator check: tapping the MON column
+  in a vertical gap switched the card to 32 pages; tapping the TUE header
+  switched it to 21 pages and highlighted TUE; tapping the label column left the
+  selection unchanged.
+
+**Day converted royalty total (2026-12-16)**
+
+- `DailyTotals` now carries `royaltyTotal` from the one-day
+  `marketplace_estimate_day.amount` sum, and `DailyOverview` carries the base
+  currency. The Day card's bold **Royalties** row prints each day's converted
+  total in the same heavier face as Month Detail's Total row; missing days show
+  `—`.
+- The native-currency lines remain beneath it, and the card ends with the same
+  "Royalty totals are in the account's base currency (XXX)." note as Month.
+  `MarketplaceEstimateDayDao.dailyRoyaltyTotals` supplies the three days'
+  converted sums. Added `DailyOverviewTest` coverage.
+- The row uses the Hermes Vault pattern instead: a full-width flat
+  `surfaceContainerHighest` shade (no rounded `primaryContainer` pill or extra
+  padding) spanning the card width while the row content keeps the normal 20 dp
+  inset, so text stays aligned with every other row. Brand light/dark
+  surface-container tokens were added; contrast against the card surface is
+  about 1.17:1 in both themes, slightly stronger than Hermes' Vault alternating
+  shade. Text stays Bold `onSurface`.
+- Emulator screenshots confirmed both light (warm sand band) and dark (lighter
+  cobalt band); column-tap selection still works.
+- Emulator check: Day showed Royalties totals `0.17 / 0.11 / 0.25` (EUR) above
+  native `USD 0.18 / 0.12 / 0.27`, with "Royalty totals are in the account's
+  base currency (EUR)." beneath. Unit tests, lint and debug build pass.

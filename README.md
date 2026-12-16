@@ -19,11 +19,15 @@ complete history.
   growth accent.
 - The Day card takes KENP pages and paid/free orders from the daily Log workbooks
   and daily royalties from one-day `marketplaceOverviewV2` snapshots, which
-  include KENP. Daily royalties stay in their native currencies, so the card
-  lists each currency separately and has no converted total; a day whose report
-  has not arrived reads `—`. The three columns always end on today, not on the
-  newest stored day. Below it, a second card lists the books active today in the
-  Log row layout: cover, title with best paid BSR, and order/KENP chips.
+  include KENP. The Royalties row carries the day's converted total in the
+  account's base currency on a full-width subtle tonal row shade with bold
+  totals, with each native currency listed separately beneath
+  it; a day whose report has not arrived reads `—`, and a small note names the
+  base currency like the Month card. The three columns always end on today, not on the
+  newest stored day. Tapping anywhere in one of the day columns (not just the
+  header) selects that day and highlights its header; the card below then lists
+  the books active on that selected day in the Log row layout: cover, title with
+  best paid BSR, and order/KENP chips. Today is selected by default.
 - The Ever tab has a Detail/Visual switch; Detail shows the all-time table summed
   from every stored day, with the semi-bold base-currency royalty Total and the
   native currencies beneath it. Visual has four reorderable cards: a BSR

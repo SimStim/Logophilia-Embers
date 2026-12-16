@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.stateIn
 data class DayUiState(
     val loading: Boolean = true,
     val overview: DailyOverview? = null,
-    val todayTitles: List<TitleActivity> = emptyList(),
+    val titlesByDate: Map<LocalDate, List<TitleActivity>> = emptyMap(),
 )
 
 class DayViewModel(
@@ -29,9 +29,10 @@ class DayViewModel(
     /**
      * Recomputes the three-day window whenever either daily source changes:
      * workbook activity for counts and the one-day marketplace snapshots for
-     * royalties. The current-day book list follows the same activity rows and
-     * the Sales Rank table, and the window always ends today so a delayed report
-     * leaves the newest column at zero instead of moving the window backwards.
+     * royalties. Every day in the window gets its title list and BSR join so
+     * the Day screen can switch the activity card without another query, and
+     * the window always ends today so a delayed report leaves the newest
+     * column at zero instead of moving the window backwards.
      */
     val state: StateFlow<DayUiState> = combine(
         database.activityDao().observeLastUpdate(),
@@ -40,10 +41,13 @@ class DayViewModel(
     ) { _, _, bsr -> bsr.associateBy { it.asin } }
         .map { bsrByAsin ->
             val today = LocalDate.now()
+            val overview = repository.dailyOverview(today)
             DayUiState(
                 loading = false,
-                overview = repository.dailyOverview(today),
-                todayTitles = repository.dayTitleRows(today).toTitleActivities(bsrByAsin),
+                overview = overview,
+                titlesByDate = overview.days.associate { day ->
+                    day.date to repository.dayTitleRows(day.date).toTitleActivities(bsrByAsin)
+                },
             )
         }
         .stateIn(

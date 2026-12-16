@@ -3,12 +3,15 @@ package eu.logophilia.embers.data
 import eu.logophilia.embers.data.db.DailyActivityRow
 import eu.logophilia.embers.data.db.DailyMarketplaceRoyaltyRow
 import eu.logophilia.embers.data.db.DailyRoyaltyRow
+import eu.logophilia.embers.data.db.DailyRoyaltyTotalRow
 import java.time.LocalDate
 
 /**
  * One day's Day-table totals. Orders and KENP come from the daily Log
  * workbooks; royalties come from the one-day marketplace snapshots, which
- * include KENP, in each marketplace's native currency.
+ * include KENP, in each marketplace's native currency. [royaltyTotal] is the
+ * snapshot's converted total in the account's base currency, or null when no
+ * snapshot exists for the day.
  */
 data class DailyTotals(
     val date: LocalDate,
@@ -17,12 +20,15 @@ data class DailyTotals(
     val kenp: Double = 0.0,
     /** Royalties keyed by ISO currency code. Never summed across currencies. */
     val royalties: Map<String, Double> = emptyMap(),
+    val royaltyTotal: Double? = null,
 )
 
 /** Three consecutive days ending at [currentDay], oldest first. */
 data class DailyOverview(
     val currentDay: LocalDate,
     val days: List<DailyTotals>,
+    /** The account's base currency for [DailyTotals.royaltyTotal], e.g. "EUR". */
+    val baseCurrency: String? = null,
 )
 
 /**
@@ -58,6 +64,8 @@ internal fun buildDailyOverview(
     currentDay: LocalDate,
     activity: List<DailyActivityRow>,
     royalties: List<DailyRoyaltyRow>,
+    convertedTotals: List<DailyRoyaltyTotalRow> = emptyList(),
+    baseCurrency: String? = null,
 ): DailyOverview {
     val start = currentDay.minusDays(2)
     val startDate = start.toString()
@@ -76,6 +84,11 @@ internal fun buildDailyOverview(
                 .filterValues { it != 0.0 }
         }
 
+    val convertedByDate = convertedTotals
+        .filter { it.date in startDate..endDate }
+        .groupBy { LocalDate.parse(it.date) }
+        .mapValues { (_, rows) -> rows.sumOf { it.amount } }
+
     return DailyOverview(
         currentDay = currentDay,
         days = (0L..2L).map { offset ->
@@ -87,7 +100,9 @@ internal fun buildDailyOverview(
                 freeUnits = day?.freeUnits ?: 0.0,
                 kenp = day?.pagesRead ?: 0.0,
                 royalties = royaltiesByDate[date].orEmpty(),
+                royaltyTotal = convertedByDate[date],
             )
         },
+        baseCurrency = baseCurrency,
     )
 }

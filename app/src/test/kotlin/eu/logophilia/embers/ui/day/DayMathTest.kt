@@ -3,10 +3,27 @@ package eu.logophilia.embers.ui.day
 import eu.logophilia.embers.data.DailyTotals
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DayMathTest {
+
+    @Test
+    fun `column hit testing maps values and gaps to the right day`() {
+        val width = 1000f
+        val totalWeight = DAY_TABLE_LABEL_WEIGHT + DAY_TABLE_DAY_WEIGHT * 3
+        val labelWidth = width * (DAY_TABLE_LABEL_WEIGHT / totalWeight)
+        val dayWidth = width * (DAY_TABLE_DAY_WEIGHT / totalWeight)
+
+        assertNull(dayColumnIndex(labelWidth - 1f, width))
+        assertNull(dayColumnIndex(-1f, width))
+        assertEquals(0, dayColumnIndex(labelWidth, width))
+        assertEquals(0, dayColumnIndex(labelWidth + dayWidth * 0.9f, width))
+        assertEquals(1, dayColumnIndex(labelWidth + dayWidth * 1.1f, width))
+        assertEquals(2, dayColumnIndex(labelWidth + dayWidth * 2.5f, width))
+        assertEquals(2, dayColumnIndex(width, width))
+    }
 
     @Test
     fun `currencies are unioned across days, non-zero, alphabetical by code`() {

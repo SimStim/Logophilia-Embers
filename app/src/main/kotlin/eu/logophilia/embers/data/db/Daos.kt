@@ -68,6 +68,12 @@ data class DailyRoyaltyRow(
     val amount: Double,
 )
 
+/** One day's converted (base-currency) royalty total, used by the Day table. */
+data class DailyRoyaltyTotalRow(
+    val date: String,
+    val amount: Double,
+)
+
 /** One marketplace's native total for one day, before currency grouping. */
 data class DailyMarketplaceRoyaltyRow(
     val date: String,
@@ -415,6 +421,18 @@ interface MarketplaceEstimateDayDao {
         """,
     )
     suspend fun nativeRows(start: String, end: String): List<DailyMarketplaceRoyaltyRow>
+
+    /** One converted base-currency total per day, for the Day card's total row. */
+    @Query(
+        """
+        SELECT date, SUM(amount) AS amount
+        FROM marketplace_estimate_day
+        WHERE date BETWEEN :start AND :end
+        GROUP BY date
+        ORDER BY date
+        """,
+    )
+    suspend fun dailyRoyaltyTotals(start: String, end: String): List<DailyRoyaltyTotalRow>
 
     @Query("SELECT COUNT(*) FROM marketplace_estimate_day WHERE substr(date, 1, 7) = :month")
     suspend fun countForMonth(month: String): Int
