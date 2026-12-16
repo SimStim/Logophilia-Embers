@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Launcher foreground: the Rich Gold Logophilia wordmark inset into
-     the adaptive-icon safe zone over the fir-green background. -->
+<!-- Launcher foreground: the black Logophilia wordmark inset into the
+     adaptive-icon safe zone over the rhodamine background. Black on
+     rhodamine is 5.8:1; white would be 3.6:1. -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:drawable="@drawable/app_logo_dark"
+    android:drawable="@drawable/app_logo_ink"
     android:insetBottom="25%"
     android:insetLeft="25%"
     android:insetRight="25%"

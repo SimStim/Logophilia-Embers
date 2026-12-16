@@ -1020,7 +1020,8 @@ range during the first backwards walk), and a plain-language failure message tha
 says the saved data is safe and the next sync fills the gap. Sync
 now re-enables after a failure; there is no separate Retry button.
 
-The top bar carries the same state as a sync control left of the theme toggle; it
+The top bar carries the same state as a sync control between the theme toggle and
+Settings; it
 replaces the former bottom-bar Sync destination. Every tap opens the Sync page.
 It uses active ink (purple in light, gold in dark) when a sync can start, and that
 tap also starts the run exactly like the page's own Sync button; grey ink means no
@@ -1545,8 +1546,8 @@ and **Move down** actions on the grabber for users who cannot drag.
   bad range), and "Nothing is lost. The next sync fetches whatever is missing." Sync
   now becomes available again immediately — a failure does not start the hourly
   cooldown — and there is no separate Retry button.
-- Disconnect sits at the end of the card, away from Sync now, as a full-width
-  error-coloured button. It confirms first: the saved Amazon sign-in is deleted, the
+- Disconnect sits at the end of the card, away from Sync now, as an error-coloured
+  button sized to its label. It confirms first: the saved Amazon sign-in is deleted, the
   sales data stays, and reconnecting may need a password and a new verification code.
   Tapping the scrim, the back key or Cancel dismisses the dialog without disconnecting.
   There is no data-wipe action.
@@ -1620,6 +1621,8 @@ Rules that fall out of the numbers:
   so never small text.
 - `tertiary` is the dark copper for **text**; `#C47E5A` is the chip fill. Don't swap them.
 - `#E44C9A` (bright rhodamine) is a dark-theme accent only and never carries small text.
+  It is also the launcher-icon background, where the wordmark is pure black (**5.8**);
+  white on it would be **3.6**.
 - Rich Gold is dark-mode **active ink** (6.19 on the background, 5.02 on a card) and a
   fill in light mode. Never use it for small text on ivory (1.66).
 
@@ -2538,3 +2541,22 @@ context does not have to rediscover them.
   settlement windows) in 71 s and refreshed only December; the second sync
   imported 1 window in 10 s, refreshed December again and left November untouched.
   Home totals were unchanged before and after.
+
+**Sync outcome copy, Disconnect placement, top-bar order, icon colour (2026-12-16)**
+
+- A finished sync now reports the outcome, not the request count: "Sync complete" with
+  "Your local data is complete and up to date." A failure says "Sync failed", the
+  plain-language cause, and "Nothing is lost. The next sync fetches whatever is
+  missing." The window count remains a debug trace (`sync complete windows=N`).
+- Disconnect moved from beside Sync now to the end of the Sync card, after the
+  local-data summary, as an error-coloured button sized to its label. It now confirms
+  first: the saved Amazon sign-in is deleted, the sales data stays, and reconnecting
+  may need a password and a new verification code. The scrim, the back key and Cancel
+  all dismiss the dialog without disconnecting.
+- The top bar order is now theme toggle, sync control, Settings.
+- The launcher icon is rhodamine `#E44C9A` with the wordmark in pure black
+  (`app_logo_ink`, 5.8:1), replacing the fir-green background and Rich Gold wordmark.
+  The in-app top bar and About dialog keep their purple/gold wordmarks.
+- Verified on the emulator: success and failure copy, the confirmation dialog, scrim
+  cancel keeping the session connected, the button in light and dark, and the new
+  launcher icon. Unit tests, lint and the debug build pass.

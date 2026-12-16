@@ -201,7 +201,6 @@ fun SyncScreen(
                 Button(
                     onClick = { confirmDisconnect = true },
                     enabled = progress == null,
-                    modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError,

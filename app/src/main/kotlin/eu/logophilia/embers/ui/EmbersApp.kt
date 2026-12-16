@@ -293,7 +293,6 @@ private fun EmbersTopBar(
             }
         },
         actions = {
-            SyncIndicator(state = syncIndicator, onClick = onSync)
             // The sun/moon shows the theme tapping will switch to: moon in
             // light mode, sun in dark mode. System remains a Settings-only choice.
             IconButton(onClick = onToggleTheme) {
@@ -314,6 +313,7 @@ private fun EmbersTopBar(
                     ),
                 )
             }
+            SyncIndicator(state = syncIndicator, onClick = onSync)
             IconButton(onClick = onOpenSettings) {
                 Icon(
                     painter = painterResource(R.drawable.ic_settings),
