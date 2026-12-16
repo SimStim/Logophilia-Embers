@@ -26,6 +26,7 @@
     <string name="tab_logs">Log</string>
     <string name="tab_sync">Sync</string>
     <string name="action_close">Close</string>
+    <string name="action_cancel">Cancel</string>
 
     <!-- ========================================================= Covers ===== -->
     <string name="cover_open">Open cover</string>
@@ -122,6 +123,8 @@
     <string name="sync_now">Sync now</string>
     <string name="sync_spinner_running">Syncing</string>
     <string name="sync_disconnect">Disconnect</string>
+    <string name="sync_disconnect_title">Disconnect from Amazon?</string>
+    <string name="sync_disconnect_detail">The saved Amazon sign-in is deleted from this device. Your sales data stays. Reconnecting may need your password and a new verification code.</string>
     <string name="sync_unmetered_only">Sync only available over unmetered connections.</string>
 
     <string name="sync_connected">Connected</string>

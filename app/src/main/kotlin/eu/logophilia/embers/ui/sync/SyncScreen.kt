@@ -3,14 +3,15 @@ package eu.logophilia.embers.ui.sync
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -24,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -61,6 +63,7 @@ fun SyncScreen(
     val remaining = cooldownRemaining(nextSyncAt)
     val coolingDown = remaining > 0L
     val connected = state.connected && !sessionExpired
+    var confirmDisconnect by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -97,18 +100,13 @@ fun SyncScreen(
             }
 
             if (connected) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = onSync,
-                        enabled = progress == null &&
-                            !coolingDown &&
-                            networkStatus == NetworkStatus.UNMETERED,
-                    ) {
-                        Text(stringResource(R.string.sync_now))
-                    }
-                    TextButton(onClick = onSignOut, enabled = progress == null) {
-                        Text(stringResource(R.string.sync_disconnect))
-                    }
+                Button(
+                    onClick = onSync,
+                    enabled = progress == null &&
+                        !coolingDown &&
+                        networkStatus == NetworkStatus.UNMETERED,
+                ) {
+                    Text(stringResource(R.string.sync_now))
                 }
                 if (networkStatus == NetworkStatus.METERED) {
                     Text(
@@ -128,13 +126,8 @@ fun SyncScreen(
                     )
                 }
             } else if (sessionExpired) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onConnect) {
-                        Text(stringResource(R.string.sync_reconnect_action))
-                    }
-                    TextButton(onClick = onSignOut, enabled = progress == null) {
-                        Text(stringResource(R.string.sync_disconnect))
-                    }
+                Button(onClick = onConnect) {
+                    Text(stringResource(R.string.sync_reconnect_action))
                 }
             } else {
                 Button(onClick = onConnect) {
@@ -200,8 +193,63 @@ fun SyncScreen(
                     detail = stringResource(R.string.legend_body),
                 )
             }
+
+            // Kept apart from Sync now: disconnecting deletes the credential
+            // and may need a fresh password and code to come back.
+            if (state.connected || sessionExpired) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Button(
+                    onClick = { confirmDisconnect = true },
+                    enabled = progress == null,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                ) {
+                    Text(stringResource(R.string.sync_disconnect))
+                }
+            }
         }
     }
+
+    if (confirmDisconnect) {
+        DisconnectDialog(
+            onDismiss = { confirmDisconnect = false },
+            onConfirm = {
+                confirmDisconnect = false
+                onSignOut()
+            },
+        )
+    }
+}
+
+/**
+ * Confirms the one action that throws away the stored session. Tapping the
+ * scrim, the back key or Cancel all dismiss it without disconnecting.
+ */
+@Composable
+private fun DisconnectDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.sync_disconnect_title)) },
+        text = { Text(stringResource(R.string.sync_disconnect_detail)) },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = MaterialTheme.colorScheme.error,
+                ),
+            ) {
+                Text(stringResource(R.string.sync_disconnect))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
 }
 
 @Composable

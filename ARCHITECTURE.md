@@ -1545,8 +1545,11 @@ and **Move down** actions on the grabber for users who cannot drag.
   bad range), and "Nothing is lost. The next sync fetches whatever is missing." Sync
   now becomes available again immediately — a failure does not start the hourly
   cooldown — and there is no separate Retry button.
-- Disconnect clears the session and keeps the local sales data; there is no data-wipe
-  action.
+- Disconnect sits at the end of the card, away from Sync now, as a full-width
+  error-coloured button. It confirms first: the saved Amazon sign-in is deleted, the
+  sales data stays, and reconnecting may need a password and a new verification code.
+  Tapping the scrim, the back key or Cancel dismisses the dialog without disconnecting.
+  There is no data-wipe action.
 - Local-data summary: number of days and ASINs, with the stored date range.
 
 ---
