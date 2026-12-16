@@ -230,29 +230,40 @@ class EmbersRepository(val database: EmbersDatabase) {
     }
 
     /**
-     * The current month's royalties per marketplace, largest first.
-     *
-     * Amounts come from KDP's `marketplaceOverviewV2` estimate, already in the
-     * account's base currency and including KENP. That is deliberately not a
-     * sum of native order rows: doing that would understate read-heavy regions
-     * such as the UK and make the percentages disagree with KDP's dashboard.
+     * The current month's royalties per marketplace, largest first, summed
+     * directly from the daily marketplace snapshots in the account's base
+     * currency. That is deliberately not a sum of native order rows: doing that
+     * would understate read-heavy regions such as the UK. The monthly rollup is
+     * only a fallback when no daily rows exist for the month.
      */
     suspend fun monthlyMarketplaceRoyalties(
         current: YearMonth = YearMonth.now(),
-    ): List<MarketplaceRoyalty> =
-        groupMarketplaceRoyalties(
-            database.marketplaceEstimateDao().rowsForMonth(current.toString()),
-        )
+    ): List<MarketplaceRoyalty> {
+        val month = current.toString()
+        val daily = database.marketplaceEstimateDayDao().marketplaceRowsForMonth(month)
+        val rows = if (daily.isNotEmpty()) {
+            daily
+        } else {
+            database.marketplaceEstimateDao().rowsForMonth(month)
+        }
+        return groupMarketplaceRoyalties(rows)
+    }
 
     /**
      * The current month's royalties split into order sales and KENP reads,
-     * from the same base-currency marketplace estimate as the pie. That keeps
-     * the two pies' totals identical instead of mixing in the native workbook.
+     * summed directly from the same daily marketplace snapshots as the
+     * Top marketplaces pie, so the two pies' totals agree exactly. The monthly
+     * rollup is only a fallback when no daily rows exist for the month.
      */
     suspend fun monthlyRoyaltySplit(
         current: YearMonth = YearMonth.now(),
     ): RoyaltySplit {
-        val row = database.marketplaceEstimateDao().splitForMonth(current.toString())
+        val month = current.toString()
+        val row = if (database.marketplaceEstimateDayDao().countForMonth(month) > 0) {
+            database.marketplaceEstimateDayDao().splitForMonth(month)
+        } else {
+            database.marketplaceEstimateDao().splitForMonth(month)
+        }
         return RoyaltySplit(
             orders = row.orders,
             kindleUnlimited = row.pagesRead,

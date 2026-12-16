@@ -172,8 +172,9 @@ is **Book trends**, three normalised 30-day lines for Kindle+ pages, paid orders
 and free orders, filled translucently so overlaps stay readable. Tap or swipe
 across the chart to read a day's exact values in a small popover. Below that are
 two pies: **Top marketplaces**, the same month's royalty estimates by region,
-and **Royalty sources**, splitting them into Kindle+ reads and order sales, each
-with percentages and labels in the legend. If KDP has not sent this month's
+and **Royalty sources**, splitting them into Kindle+ reads and order sales, both
+summed directly from the daily marketplace snapshots, each with percentages and
+labels in the legend. If KDP has not sent this month's
 royalty estimate yet, the pies stay hidden and a line under the view toggle says
 so; the next sync asks again rather than showing an invented zero. A grabber at
 the top-right of every

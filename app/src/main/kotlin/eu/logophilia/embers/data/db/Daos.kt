@@ -416,6 +416,38 @@ interface MarketplaceEstimateDayDao {
     )
     suspend fun nativeRows(start: String, end: String): List<DailyMarketplaceRoyaltyRow>
 
+    @Query("SELECT COUNT(*) FROM marketplace_estimate_day WHERE substr(date, 1, 7) = :month")
+    suspend fun countForMonth(month: String): Int
+
+    /**
+     * The Visual Top marketplaces pie, summed directly from the daily snapshots
+     * per storefront.
+     */
+    @Query(
+        """
+        SELECT marketplace, SUM(amount) AS amount
+        FROM marketplace_estimate_day
+        WHERE substr(date, 1, 7) = :month
+        GROUP BY marketplace
+        ORDER BY amount DESC, marketplace
+        """,
+    )
+    suspend fun marketplaceRowsForMonth(month: String): List<MarketplaceRoyaltyRow>
+
+    /**
+     * The Visual Royalty sources pie, summed directly from the daily converted
+     * order and pages-read shares.
+     */
+    @Query(
+        """
+        SELECT COALESCE(SUM(orderAmount), 0.0) AS orders,
+               COALESCE(SUM(pagesReadAmount), 0.0) AS pagesRead
+        FROM marketplace_estimate_day
+        WHERE substr(date, 1, 7) = :month
+        """,
+    )
+    suspend fun splitForMonth(month: String): RoyaltySplitRow
+
     /**
      * The Month tables' native royalty rows, summed from the daily snapshots
      * per storefront. This is the direct daily source, not the monthly rollup.

@@ -405,14 +405,14 @@ Daily snapshots:
   pass (`planDailyRoyaltySettlement`), one day at a time with the same one-day
   `marketplaceOverviewV2` request, so their native and converted daily values
   are stored in `marketplace_estimate_day` before being marked settled.
-- Each day ingested rolls up into `marketplace_estimate_month` by summing that
-  month's daily rows for the Visual pies. The Month Detail tables sum
-  `marketplace_estimate_day` directly for royalties and `activity_day` directly
-  for counts, so they never depend on a potentially stale monthly aggregate. No
-  monthly `marketplaceOverviewV2` request is made. Because the values use the
-  per-day figures rather than Amazon's monthly aggregate, a month can differ by a
-  few cents from an older monthly snapshot (typically because the monthly
-  snapshot was fetched earlier or because per-day values round independently).
+- Each day ingested rolls up into `marketplace_estimate_month` as a local
+  fallback/archive; the Visual pies and Month Detail tables sum
+  `marketplace_estimate_day` directly, and counts sum `activity_day` directly, so
+  they never depend on a potentially stale monthly aggregate. No monthly
+  `marketplaceOverviewV2` request is made. Because the values use the per-day
+  figures rather than Amazon's monthly aggregate, a month can differ by a few
+  cents from an older monthly snapshot (typically because the monthly snapshot
+  was fetched earlier or because per-day values round independently).
 
 Monthly title snapshots:
 
@@ -907,8 +907,8 @@ is retained for archived or older snapshots captured before the per-storefront
 table existed, and replay still imports those files. A month with no rows but an
 archived JSON is a legitimate zero-royalty month.
 
-`marketplace_estimate_month` — the Visual pies' marketplace snapshot in the
-account base currency, rolled up locally from `marketplace_estimate_day`:
+`marketplace_estimate_month` — the monthly marketplace rollup in the account
+base currency, used as a fallback when a month has no daily rows:
 
 | column | type | notes |
 |---|---|---|
@@ -933,13 +933,15 @@ its row. Exactly zero rows are omitted from the pie and legend; a tiny nonzero
 estimate is drawn even when KDP rounds it to 0.00. Older archived monthly
 responses and snapshots for months without daily coverage remain as captured.
 
-`orderAmount` and `pagesReadAmount` are the two shares of `amount`. They feed the
-second Visual pie (**Royalty sources**), which splits the same month's royalties
-into Kindle+ reads and order sales. Because both pies read this one table, their
-totals agree exactly; the per-title estimate is not used for the split. KDP omits
-a component that is zero, so the parser fills the missing side from the total. A
-row that carries only a total falls back to a proportional split by the native
-components, or order-only when those are absent too.
+`orderAmount` and `pagesReadAmount` are the two shares of `amount`. Both Visual
+pies now sum the daily `marketplace_estimate_day` rows directly for the month:
+**Top marketplaces** sums `amount` per marketplace, and **Royalty sources** sums
+`orderAmount` and `pagesReadAmount`, so their totals agree exactly without going
+through the monthly rollup. The monthly rollup remains the fallback when a month
+has no daily rows. KDP omits a component that is zero, so the parser fills the
+missing side from the total. A row that carries only a total falls back to a
+proportional split by the native components, or order-only when those are absent
+too.
 
 `nativeAmount` is the same marketplace total in its own currency, including print
 and KENP. The Detail table sums `marketplace_estimate_day` directly by currency
@@ -1633,11 +1635,12 @@ screen (`HomeScreen`), so the Detail/Visual switch row above the cards counts as
 outside even where a tap lands on its padding or beside its track.
 
 Below Book trends, **Top marketplaces** shows the same month's royalty share by
-marketplace as a pie chart, largest region first. The values come from KDP's
-`marketplaceOverviewV2` estimate — `TotalRoyaltiesInPreferredCurrency`, which is
-order royalties plus KENP already converted to the account's base currency. This is
-the figure the royalties dashboard prints, so the pie no longer sums native order
-rows and understates read-heavy regions.
+marketplace as a pie chart, largest region first. The values are summed directly
+from the daily `marketplace_estimate_day` snapshots — each day's
+`TotalRoyaltiesInPreferredCurrency`, which is order royalties plus KENP already
+converted to the account's base currency. The monthly rollup is only a fallback
+when a month has no daily rows. This is the figure the royalties dashboard prints,
+so the pie does not sum native order rows and understate read-heavy regions.
 
 The card splits its content width 50/50: the pie fills the left half at a 1:1
 ratio, and the legend is a left-aligned column on the right. Both cards use the
@@ -1654,12 +1657,13 @@ EUR 0.07 still appears as 0.46% (or similar) even though KDP rounds it to 0.00 i
 some views. The whole Visual side scrolls vertically when the legend grows beyond
 the screen.
 
-Below it, **Royalty sources** uses the same layout and the same rows to split the
-month's royalties into **Kindle+** (KENP pages read) and **Orders**. The two shares
-come from `MarketplaceDigitalRoyaltiesInPreferredCurrency` and
-`MarketplacePagesReadRoyaltiesInPreferredCurrency`, so this pie's total equals the
-marketplace pie's total exactly. Kindle+ is listed first and Orders second, each
-with its percentage; an exactly zero side is omitted like a zero marketplace.
+Below it, **Royalty sources** uses the same layout and sums the same daily
+`marketplace_estimate_day` rows to split the month's royalties into **Kindle+**
+(KENP pages read) and **Orders**. The two shares are the daily `orderAmount` and
+`pagesReadAmount` sums (falling back to the monthly rollup only when no daily
+rows exist), so this pie's total equals the marketplace pie's total exactly.
+Kindle+ is listed first and Orders second, each with its percentage; an exactly
+zero side is omitted like a zero marketplace.
 
 The carousel reserves the tallest card's height, based on the largest number of
 currency lines in the month, so a two-currency card entering or leaving the
@@ -2997,3 +3001,13 @@ context does not have to rediscover them.
   settlement planner. Verified on the emulator: migration 13→14, 26 old months
   settled via 27 archived `title-days` files, and a live sync completed with the
   settlement progress. Unit tests, lint and the debug build pass.
+
+**Visual pies from daily rows (2026-12-16)**
+
+- Checked the Visual pies: both read `marketplace_estimate_month`, which was
+  already rolled up from daily rows on each ingest, but it was still an
+  intermediate monthly table. `monthlyMarketplaceRoyalties` and
+  `monthlyRoyaltySplit` now sum `marketplace_estimate_day` directly for the month
+  (`amount`, `orderAmount`, `pagesReadAmount`), with the monthly rollup only as a
+  fallback when daily rows are absent. Book trends is unchanged and still reads
+  only the daily workbook activity. Unit tests, lint and the debug build pass.
