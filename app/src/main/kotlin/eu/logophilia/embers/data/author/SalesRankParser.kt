@@ -12,8 +12,8 @@ data class SalesRankPoint(
 
 /**
  * The daily history Author Central returns for one ASIN. Free-promotion days
- * carry a different rank scale, so they are kept but never used for the paid
- * best.
+ * carry a different rank scale, so they are kept separately and never used for
+ * the paid best.
  */
 data class SalesRankHistory(
     val asin: String,
@@ -23,6 +23,12 @@ data class SalesRankHistory(
     fun bestPaid(): SalesRankPoint? =
         points.asSequence()
             .filter { it.paid }
+            .minByOrNull { it.rank }
+
+    /** The best (lowest) free-promotion rank, or null when none exists. */
+    fun bestFree(): SalesRankPoint? =
+        points.asSequence()
+            .filterNot { it.paid }
             .minByOrNull { it.rank }
 }
 

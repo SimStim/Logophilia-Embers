@@ -26,7 +26,11 @@ complete history.
   Log row layout: cover, title with best paid BSR, and order/KENP chips.
 - The Ever tab has a Detail/Visual switch; Detail shows the all-time table summed
   from every stored day, with the semi-bold base-currency royalty Total and the
-  native currencies beneath it. Visual is still a placeholder.
+  native currencies beneath it. Visual has two reorderable carousels: a BSR
+  carousel ranked by best paid BSR (free BSR as secondary for titles lacking a
+  paid rank; paid on line one, free on line two, `-` when absent) and an
+  all-time royalties carousel sorted by aggregate base-currency revenue, with
+  that same base-currency total shown as one line under each cover.
 - The only credential is Amazon's post-login **session cookie**, encrypted with a
   device-bound Android Keystore key. The password is only ever typed into
   Amazon's own page inside the app's WebView. The full sign-in and session

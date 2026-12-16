@@ -592,8 +592,8 @@ Response:
   characters are the calendar day.
 - `salesRankType` was observed as `PAID` or `FREE`. Free-promotion days use a
   different scale (the example above ranks *better* than the paid days), so the
-  best-paid calculation must filter to `PAID`. Do not treat a free rank as the
-  book's sales rank.
+  best-paid calculation must filter to `PAID` and the best-free calculation to
+  `FREE`; they are stored separately and never mixed.
 - An unknown, unclaimed or not-yet-published ASIN is not an error: HTTP 200 with
   `{"data":{"<asin>":{"dataPoints":[]}}}`. That is an authoritative "no points".
 - In the account's full-history response the oldest point was 2024-10-05, even
@@ -1082,7 +1082,7 @@ settled.
 The state row records progress only. The marketplace rows are kept after both
 markers, so settled days remain available to the Day card.
 
-### 3.6 Best paid Sales Rank
+### 3.6 Best paid and free Sales Rank
 
 `title_bsr` — one row per ASIN, refreshed by the sync from Author Central:
 
@@ -1091,13 +1091,17 @@ markers, so settled days remain available to the Day card.
 | `asin` | TEXT PK | |
 | `bestPaidRank` | INTEGER, nullable | lowest paid historical rank seen |
 | `bestPaidDate` | TEXT, nullable | `YYYY-MM-DD` of that rank |
+| `bestFreeRank` | INTEGER, nullable | lowest free-promotion rank seen (separate scale) |
+| `bestFreeDate` | TEXT, nullable | `YYYY-MM-DD` of that free rank |
 | `fetchedAt` | INTEGER | epoch ms of the last successful Author Central response |
 
 New ASINs fetch Author Central's full history (`2009-10-01` onward) once; ASINs
 already present in this table refresh the past year. A title with no paid history
 keeps a null rank and the Log view appends nothing. Tapping a rank shows the date
-on which that best paid rank was reached. Free-promotion days are ignored because
-their rank scale is different.
+on which that best paid rank was reached. Free-promotion days are kept in the
+separate free columns because their rank scale is different. Room v15 adds those
+columns and resets `fetchedAt` to 0 so the next sync refreshes each existing
+title's full history once, filling the free rank without losing the paid rank.
 
 ---
 
@@ -1245,8 +1249,10 @@ royalty session, daily first:
    months' `chart/tooltip/titles` daily histograms into `title_estimate_day`.
    Old title months are marked settled in `estimate_month_state` once
    `SettlementPolicy.settleable(month, today)` is true; a partial old month is
-   fetched once when missing, then refreshed at the final settlement. Months
-   without orders or reads are skipped.
+   fetched once when missing, then refreshed at the final settlement. Any other
+   active month except the current one that has no daily title rows (for example
+   the previous month after this feature arrives) is also fetched once so the
+   all-time aggregate is complete. Months without orders or reads are skipped.
 
 The session opens only when there is either daily or monthly title work. These
 steps deliberately sit **outside** the 24-hour monthly-seed gate: a run whose
@@ -1450,8 +1456,8 @@ Four bottom-bar destinations, left to right:
 - **Month** (default) — the dashboard formerly labelled Home: two monthly-stat
   tables, current and projected.
 - **Ever** — all-time performance over the complete data set, with a Detail/Visual
-  switch; Detail is implemented, while Visual keeps the placeholder until its
-  content is designed.
+  switch: Detail is the all-time totals table, and Visual is a BSR-ranked book
+  carousel.
 - **Log** — the daily document.
 
 The Settings startup choices still read Home (Detail) and Home (Visual); both
@@ -1731,7 +1737,37 @@ projection has no meaning at this grain, so only the "current" table exists.
 ### 7.5 Ever dashboard
 
 The Ever tab follows the Month pattern with a **Detail / Visual** switch at the
-top. Visual currently shows the centred "Coming soon" placeholder.
+top.
+
+Visual has two reorderable carousel cards using the same card size, cover
+frame, spacing, snap/swipe behaviour, overlay arrows and grabber drag handle as
+the Month Visual carousel. Their order is stored in the `ever_order` setting
+(`EverCard.BSR`, `EverCard.ROYALTIES`; default BSR first).
+
+**BSR titles carousel**
+
+It lists all known titles and ranks them by the best paid Sales Rank stored in
+`title_bsr`:
+
+- Lower paid BSR ranks first. Titles with no paid BSR sort after every
+  paid-ranked title and use their free BSR as the secondary key (lower free BSR
+  first); titles with neither rank appear last. Equal keys fall back to title
+  then ASIN. Missing ranks are never treated as zero.
+- Each card shows the cached cover and two plain lines beneath it: paid BSR
+  first and free BSR second (`#<rank>` each, or `-` when that rank is absent).
+  Paid and free ranks are never swapped or omitted, so the first line is always
+  paid and the second always free. The BSR text has no link, click action or
+  popup. Tapping the cover still opens the shared cover viewer. Sorting still
+  uses paid BSR only.
+
+**Royalties titles carousel**
+
+It lists titles with positive all-time royalties, sorted by the aggregate
+converted base-currency total summed from every `title_estimate_day` row
+(highest revenue first; ties by title then ASIN). Under each cover is one line
+with that same base-currency total (`<currency> <amount>`). Missing historical
+months' daily title rows are backfilled once by the settlement pass so the
+aggregate covers the complete data set.
 
 Detail is one card headed **Ever**, with the same metrics as the Day card
 summed across every stored day:
@@ -1746,9 +1782,11 @@ summed across every stored day:
   alphabetical code order. Both come directly from `marketplace_estimate_day`:
   the converted total sums `amount`, and native lines group `nativeAmount` by
   currency. A footnote names the base currency when known.
-- `EverViewModel` recomputes the totals whenever daily activity or daily
-  marketplace snapshots change. Unit tests cover the native-currency ordering
-  (`EverMathTest`).
+- `EverViewModel` recomputes the totals, BSR-ranked titles and all-time
+  royalty-ranked titles whenever daily activity, daily marketplace snapshots,
+  the Sales Rank table or the per-title estimate tables change. Unit tests cover
+  the native-currency ordering, BSR sorting (`EverMathTest`) and Ever card order
+  (`VisualOrderTest`).
 
 ### 7.6 Sync screen
 
@@ -2001,8 +2039,9 @@ JVM:
 
 - `DayMathTest` — the Day card's royalty-currency union: non-zero currencies
   across the three days, alphabetical code order, zero-only currencies dropped.
-- `EverMathTest` — Ever's native-currency alphabetical ordering and zero
-  filtering.
+- `EverMathTest` — Ever's native-currency alphabetical ordering, zero filtering,
+  and BSR title ordering (paid ascending, then free for unranked-paid titles,
+  both missing last, title/ASIN ties).
 
 - `TitleRoyaltyTest` — native grouping in alphabetical currency order,
   converted-estimate ranking, KENP-only titles shown in the base currency, and
@@ -3011,3 +3050,49 @@ context does not have to rediscover them.
   (`amount`, `orderAmount`, `pagesReadAmount`), with the monthly rollup only as a
   fallback when daily rows are absent. Book trends is unchanged and still reads
   only the daily workbook activity. Unit tests, lint and the debug build pass.
+
+**Ever BSR carousel (2026-12-16)**
+
+- Added the Ever Visual book carousel using the Month carousel dimensions,
+  spacing, snap behaviour and shared overlay arrows. It lists all known titles
+  ranked by best paid `title_bsr` ascending, with missing BSRs treated as
+  `Long.MAX_VALUE` and sorted last (ties by title then ASIN). Cards show the
+  cover and plain `#BSR` text underneath (or `-` when absent), with no link,
+  click action or popup. Extracted `CarouselArrow` into shared components.
+  Verified on the emulator with the current catalogue (19 ranked titles first,
+  unranked titles last); unit tests, lint and the debug build pass.
+
+**Free BSR display (2026-12-16)**
+
+- `SalesRankParser` now exposes both `bestPaid()` and `bestFree()`; `title_bsr`
+  stores `bestFreeRank` and `bestFreeDate` alongside the paid pair via Room v15
+  `MIGRATION_14_15`. Existing rows have `fetchedAt` reset to 0 so the next sync
+  fetches their full history once and fills the free rank while preserving the
+  paid rank. `SyncEngine.mergeBsr` merges both scales independently.
+- Ever Visual cards show paid BSR on the first line and free BSR on the second,
+  each as `#rank` or `-`. Sorting uses paid BSR first, then free BSR as the
+  secondary key for titles with no paid BSR; titles with neither rank come last.
+  Unit tests, lint and the debug build pass.
+
+**Ever reorderable royalty carousel (2026-12-16)**
+
+- Extracted the reorderable card column and grabber into a shared generic
+  component used by Month Visual and Ever Visual. Added `EverCard` order setting
+  (`ever_order`) with `BSR` and `ROYALTIES` cards.
+- Added the second Ever carousel: all-time per-title royalties sorted by the sum
+  of daily converted base-currency values (`title_estimate_day`) high to low,
+  displaying the summed native currency amounts under each cover in alphabetical
+  order. Missing historical title-daily months (such as the previous month after
+  this feature arrives) are backfilled once; on the emulator November was filled
+  and all 29 months are present.
+- Verified on the emulator: both carousels render with their grabbers, BSR cards
+  show paid/free lines, and the royalty carousel is ordered by base revenue
+  (top title `B0DK26Z5B2` at 119.83). Unit tests, lint and the debug build pass.
+
+**Ever royalty carousel total line (2026-12-16)**
+
+- The royalties carousel card now shows one line under the cover: the same
+  base-currency aggregate total used for sorting (`<currency> <amount>`), rather
+  than separate native-currency lines. Sorting and tie-break are unchanged.
+  Added an `EverMathTest` ordering case; unit tests, lint and the debug build
+  pass.

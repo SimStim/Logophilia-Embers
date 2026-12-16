@@ -127,6 +127,9 @@
 
     <!-- ============================================================ Ever ===== -->
     <string name="ever_title">Ever</string>
+    <string name="ever_no_titles">No titles yet.</string>
+    <string name="ever_bsr_carousel">BSR titles</string>
+    <string name="ever_royalty_carousel">Royalties titles</string>
 
     <!-- =========================================================== Sync ===== -->
     <string name="sync_now">Sync now</string>

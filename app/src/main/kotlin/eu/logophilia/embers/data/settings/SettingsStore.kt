@@ -40,10 +40,25 @@ internal fun normaliseVisualOrder(order: List<VisualCard>): List<VisualCard> {
     return seen.toList()
 }
 
+/** The cards on Ever's Visual side, in their default order. */
+enum class EverCard {
+    BSR,
+    ROYALTIES,
+}
+
+/** Every Ever card exactly once, keeping the stored order and appending new ones. */
+internal fun normaliseEverOrder(order: List<EverCard>): List<EverCard> {
+    val seen = LinkedHashSet<EverCard>(EverCard.entries.size)
+    order.forEach(seen::add)
+    EverCard.entries.forEach(seen::add)
+    return seen.toList()
+}
+
 data class AppSettings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val defaultView: DefaultView = DefaultView.HOME_DETAIL,
     val visualOrder: List<VisualCard> = VisualCard.entries.toList(),
+    val everOrder: List<EverCard> = EverCard.entries.toList(),
 )
 
 /**
@@ -70,6 +85,10 @@ class SettingsStore(context: Context) {
         update { it.copy(visualOrder = normaliseVisualOrder(order)) }
     }
 
+    fun setEverOrder(order: List<EverCard>) {
+        update { it.copy(everOrder = normaliseEverOrder(order)) }
+    }
+
     private fun update(transform: (AppSettings) -> AppSettings) {
         val next = transform(_settings.value)
         if (next == _settings.value) return
@@ -78,6 +97,7 @@ class SettingsStore(context: Context) {
             .putString(KEY_THEME, next.theme.name)
             .putString(KEY_DEFAULT_VIEW, next.defaultView.name)
             .putString(KEY_VISUAL_ORDER, next.visualOrder.joinToString(",") { it.name })
+            .putString(KEY_EVER_ORDER, next.everOrder.joinToString(",") { it.name })
             .apply()
     }
 
@@ -93,6 +113,11 @@ class SettingsStore(context: Context) {
             ?.mapNotNull { name -> VisualCard.entries.firstOrNull { it.name == name } }
             ?.let(::normaliseVisualOrder)
             ?: VisualCard.entries.toList(),
+        everOrder = prefs.getString(KEY_EVER_ORDER, null)
+            ?.split(',')
+            ?.mapNotNull { name -> EverCard.entries.firstOrNull { it.name == name } }
+            ?.let(::normaliseEverOrder)
+            ?: EverCard.entries.toList(),
     )
 
     private companion object {
@@ -100,5 +125,6 @@ class SettingsStore(context: Context) {
         const val KEY_THEME = "theme"
         const val KEY_DEFAULT_VIEW = "default_view"
         const val KEY_VISUAL_ORDER = "visual_order"
+        const val KEY_EVER_ORDER = "ever_order"
     }
 }

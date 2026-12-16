@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import eu.logophilia.embers.data.AllTimeTotals
 import eu.logophilia.embers.data.EmbersRepository
+import eu.logophilia.embers.data.EverRoyaltyTitle
+import eu.logophilia.embers.data.EverTitle
 import eu.logophilia.embers.data.db.EmbersDatabase
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -15,6 +17,8 @@ import kotlinx.coroutines.flow.stateIn
 data class EverUiState(
     val loading: Boolean = true,
     val totals: AllTimeTotals? = null,
+    val titles: List<EverTitle> = emptyList(),
+    val royaltyTitles: List<EverRoyaltyTitle> = emptyList(),
 )
 
 class EverViewModel(
@@ -23,16 +27,24 @@ class EverViewModel(
 ) : ViewModel() {
 
     /**
-     * Recomputes the all-time totals whenever the daily activity or daily
-     * marketplace snapshots change, so an import or finished sync refreshes
-     * Ever without reopening the app.
+     * Recomputes the all-time totals and BSR-ranked titles whenever the daily
+     * activity, daily marketplace snapshots or Sales Rank table change, so an
+     * import or finished sync refreshes Ever without reopening the app.
      */
     val state: StateFlow<EverUiState> = combine(
         database.activityDao().observeLastUpdate(),
         database.marketplaceEstimateDayDao().observeLastUpdate(),
-    ) { _, _ -> Unit }
+        database.titleBsrDao().observeAll(),
+        database.titleEstimateDayDao().observeLastUpdate(),
+        database.titleMarketplaceEstimateDao().observeLastUpdate(),
+    ) { _, _, _, _, _ -> Unit }
         .map {
-            EverUiState(loading = false, totals = repository.allTimeTotals())
+            EverUiState(
+                loading = false,
+                totals = repository.allTimeTotals(),
+                titles = repository.everTitles(),
+                royaltyTitles = repository.everRoyaltyTitles(),
+            )
         }
         .stateIn(
             scope = viewModelScope,

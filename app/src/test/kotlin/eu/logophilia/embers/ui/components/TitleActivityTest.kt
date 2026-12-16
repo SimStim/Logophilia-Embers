@@ -17,8 +17,8 @@ class TitleActivityTest {
             DayTitleRow("2026-12-16", "B0C", "Gamma", paidUnits = 0.0, freeUnits = 1.0, pages = 14.0),
         )
         val bsr = mapOf(
-            "B0A" to TitleBsr("B0A", 123, "2026-11-26", 1L),
-            "B0B" to TitleBsr("B0B", null, null, 1L),
+            "B0A" to TitleBsr("B0A", 123, "2026-11-26", fetchedAt = 1L),
+            "B0B" to TitleBsr("B0B", null, null, fetchedAt = 1L),
         )
 
         val result = rows.toTitleActivities(bsr)

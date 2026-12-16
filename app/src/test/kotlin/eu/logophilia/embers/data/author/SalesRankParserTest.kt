@@ -27,7 +27,7 @@ class SalesRankParserTest {
     }
 
     @Test
-    fun `an ASIN with only free days is unavailable`() {
+    fun `an ASIN with only free days has no paid rank but keeps its free rank`() {
         val body = """
             {"data":{"B0TEST0002":{"dataPoints":[
               {"date":"2026-05-01T00:00:00Z","historicalSalesRank":12307,"salesRankType":"FREE"},
@@ -35,7 +35,11 @@ class SalesRankParserTest {
             ]}}}
         """.trimIndent()
 
-        assertNull(parseSalesRankHistory(body).getValue("B0TEST0002").bestPaid())
+        val history = parseSalesRankHistory(body).getValue("B0TEST0002")
+
+        assertNull(history.bestPaid())
+        assertEquals(8252, history.bestFree()?.rank)
+        assertEquals(LocalDate.of(2026, 5, 2), history.bestFree()?.date)
     }
 
     @Test

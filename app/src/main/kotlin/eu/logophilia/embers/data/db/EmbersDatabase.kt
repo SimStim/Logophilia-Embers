@@ -26,7 +26,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         EstimateMonthStateEntity::class,
         RoyaltyDayStateEntity::class,
     ],
-    version = 14,
+    version = 15,
     exportSchema = true,
 )
 abstract class EmbersDatabase : RoomDatabase() {
@@ -433,6 +433,20 @@ abstract class EmbersDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Version 15 keeps the free-promotion Sales Rank alongside the paid one.
+         * Existing rows are marked unchecked so the next sync fetches their full
+         * history once and fills the free rank without losing the stored paid
+         * rank.
+         */
+        val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `title_bsr` ADD COLUMN `bestFreeRank` INTEGER")
+                db.execSQL("ALTER TABLE `title_bsr` ADD COLUMN `bestFreeDate` TEXT")
+                db.execSQL("UPDATE `title_bsr` SET `fetchedAt` = 0")
+            }
+        }
+
         fun build(context: Context): EmbersDatabase =
             Room.databaseBuilder(context.applicationContext, EmbersDatabase::class.java, NAME)
                 .addMigrations(
@@ -449,6 +463,7 @@ abstract class EmbersDatabase : RoomDatabase() {
                     MIGRATION_11_12,
                     MIGRATION_12_13,
                     MIGRATION_13_14,
+                    MIGRATION_14_15,
                 )
                 .build()
     }

@@ -1,5 +1,9 @@
 package eu.logophilia.embers.ui.ever
 
+import eu.logophilia.embers.data.EverRoyaltyTitle
+import eu.logophilia.embers.data.EverTitle
+import eu.logophilia.embers.data.sortEverRoyaltyTitles
+import eu.logophilia.embers.data.sortEverTitlesByBsr
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,5 +36,57 @@ class EverMathTest {
 
         assertEquals(listOf("GBP", "USD"), currencies)
         assertTrue(allTimeRoyaltyCurrencies(emptyMap()).isEmpty())
+    }
+
+    @Test
+    fun `titles sort by paid BSR ascending and free does not affect paid order`() {
+        val sorted = sortEverTitlesByBsr(
+            listOf(
+                EverTitle("B0C", "No rank", null, freeBsr = 1),
+                EverTitle("B0A", "Good rank", 135824, freeBsr = 900000),
+                EverTitle("B0B", "Middle rank", 270170, freeBsr = 2),
+            ),
+        )
+
+        assertEquals(listOf("B0A", "B0B", "B0C"), sorted.map { it.asin })
+    }
+
+    @Test
+    fun `titles without paid BSR sort by free BSR before unranked titles`() {
+        val sorted = sortEverTitlesByBsr(
+            listOf(
+                EverTitle("B0D", "No paid, no free", null, freeBsr = null),
+                EverTitle("B0B", "Free 500", null, freeBsr = 500),
+                EverTitle("B0A", "Paid 900", 900, freeBsr = 9999),
+                EverTitle("B0C", "Free 100", null, freeBsr = 100),
+            ),
+        )
+
+        assertEquals(listOf("B0A", "B0C", "B0B", "B0D"), sorted.map { it.asin })
+    }
+
+    @Test
+    fun `equal paid ranks fall back to title then ASIN`() {
+        val sorted = sortEverTitlesByBsr(
+            listOf(
+                EverTitle("B02", "Beta", 100),
+                EverTitle("B01", "Alpha", 100),
+            ),
+        )
+
+        assertEquals(listOf("B01", "B02"), sorted.map { it.asin })
+    }
+
+    @Test
+    fun `all-time royalty titles sort by base total descending then title`() {
+        val sorted = sortEverRoyaltyTitles(
+            listOf(
+                EverRoyaltyTitle("B03", "Gamma", 5.0, "EUR"),
+                EverRoyaltyTitle("B02", "Beta", 20.0, "EUR"),
+                EverRoyaltyTitle("B01", "Alpha", 20.0, "EUR"),
+            ),
+        )
+
+        assertEquals(listOf("B01", "B02", "B03"), sorted.map { it.asin })
     }
 }

@@ -590,6 +590,22 @@ interface TitleEstimateDayDao {
         """,
     )
     suspend fun amountsForMonth(month: String): List<TitleRoyaltyRow>
+
+    /** All-time converted royalties per title, summed from every daily row. */
+    @Query(
+        """
+        SELECT e.asin AS asin,
+               COALESCE(MAX(t.title), e.asin) AS title,
+               MAX(e.currency) AS currency,
+               SUM(e.totalRoyalty) AS amount
+        FROM title_estimate_day e
+        LEFT JOIN title t ON t.asin = e.asin
+        GROUP BY e.asin
+        HAVING SUM(e.totalRoyalty) > 0
+        ORDER BY amount DESC
+        """,
+    )
+    suspend fun amountsAllTime(): List<TitleRoyaltyRow>
 }
 
 /**
@@ -722,6 +738,14 @@ interface TitleDao {
     suspend fun allKnownAsins(): List<String>
 }
 
+/** One known title and its best paid and free Sales Ranks, when present. */
+data class TitleBsrRow(
+    val asin: String,
+    val title: String,
+    val bsr: Int?,
+    val freeBsr: Int?,
+)
+
 @Dao
 interface TitleBsrDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -732,6 +756,18 @@ interface TitleBsrDao {
 
     @Query("SELECT * FROM title_bsr")
     fun observeAll(): Flow<List<TitleBsrEntity>>
+
+    /** Every known title with its best paid and free BSR; missing ranks stay null. */
+    @Query(
+        """
+        SELECT t.asin AS asin, t.title AS title,
+               b.bestPaidRank AS bsr, b.bestFreeRank AS freeBsr
+        FROM title t
+        LEFT JOIN title_bsr b ON b.asin = t.asin
+        WHERE t.title != ''
+        """,
+    )
+    suspend fun allWithBsr(): List<TitleBsrRow>
 }
 
 @Dao

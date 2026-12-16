@@ -218,6 +218,8 @@ fun EmbersApp(
                         state = everState,
                         visualSelected = everVisual,
                         onVisualSelectedChange = { everVisual = it },
+                        order = settings.everOrder,
+                        onOrderChange = settingsStore::setEverOrder,
                     )
 
                     EmbersSection.Month -> HomeScreen(

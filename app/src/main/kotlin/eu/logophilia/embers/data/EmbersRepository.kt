@@ -60,10 +60,25 @@ class EmbersRepository(val database: EmbersDatabase) {
                     asin = row.asin,
                     bestPaidRank = row.bestPaidRank,
                     bestPaidDate = row.bestPaidDate,
+                    bestFreeRank = row.bestFreeRank,
+                    bestFreeDate = row.bestFreeDate,
                     fetchedAt = row.fetchedAt,
                 )
             }
         }
+
+    /** All known titles ordered by best paid BSR, with missing ranks last. */
+    suspend fun everTitles(): List<EverTitle> =
+        sortEverTitlesByBsr(
+            database.titleBsrDao().allWithBsr().map { row ->
+                EverTitle(
+                    asin = row.asin,
+                    title = row.title,
+                    bsr = row.bsr,
+                    freeBsr = row.freeBsr,
+                )
+            },
+        )
 
     suspend fun librarySummary(): LibrarySummary = LibrarySummary(
         days = database.activityDao().countDistinctDays(),
@@ -228,6 +243,23 @@ class EmbersRepository(val database: EmbersDatabase) {
             native = native,
         )
     }
+
+    /**
+     * Ever's all-time per-title royalties, sorted by summed daily converted
+     * base-currency royalties (highest revenue first). The total is the same
+     * value shown on the card and used for sorting.
+     */
+    suspend fun everRoyaltyTitles(): List<EverRoyaltyTitle> =
+        sortEverRoyaltyTitles(
+            database.titleEstimateDayDao().amountsAllTime().map { row ->
+                EverRoyaltyTitle(
+                    asin = row.asin,
+                    title = row.title,
+                    amount = row.amount,
+                    currency = row.currency,
+                )
+            },
+        )
 
     /**
      * The current month's royalties per marketplace, largest first, summed

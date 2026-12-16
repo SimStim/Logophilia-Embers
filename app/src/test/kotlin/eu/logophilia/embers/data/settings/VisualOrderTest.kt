@@ -36,4 +36,13 @@ class VisualOrderTest {
     fun `an empty or unknown order falls back to the default sequence`() {
         assertEquals(VisualCard.entries.toList(), normaliseVisualOrder(emptyList()))
     }
+
+    @Test
+    fun `ever cards keep their stored order and append missing ones`() {
+        assertEquals(
+            listOf(EverCard.ROYALTIES, EverCard.BSR),
+            normaliseEverOrder(listOf(EverCard.ROYALTIES)),
+        )
+        assertEquals(EverCard.entries.toList(), normaliseEverOrder(emptyList()))
+    }
 }

@@ -293,13 +293,14 @@ class SyncEngine(
     }
 
     /**
-     * Fetches the best paid historical Sales Rank for every ASIN the app knows.
+     * Fetches the best paid and free historical Sales Rank for every ASIN the
+     * app knows.
      *
-     * New ASINs ask for Author Central's full history once. ASINs already in
-     * `title_bsr` ask only for the past year, because that is enough to pick up
-     * revisions and recent activity without re-downloading a decade of points.
-     * A user who leaves the app unopened for longer than a year can therefore
-     * miss the middle of the range; the already-stored best is never lost.
+     * New ASINs, and existing rows whose `fetchedAt` is zero after the v15
+     * migration, ask for Author Central's full history once. ASINs already in
+     * `title_bsr` with a successful fetch ask only for the past year, because
+     * that is enough to pick up revisions and recent activity without
+     * re-downloading a decade of points. The already-stored best is never lost.
      */
     private suspend fun syncSalesRanks() {
         val author = authorClient ?: return
@@ -313,8 +314,11 @@ class SyncEngine(
         if (asins.isEmpty()) return
 
         val previous = repository.bsrByAsin()
-        val unchecked = asins.filter { it !in previous }
-        val checked = asins.filter { it in previous }
+        val unchecked = asins.filter { asin ->
+            val row = previous[asin]
+            row == null || row.fetchedAt == 0L
+        }
+        val checked = asins.filter { it !in unchecked }
 
         _progress.value = SyncProgress(SyncPhase.RANKS)
 
@@ -379,23 +383,21 @@ class SyncEngine(
         previous: TitleBsrEntity?,
         fetchedAt: Long,
     ): TitleBsrEntity {
-        val best = history?.bestPaid()
-        val previousRank = previous?.bestPaidRank
-        return if (best != null && (previousRank == null || best.rank < previousRank)) {
-            TitleBsrEntity(
-                asin = asin,
-                bestPaidRank = best.rank,
-                bestPaidDate = best.date.toString(),
-                fetchedAt = fetchedAt,
-            )
-        } else {
-            TitleBsrEntity(
-                asin = asin,
-                bestPaidRank = previousRank,
-                bestPaidDate = previous?.bestPaidDate,
-                fetchedAt = fetchedAt,
-            )
-        }
+        val previousPaid = previous?.bestPaidRank
+        val paid = history?.bestPaid()
+            ?.takeIf { previousPaid == null || it.rank < previousPaid }
+        val previousFree = previous?.bestFreeRank
+        val free = history?.bestFree()
+            ?.takeIf { previousFree == null || it.rank < previousFree }
+
+        return TitleBsrEntity(
+            asin = asin,
+            bestPaidRank = paid?.rank ?: previousPaid,
+            bestPaidDate = paid?.date?.toString() ?: previous?.bestPaidDate,
+            bestFreeRank = free?.rank ?: previousFree,
+            bestFreeDate = free?.date?.toString() ?: previous?.bestFreeDate,
+            fetchedAt = fetchedAt,
+        )
     }
 
     /** Real ASINs are ten alphanumerics; skip KENP's `title:` placeholders and ISBN-13s. */
@@ -526,16 +528,19 @@ class SyncEngine(
             .filter { it.isBefore(settleThrough) }
             .map { YearMonth.from(it) }
             .toSet()
+        val currentMonth = YearMonth.from(today)
         val settledMonths = repository.settledEstimateMonths()
         val monthsWithoutTitleDaily = active
-            .filter { month -> !repository.hasTitleDailyEstimate(month.toString()) }
+            .filter { month ->
+                month != currentMonth && !repository.hasTitleDailyEstimate(month.toString())
+            }
             .toSet()
         val settlementMonths = active
             .filter { month ->
-                month in oldActivityMonths &&
-                    month.toString() !in settledMonths &&
+                month.toString() !in settledMonths &&
                     (month in monthsWithoutTitleDaily ||
-                        SettlementPolicy.settleable(month, today))
+                        (month in oldActivityMonths &&
+                            SettlementPolicy.settleable(month, today)))
             }
             .sorted()
         if (monthly.work.isEmpty() && daily.isEmpty() &&

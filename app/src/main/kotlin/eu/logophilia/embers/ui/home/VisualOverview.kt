@@ -85,6 +85,8 @@ import eu.logophilia.embers.data.marketplaceCountryName
 import eu.logophilia.embers.data.settings.VisualCard
 import eu.logophilia.embers.data.settings.normaliseVisualOrder
 import eu.logophilia.embers.ui.components.BookCover
+import eu.logophilia.embers.ui.components.CarouselArrow
+import eu.logophilia.embers.ui.components.ReorderableColumn
 import eu.logophilia.embers.ui.components.RowDivider
 import eu.logophilia.embers.ui.components.formatMoney
 import eu.logophilia.embers.ui.components.formatPercent
@@ -219,11 +221,15 @@ internal fun VisualOverview(
                     )
                 },
                 scrollState = scrollState,
-                viewport = rootCoordinates,
+                viewport = { rootCoordinates.value },
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(scrollState)
                     .padding(bottom = 16.dp),
+                cardInset = { card ->
+                    if (card == VisualCard.CAROUSEL) 0.dp else VISUAL_CARD_INSET
+                },
+                label = { card -> visualCardLabel(card) },
             ) { card ->
                 when (card) {
                     VisualCard.CAROUSEL -> RoyaltyCarousel(
@@ -270,258 +276,8 @@ private fun mergeVisibleOrder(
     }
 }
 
-/**
- * The Visual cards in their stored order, each with a grabber at its top-right.
- * Dragging the grabber lifts the card and moves it through the column while the
- * other cards slide aside to show where it will land; the page scrolls when the
- * finger nears either edge, so a card can be carried from the bottom of a long
- * view to the top. Dropping commits the new order.
- */
 @Composable
-private fun ReorderableColumn(
-    order: List<VisualCard>,
-    onOrderChange: (List<VisualCard>) -> Unit,
-    scrollState: ScrollState,
-    viewport: WindowCoordinates,
-    modifier: Modifier = Modifier,
-    content: @Composable (VisualCard) -> Unit,
-) {
-    var dragging by remember { mutableStateOf<VisualCard?>(null) }
-    var dragOffset by remember { mutableStateOf(Offset.Zero) }
-    var draggedHeight by remember { mutableStateOf(0f) }
-    var pointerWindowY by remember { mutableStateOf(0f) }
-    val coordinates = remember { mutableMapOf<VisualCard, LayoutCoordinates>() }
-    val scrollJob = remember { arrayOfNulls<Job>(1) }
-    val scope = rememberCoroutineScope()
-    val haptics = LocalHapticFeedback.current
-    val density = LocalDensity.current
-    val spacingPx = with(density) { CARD_VERTICAL_SPACING.toPx() }
-
-    fun moveTo(card: VisualCard, target: Int) {
-        val from = order.indexOf(card)
-        if (from < 0 || target !in order.indices || target == from) return
-        val next = order.toMutableList()
-        next.add(target, next.removeAt(from))
-        onOrderChange(next)
-    }
-
-    /*
-     * The grabber sits near the card's top, so the finger is a better insertion
-     * anchor than the dragged card's centre. Using the finger also means a card
-     * can be carried above the topmost card while the finger is still inside the
-     * scroll view; the top card's centre is reachable long before the finger
-     * reaches the switch above the view.
-     */
-    fun targetIndexFor(card: VisualCard, pointerY: Float): Int =
-        order.count { other ->
-            other != card &&
-                (coordinates[other]?.centerYInWindow() ?: Float.MAX_VALUE) < pointerY
-        }
-
-    fun stopAutoScroll() {
-        scrollJob[0]?.cancel()
-        scrollJob[0] = null
-    }
-
-    fun finishDrag(card: VisualCard) {
-        val from = order.indexOf(card)
-        val target = targetIndexFor(card, pointerWindowY)
-        if (from >= 0 && target != from) {
-            val next = order.toMutableList()
-            next.add(target, next.removeAt(from))
-            onOrderChange(next)
-        }
-        dragging = null
-        dragOffset = Offset.Zero
-        draggedHeight = 0f
-        stopAutoScroll()
-    }
-
-    fun startAutoScroll() {
-        stopAutoScroll()
-        val edgePx = with(density) { REORDER_SCROLL_EDGE.toPx() }
-        val stepPx = with(density) { REORDER_SCROLL_STEP.toPx() }
-        scrollJob[0] = scope.launch {
-            while (isActive && dragging != null) {
-                val window = viewport.value?.boundsInWindow()
-                if (window != null) {
-                    val y = pointerWindowY
-                    val speed = when {
-                        y < window.top + edgePx ->
-                            -stepPx * ((window.top + edgePx - y) / edgePx).coerceIn(0f, 1f)
-
-                        y > window.bottom - edgePx ->
-                            stepPx * ((y - (window.bottom - edgePx)) / edgePx).coerceIn(0f, 1f)
-
-                        else -> 0f
-                    }
-                    if (speed != 0f) {
-                        val consumed = scrollState.scrollBy(speed)
-                        if (consumed != 0f) {
-                            dragOffset = dragOffset.copy(y = dragOffset.y + consumed)
-                        }
-                    }
-                }
-                delay(16)
-            }
-        }
-    }
-
-    /*
-     * While a card is held, every other card slides by the dragged card's
-     * height to close the gap it left and open one where it will land. The
-     * order itself is only committed on drop; the slide is a translation.
-     */
-    val activeCard = dragging
-    val fromIndex = if (activeCard != null) order.indexOf(activeCard) else -1
-    val targetIndex = if (activeCard != null) {
-        targetIndexFor(activeCard, pointerWindowY)
-    } else {
-        fromIndex
-    }
-    val gapPx = draggedHeight + spacingPx
-
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(CARD_VERTICAL_SPACING),
-    ) {
-        order.forEach { card ->
-            key(card) {
-                val index = order.indexOf(card)
-                val moveUp: (() -> Unit)? = if (index > 0) {
-                    { moveTo(card, index - 1) }
-                } else {
-                    null
-                }
-                val moveDown: (() -> Unit)? = if (index < order.lastIndex) {
-                    { moveTo(card, index + 1) }
-                } else {
-                    null
-                }
-                val shift = when {
-                    activeCard == null || activeCard == card -> 0f
-                    fromIndex < targetIndex && index in (fromIndex + 1)..targetIndex ->
-                        -gapPx
-
-                    targetIndex < fromIndex && index in targetIndex until fromIndex ->
-                        gapPx
-
-                    else -> 0f
-                }
-                val animatedShift by animateFloatAsState(
-                    targetValue = shift,
-                    animationSpec = tween(durationMillis = 180),
-                    label = "visualCardShift",
-                )
-                val cardInset =
-                    if (card == VisualCard.CAROUSEL) 0.dp else VISUAL_CARD_INSET
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = cardInset)
-                        .zIndex(if (dragging == card) 1f else 0f)
-                        .onGloballyPositioned { coordinates[card] = it }
-                        .pointerInput(card, order) {
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                if (!handleTouchBounds().contains(down.position)) {
-                                    return@awaitEachGesture
-                                }
-                                down.consume()
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                dragging = card
-                                dragOffset = Offset.Zero
-                                draggedHeight =
-                                    coordinates[card]?.size?.height?.toFloat() ?: 0f
-                                pointerWindowY =
-                                    coordinates[card]?.localToWindow(down.position)?.y ?: 0f
-                                startAutoScroll()
-                                var last = down.position
-                                var cancelled = false
-                                try {
-                                    while (true) {
-                                        val event = awaitPointerEvent()
-                                        val change = event.changes
-                                            .firstOrNull { it.id == down.id } ?: break
-                                        val delta = change.position - last
-                                        last = change.position
-                                        pointerWindowY = coordinates[card]
-                                            ?.localToWindow(change.position)
-                                            ?.y ?: pointerWindowY
-                                        if (delta != Offset.Zero) {
-                                            change.consume()
-                                            dragOffset += delta
-                                        }
-                                        if (change.changedToUpIgnoreConsumed()) break
-                                    }
-                                } catch (_: CancellationException) {
-                                    cancelled = true
-                                } finally {
-                                    if (dragging == card) {
-                                        if (cancelled) {
-                                            dragging = null
-                                            dragOffset = Offset.Zero
-                                            draggedHeight = 0f
-                                            stopAutoScroll()
-                                        } else {
-                                            finishDrag(card)
-                                        }
-                                    }
-                                }
-                            }
-                        },
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .graphicsLayer {
-                                val active = dragging == card
-                                translationX = if (active) dragOffset.x else 0f
-                                translationY = if (active) dragOffset.y else animatedShift
-                                scaleX = if (active) 1.02f else 1f
-                                scaleY = if (active) 1.02f else 1f
-                            },
-                    ) {
-                        content(card)
-                        DragHandle(
-                            label = cardLabel(card),
-                            onMoveUp = moveUp,
-                            onMoveDown = moveDown,
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(top = HANDLE_INSET, end = HANDLE_INSET),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * The card's centre in window coordinates. [LayoutCoordinates.boundsInWindow]
- * clips to the window, so a card below the fold would report an empty rect and
- * look like it sits at the top; position plus size stays accurate off-screen.
- */
-private fun LayoutCoordinates.centerYInWindow(): Float =
-    positionInWindow().y + size.height / 2f
-
-/** The grabber's touch target, inflated around the dot grid. */
-private fun PointerInputScope.handleTouchBounds(): Rect {    val width = HANDLE_WIDTH.toPx()
-    val height = HANDLE_HEIGHT.toPx()
-    val inset = HANDLE_INSET.toPx()
-    val pad = HANDLE_TOUCH_PADDING.toPx()
-    return Rect(
-        left = (size.width - inset - width - pad).coerceAtLeast(0f),
-        top = (inset - pad).coerceAtLeast(0f),
-        right = (size.width - inset + pad).coerceAtMost(size.width.toFloat()),
-        bottom = (inset + height + pad).coerceAtMost(size.height.toFloat()),
-    )
-}
-
-@Composable
-private fun cardLabel(card: VisualCard): String = stringResource(
+private fun visualCardLabel(card: VisualCard): String = stringResource(
     when (card) {
         VisualCard.CAROUSEL -> R.string.home_carousel_title
         VisualCard.TRENDS -> R.string.home_trends_title
@@ -529,50 +285,6 @@ private fun cardLabel(card: VisualCard): String = stringResource(
         VisualCard.SOURCE -> R.string.home_royalty_sources_title
     },
 )
-
-@Composable
-private fun DragHandle(
-    label: String,
-    onMoveUp: (() -> Unit)?,
-    onMoveDown: (() -> Unit)?,
-    modifier: Modifier = Modifier,
-) {
-    val description = stringResource(R.string.home_visual_reorder_handle, label)
-    val moveUp = stringResource(R.string.home_visual_move_up)
-    val moveDown = stringResource(R.string.home_visual_move_down)
-    val dotColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-
-    Box(
-        modifier = modifier
-            .size(HANDLE_WIDTH, HANDLE_HEIGHT)
-            .semantics {
-                contentDescription = description
-                customActions = buildList {
-                    if (onMoveUp != null) {
-                        add(CustomAccessibilityAction(moveUp) { onMoveUp(); true })
-                    }
-                    if (onMoveDown != null) {
-                        add(CustomAccessibilityAction(moveDown) { onMoveDown(); true })
-                    }
-                }
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(DOT_SPACING)) {
-            repeat(DOT_ROWS) {
-                Row(horizontalArrangement = Arrangement.spacedBy(DOT_SPACING)) {
-                    repeat(DOT_COLUMNS) {
-                        Box(
-                            modifier = Modifier
-                                .size(DOT_SIZE)
-                                .background(dotColor, CircleShape),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun RoyaltyCarousel(
@@ -885,33 +597,4 @@ private fun TitleRoyaltyCard(title: TitleRoyalty) {
     }
 }
 
-@Composable
-private fun CarouselArrow(
-    forward: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    FilledIconButton(
-        onClick = onClick,
-        modifier = modifier
-            .size(ARROW_SIZE)
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-                shape = CircleShape,
-            ),
-        colors = IconButtonDefaults.filledIconButtonColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ),
-    ) {
-        Icon(
-            painter = painterResource(
-                if (forward) R.drawable.ic_chevron_right else R.drawable.ic_chevron_left,
-            ),
-            contentDescription = stringResource(
-                if (forward) R.string.home_carousel_next else R.string.home_carousel_previous,
-            ),
-        )
-    }
-}
+
