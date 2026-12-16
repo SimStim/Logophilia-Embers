@@ -366,15 +366,17 @@ Response:
 #### Granularity
 
 `marketplaceOverviewV2` and `table/titles` are **range aggregates**. A request for
-one day returns that day; a request for a month returns the month. The app calls
-them once per calendar month, so the stored rows are monthly. The
-`granularity: "DAY"` property in the response is the page's chart setting and does
-not add a date dimension to these payloads.
+one day returns that day; a request for a month returns the month. The app uses
+one-day `marketplaceOverviewV2` requests for daily marketplace rows and monthly
+per-storefront `table/titles` requests for the current month's native per-title
+display. The `granularity: "DAY"` property in the response is the page's chart
+setting and does not add a date dimension to these payloads.
 
 `marketplaceHistogramV2` and `chart/tooltip/titles` are the **daily** endpoints. One
-request for a month returns a `histogramList` with one entry per day. They are the
-cheapest way to add daily converted royalties: one request per month, not one per
-day.
+request for a month returns a `histogramList` with one entry per day. The app uses
+`chart/tooltip/titles` monthly to store daily per-title converted rows; it does
+not fetch `marketplaceHistogramV2` (its response lacks the native currency fields
+needed for daily marketplace settlement).
 
 Live check (2026-12-15): `table/titles` for 14 December returned one title at
 €0.17; the same title for 1–15 December returned €3.13. `marketplaceOverviewV2`
@@ -438,12 +440,14 @@ Monthly title snapshots:
   migration and archive replay rebuild months with daily coverage from the daily
   rows. New monthly `marketplaceOverviewV2` responses are no longer archived.
 
-`marketplaceHistogramV2` is **not** fetched; `chart/tooltip/titles` is fetched
-only for the current month to rank the Visual carousel. The app's workbook daily
-tables (`activity_day`, `royalty_day`) still come from the orders workbook and
-are native-currency/order-only: Day counts read `activity_day`, and the Day
-card's native royalties read `marketplace_estimate_day`, not `royalty_day`. The
-Day card never derives or displays a converted total.
+`marketplaceHistogramV2` is **not** fetched. `chart/tooltip/titles` is fetched
+for the current month (to rank the Month Visual carousel and feed Ever's
+all-time royalty totals) and for old months during settlement (daily per-title
+rows). The app's workbook daily tables (`activity_day`, `royalty_day`) still come
+from the orders workbook and are native-currency/order-only: Day counts read
+`activity_day`, and the Day card's native royalties read
+`marketplace_estimate_day`, not `royalty_day`. The Day card never derives or
+displays a converted total.
 
 #### Field semantics
 
@@ -1015,9 +1019,9 @@ never sums across currencies.
 | `totalRoyalty` | REAL | `orderRoyalty + pagesReadRoyalty` |
 | `updatedAt` | INTEGER | epoch ms |
 
-Sourced from one current-month `chart/tooltip/titles` request; each day's
-histogram rows are stored separately, and the carousel rank sums
-`totalRoyalty` per ASIN for the month.
+Sourced from `chart/tooltip/titles`; each day's histogram rows are stored
+separately. The Month Visual carousel ranks by summing `totalRoyalty` per ASIN
+for the month, and Ever's royalty carousel/totals sum them across all months.
 
 Each response is written to the database **before** its archive file. The archive
 is therefore a resume marker that never claims a month is complete before the
@@ -1283,10 +1287,10 @@ fragments. This is guarded by an instrumented test.
 
 Every workbook is also written byte-for-byte to the app's private archive before
 it is parsed, and the raw estimate and marketplace JSON is archived next to it. On
-app start, any archived estimate month, daily marketplace snapshot or title
-marketplace file missing from the database is replayed; this is both the
-local-test seed path and the first step of rebuilding after corruption. Replaying
-is idempotent.
+app start, any archived estimate month, daily marketplace snapshot, daily title
+histogram or title marketplace file missing from the database is replayed; this
+is both the local-test seed path and the first step of rebuilding after
+corruption. Replaying is idempotent.
 
 ### 5.4 Source archive
 
@@ -1809,7 +1813,8 @@ summed across every stored day:
   says "Sync only available over unmetered connections." Offline, the button is
   disabled without extra copy. The status follows network changes live; no reload.
 - Progress: "Building your monthly history…", "Asking KDP for 1 Dec – 13 Dec (2 of 5)…",
-  "Reading 1 Dec – 13 Dec (2 of 5)…", "Fetching royalty estimates (1 of 29 months)…",
+  "Reading 1 Dec – 13 Dec (2 of 5)…", "Fetching daily royalties (1 of 1 days)…",
+  "Fetching monthly title estimates (1 of 1 months)…", "Settling older royalties (1 of 26)…",
   "Checking sales ranks…", "Checking covers (3 of 29)…", "Almost there…". The backwards
   walk does not know the window count until it finds the first sale, so it reports an
   open range.
@@ -2034,6 +2039,8 @@ JVM:
   capped-out or zero-activity days.
 - `MarketplaceMonthAggregationTest` — daily rows summed per marketplace into
   the monthly snapshot, nullable native fields preserved, and empty months.
+- `MarketplaceRoyaltyTest` — marketplace grouping, country names, zero/negative
+  handling, and native-currency grouping for the Detail tables.
 
 - `CoverStoreTest` — the ASIN-derived cover URL, acceptance of a real JPEG,
   rejection of the 43-byte transparent GIF and other non-covers, parsing the CDN
@@ -2053,8 +2060,14 @@ JVM:
 - `DayMathTest` — the Day card's royalty-currency union: non-zero currencies
   across the three days, alphabetical code order, zero-only currencies dropped.
 - `EverMathTest` — Ever's native-currency alphabetical ordering, zero filtering,
-  and BSR title ordering (paid ascending, then free for unranked-paid titles,
-  both missing last, title/ASIN ties).
+  BSR title ordering (paid ascending, then free for unranked-paid titles, both
+  missing last, title/ASIN ties), and all-time royalty title ordering.
+- `TitleActivityTest` — shared Log/Day title-row BSR mapping and activity
+  ordering.
+- `RoyaltyPieTest` — Top marketplaces sub-1% bundling, country-list label order,
+  and bundled slice always last.
+- `DefaultViewTest` — current default-view names and legacy value mapping.
+- `VisualOrderTest` — Month and Ever card order normalisation.
 
 - `TitleRoyaltyTest` — native grouping in alphabetical currency order,
   converted-estimate ranking, KENP-only titles shown in the base currency, and
@@ -2138,7 +2151,7 @@ during daily use.
 | 5 | Polished Log view | Matches design; large type; both themes | ✅ day cards, chips, month pager, continuous history and both themes; no pull-to-refresh by design |
 | 6 | Hardening | Expiry, empty states, sign-out, release APK | ✅ expiry, sign-out, empty/error states and signed release APK; no automatic retry by design, and a failed run does not arm the cooldown |
 | 7 | Distribution readiness | Sideloadable signed release; no personal data in the package; works for unknown start dates | ◐ no seed in any build ✓, backwards backfill ✓, release signing ✓; Play/business account pending |
-| 8 | Home dashboard (added after the original plan) | Monthly stats compare the previous and current months; royalties stay per currency | ✅ current and projected tables, per-currency royalties, projection, light/dark verified |
+| 8 | Month dashboard (added after the original plan) | Monthly stats compare the previous and current months; royalties stay per currency | ✅ current and projected tables, per-currency royalties, projection, light/dark verified |
 | 9 | Unmetered-only sync (added after the original plan) | No report download on a metered connection; the button explains why it is disabled | ✅ validated/unmetered gate before every request, live status updates, verified on the emulator |
 | 10 | Book covers (added after the original plan) | Each logged title shows its cover; covers load offline and never spend mobile data | ✅ ASIN-derived CDN URLs, fetched during unmetered sync, cached on disk, monogram fallback, shown in both themes |
 
@@ -2173,7 +2186,7 @@ during daily use.
    label, and the top bar (where the logo does not fit). `Embers` is the short name
    used next to the Logophilia wordmark, e.g. the About dialog. The rule: short name
    beside the logo; long name when naming the app without it.
-10. **Home dashboard** — the monthly Summary is compared month-on-month. Change is
+10. **Month dashboard** — the monthly totals are compared month-on-month. Change is
     `current × 100 / previous`: 100% is flat, below is red, 100% or more is green.
     The Royalties heading carries KDP's converted `Total` for the month in the
     account's base currency, then royalties stay in their own currencies, one

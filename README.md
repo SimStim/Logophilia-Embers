@@ -26,13 +26,13 @@ complete history.
   Log row layout: cover, title with best paid BSR, and order/KENP chips.
 - The Ever tab has a Detail/Visual switch; Detail shows the all-time table summed
   from every stored day, with the semi-bold base-currency royalty Total and the
-  native currencies beneath it. Visual has two reorderable carousels: a BSR
+  native currencies beneath it. Visual has four reorderable cards: a BSR
   carousel ranked by best paid BSR (free BSR as secondary for titles lacking a
-  paid rank; paid on line one, free on line two, `-` when absent) and an
-  all-time royalties carousel sorted by aggregate base-currency revenue, with
-  that same base-currency total shown as one line under each cover. Below them
-  are the Top marketplaces and Royalty sources pies, both summed over the whole
-  daily royalty history.
+  paid rank; paid on line one, free on line two, `-` when absent), an all-time
+  royalties carousel sorted by aggregate base-currency revenue (that total shown
+  as one line under each cover), and the Top marketplaces and Royalty sources
+  pies, both summed over the whole daily royalty history. Every card has a
+  grabber and the order persists.
 - The only credential is Amazon's post-login **session cookie**, encrypted with a
   device-bound Android Keystore key. The password is only ever typed into
   Amazon's own page inside the app's WebView. The full sign-in and session
@@ -51,20 +51,23 @@ complete history.
   downloads only a missing or strictly newer cover. Tapping a cover enlarges it to
   the full window over the dimmed page; another tap closes it.
 - The sync also reads Author Central's historical Sales Rank for every ASIN in the
-  local catalogue. New ASINs ask for the full history once; later syncs refresh the
-  past year. The Log view appends the best paid rank to the date's title as `#…`
-  and tapping it shows the day that rank was reached; when Author Central has no
-  paid history for that edition, nothing is appended. The actual endpoints and
-  payloads behind Author Central — including the title catalogue, bindings and
-  the deferred series-metadata findings — are documented in `ARCHITECTURE.md` §2.10.
+  local catalogue, storing both the best paid and best free ranks. New ASINs ask
+  for the full history once; later syncs refresh the past year. The Log view
+  appends the best paid rank to the date's title as `#…` and tapping it shows the
+  day that rank was reached; when Author Central has no paid history for that
+  edition, nothing is appended. Ever Visual shows paid BSR on the first line and
+  free BSR on the second. The actual endpoints and payloads behind Author Central
+  — including the title catalogue, bindings and the deferred series-metadata
+  findings — are documented in `ARCHITECTURE.md` §2.10.
 - Every Amazon source file is kept verbatim in the app's private files directory:
   the daily and monthly workbooks, plus the royalties-page JSON. A rebuilt database
   can replay them without downloading history again.
 - Royalty figures are KDP's own estimates, as they are on the royalties page. They
   include an estimated KENP rate and are converted to the account's base currency;
-  the Visual carousel uses that combined order-plus-pages figure for ranking. The
-  cards still show the native per-currency amounts, because those indicate regional
-  performance. The sync fetches daily royalties first, one day at a time: today
+  the Month Visual carousel ranks titles by the summed daily per-title
+  base-currency values. The cards still show the native per-currency amounts,
+  because those indicate regional performance. The sync fetches daily royalties
+  first, one day at a time: today
   every sync, yesterday once more as a final value, missing days backfilled
   newest-first but never further back than 65 days (the same settlement cutoff),
   and each day settled after 65 days while its daily rows remain.
@@ -180,7 +183,8 @@ across the chart to read a day's exact values in a small popover. Below that are
 two pies: **Top marketplaces**, the same month's royalty estimates by region,
 and **Royalty sources**, splitting them into Kindle+ reads and order sales, both
 summed directly from the daily marketplace snapshots, each with percentages and
-labels in the legend. If KDP has not sent this month's
+labels in the legend. Top marketplaces bundles slices below 1% into one final
+legend entry listing the included countries. If KDP has not sent this month's
 royalty estimate yet, the pies stay hidden and a line under the view toggle says
 so; the next sync asks again rather than showing an invented zero. A grabber at
 the top-right of every
@@ -216,7 +220,7 @@ local database. Back up any emulator data you want to keep before running it.
 - `data/settings` — local theme and startup-view preferences
 - `data/sync` — resumable backfill engine and date planner
 - `data/db` — Room entities and DAOs
-- `ui/home`, `ui/log`, `ui/login`, `ui/settings`, `ui/sync` — Compose screens
+- `ui/day`, `ui/ever`, `ui/home`, `ui/log`, `ui/login`, `ui/settings`, `ui/sync` — Compose screens
 - `ui/components` — metric chips, number formatting, and the reusable
   `BinarySwitch` used for left/right view choices
 - `LOGIN.md` — the full Amazon sign-in and session lifecycle: hosts, cookies,
