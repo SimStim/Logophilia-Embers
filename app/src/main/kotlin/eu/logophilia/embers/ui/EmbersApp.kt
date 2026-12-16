@@ -81,12 +81,10 @@ private enum class EmbersSection(val labelRes: Int, val iconRes: Int) {
 }
 
 private fun DefaultView.section(): EmbersSection = when (this) {
-    // The Settings startup labels still say Home; they are updated when the
-    // release is wrapped up. The stored choice still opens the Month tab.
-    DefaultView.HOME_DETAIL, DefaultView.HOME_VISUAL -> EmbersSection.Month
+    DefaultView.DAY -> EmbersSection.Day
+    DefaultView.MONTH_DETAIL, DefaultView.MONTH_VISUAL -> EmbersSection.Month
+    DefaultView.EVER_DETAIL, DefaultView.EVER_VISUAL -> EmbersSection.Ever
     DefaultView.LOGS -> EmbersSection.Logs
-    DefaultView.SYNC -> EmbersSection.Sync
-    DefaultView.SETTINGS -> EmbersSection.Settings
 }
 
 @Composable
@@ -108,10 +106,12 @@ fun EmbersApp(
     }
     // Hoisted out of HomeScreen so switching tabs does not reset the view.
     var homeVisual by rememberSaveable {
-        mutableStateOf(settings.defaultView == DefaultView.HOME_VISUAL)
+        mutableStateOf(settings.defaultView == DefaultView.MONTH_VISUAL)
     }
     var homeProjected by rememberSaveable { mutableStateOf(false) }
-    var everVisual by rememberSaveable { mutableStateOf(false) }
+    var everVisual by rememberSaveable {
+        mutableStateOf(settings.defaultView == DefaultView.EVER_VISUAL)
+    }
 
     val logViewModel: LogViewModel = viewModel(
         factory = LogViewModel.factory(repository),

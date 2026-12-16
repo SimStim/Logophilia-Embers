@@ -14,11 +14,23 @@ enum class ThemeMode {
 
 /** The view the app opens on when it is launched fresh. */
 enum class DefaultView {
-    HOME_DETAIL,
-    HOME_VISUAL,
+    DAY,
+    MONTH_DETAIL,
+    MONTH_VISUAL,
+    EVER_DETAIL,
+    EVER_VISUAL,
     LOGS,
-    SYNC,
-    SETTINGS,
+}
+
+/** Reads the current or a legacy stored default-view name. */
+internal fun parseDefaultView(stored: String?): DefaultView = when (stored) {
+    DefaultView.DAY.name -> DefaultView.DAY
+    DefaultView.MONTH_DETAIL.name, "HOME_DETAIL" -> DefaultView.MONTH_DETAIL
+    DefaultView.MONTH_VISUAL.name, "HOME_VISUAL" -> DefaultView.MONTH_VISUAL
+    DefaultView.EVER_DETAIL.name -> DefaultView.EVER_DETAIL
+    DefaultView.EVER_VISUAL.name -> DefaultView.EVER_VISUAL
+    DefaultView.LOGS.name -> DefaultView.LOGS
+    else -> DefaultView.MONTH_DETAIL
 }
 
 /**
@@ -58,7 +70,7 @@ internal fun normaliseEverOrder(order: List<EverCard>): List<EverCard> {
 
 data class AppSettings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
-    val defaultView: DefaultView = DefaultView.HOME_DETAIL,
+    val defaultView: DefaultView = DefaultView.MONTH_DETAIL,
     val visualOrder: List<VisualCard> = VisualCard.entries.toList(),
     val everOrder: List<EverCard> = EverCard.entries.toList(),
 )
@@ -107,9 +119,7 @@ class SettingsStore(context: Context) {
         theme = prefs.getString(KEY_THEME, null)
             ?.let { stored -> ThemeMode.entries.firstOrNull { it.name == stored } }
             ?: ThemeMode.SYSTEM,
-        defaultView = prefs.getString(KEY_DEFAULT_VIEW, null)
-            ?.let { stored -> DefaultView.entries.firstOrNull { it.name == stored } }
-            ?: DefaultView.HOME_DETAIL,
+        defaultView = parseDefaultView(prefs.getString(KEY_DEFAULT_VIEW, null)),
         visualOrder = prefs.getString(KEY_VISUAL_ORDER, null)
             ?.split(',')
             ?.mapNotNull { name -> VisualCard.entries.firstOrNull { it.name == name } }

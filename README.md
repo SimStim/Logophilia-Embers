@@ -9,9 +9,9 @@ complete history.
 
 - No account, no cloud, no telemetry. Everything lives in a local Room database.
 - Settings are local too: the theme can be light, dark, or follow the system, and
-  the app can open on Home (Detail), Home (Visual), Log, Sync, or Settings. The
-  startup choices still use the old Home labels; both open the Month tab. The
-  theme defaults to the system and the startup view to Home (Detail). A sun/moon
+  the app can open on Day, Month (Detail), Month (Visual), Ever (Detail), Ever
+  (Visual), or Log. The theme defaults to the system and the startup view to
+  Month (Detail). A sun/moon
   button in the top bar toggles directly between explicit light and dark (moon in
   light mode, sun in dark mode); System is available only on the Settings page.
 - Dark mode follows the website's cobalt palette: Rich Gold marks active and selected

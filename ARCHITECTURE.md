@@ -1460,8 +1460,10 @@ Four bottom-bar destinations, left to right:
   carousel.
 - **Log** — the daily document.
 
-The Settings startup choices still read Home (Detail) and Home (Visual); both
-open Month. Renaming them is deferred to the release wrap-up.
+The Settings startup choices are Day, Month (Detail), Month (Visual), Ever
+(Detail), Ever (Visual), and Log. Sync and Settings are no longer startup
+choices; legacy stored names map forward (`HOME_DETAIL`/`HOME_VISUAL` to the
+Month views, removed `SYNC`/`SETTINGS` values to Month Detail).
 
 The **Sync** screen (connection state, sync now, disconnect, and local-data
 summary) is not a bottom-bar destination: the top-bar sync control opens it and,
@@ -2177,9 +2179,10 @@ during daily use.
     account's base currency, then royalties stay in their own currencies, one
     indented line each. A second table projects each month to a full month by linear
     scaling from the days the sync has covered.
-11. **Default view** — Home (Detail) by default, so the dashboard is the first thing
-    seen. Settings can change it to Home (Visual), Log, Sync, or Settings; the
-    choice applies on the next fresh launch.
+11. **Default view** — Month (Detail) by default, so the dashboard is the first
+    thing seen. Settings can change it to Day, Month (Detail), Month (Visual),
+    Ever (Detail), Ever (Visual), or Log; the choice applies on the next fresh
+    launch. Sync and Settings are not startup choices.
 12. **Unmetered-only sync** — report downloads require a validated, unmetered active
     network, mirroring Hermes. Sync now is disabled otherwise; on mobile data the
     Sync screen says why. The gate is re-checked before every request, so a mid-run
@@ -3126,3 +3129,12 @@ context does not have to rediscover them.
   instead of saying "Other". Legend labels wrap instead of ellipsizing. The
   bundled slice is always last in the legend. Added `RoyaltyPieTest`; unit
   tests, lint and the debug build pass.
+
+**Settings startup views (2026-12-16)**
+
+- `DefaultView` now offers Day, Month (Detail), Month (Visual), Ever (Detail),
+  Ever (Visual), and Log, matching the bottom navigation and the Detail/Visual
+  choices. Sync and Settings were removed as startup choices; legacy stored
+  values map forward (HOME_DETAIL/HOME_VISUAL to the Month views, removed
+  SYNC/SETTINGS values to Month Detail). Added `DefaultViewTest`; unit tests,
+  lint and the debug build pass.

@@ -152,11 +152,12 @@ private fun ThemeMode.labelRes(): Int = when (this) {
 }
 
 private fun DefaultView.labelRes(): Int = when (this) {
-    DefaultView.HOME_DETAIL -> R.string.settings_default_home_detail
-    DefaultView.HOME_VISUAL -> R.string.settings_default_home_visual
+    DefaultView.DAY -> R.string.settings_default_day
+    DefaultView.MONTH_DETAIL -> R.string.settings_default_month_detail
+    DefaultView.MONTH_VISUAL -> R.string.settings_default_month_visual
+    DefaultView.EVER_DETAIL -> R.string.settings_default_ever_detail
+    DefaultView.EVER_VISUAL -> R.string.settings_default_ever_visual
     DefaultView.LOGS -> R.string.settings_default_logs
-    DefaultView.SYNC -> R.string.settings_default_sync
-    DefaultView.SETTINGS -> R.string.settings_default_settings
 }
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)

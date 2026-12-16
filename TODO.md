@@ -36,12 +36,6 @@
   `10L * 60L * 1000L` and rebuild the release APK before cutting a version.
   See `LOGIN.md` §17.3.
 
-- [ ] **Rename the Settings startup labels when wrapping up a release.**
-  The dashboard tab is now Month, but the Settings startup choices still read
-  Home (Detail) and Home (Visual); both open Month. This is deliberate for now.
-  Update the labels and copy then, and consider Day/Ever startup choices at the
-  same time.
-
 - [ ] **KDP claim hop (`/ax/claim`).** Observe on a physical device before
   changing anything. The report POST is sometimes bounced to
   `www.amazon.com/ax/claim`; the API client cannot complete that hop, so it
