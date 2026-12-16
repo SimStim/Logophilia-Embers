@@ -161,31 +161,17 @@ class KdpClient(
     }
 
     /**
-     * The raw response body for one month's `table/titles` request. The caller
-     * archives it verbatim and parses it separately, so a parser change can be
-     * replayed without another download.
+     * One day's `marketplaceOverviewV2` response. The endpoint aggregates over
+     * the requested range, so a one-day range is that day's total including
+     * KENP. This is what fills `marketplace_estimate_day`.
      */
-    suspend fun downloadMonthEstimates(
-        month: YearMonth,
-        session: RoyaltySession,
-    ): String = downloadRoyaltiesHistogram(
-        endpoint = ESTIMATES_ENDPOINT,
-        month = month,
-        session = session,
-        includeCatalogSize = true,
-    )
-
-    /**
-     * The raw response body for one month's `marketplaceOverviewV2` request.
-     * This is the royalties dashboard's marketplace pie, in the account's base
-     * currency and including KENP, which the native order workbook cannot show.
-     */
-    suspend fun downloadMonthMarketplaceEstimates(
-        month: YearMonth,
+    suspend fun downloadDayMarketplaceEstimates(
+        date: LocalDate,
         session: RoyaltySession,
     ): String = downloadRoyaltiesHistogram(
         endpoint = MARKETPLACE_ESTIMATES_ENDPOINT,
-        month = month,
+        start = date,
+        end = date,
         session = session,
         includeCatalogSize = false,
     )
@@ -201,7 +187,8 @@ class KdpClient(
         session: RoyaltySession,
     ): String = downloadRoyaltiesHistogram(
         endpoint = ESTIMATES_ENDPOINT,
-        month = month,
+        start = month.atDay(1),
+        end = month.atEndOfMonth(),
         session = session,
         includeCatalogSize = true,
         filterBy = JSONObject().put("MARKETPLACE", JSONArray().put(marketplace)),
@@ -209,7 +196,8 @@ class KdpClient(
 
     private suspend fun downloadRoyaltiesHistogram(
         endpoint: String,
-        month: YearMonth,
+        start: LocalDate,
+        end: LocalDate,
         session: RoyaltySession,
         includeCatalogSize: Boolean,
         filterBy: JSONObject = JSONObject(),
@@ -217,8 +205,6 @@ class KdpClient(
         if (!networkGate()) throw KdpException.NotUnmetered
         if (!cookieStore.hasSession()) throw KdpException.NotConnected
 
-        val start = month.atDay(1)
-        val end = month.atEndOfMonth()
         val payload = JSONObject().apply {
             put("startDate", "${start}T00:00:00Z")
             put("endDate", "${end}T23:59:59Z")

@@ -22,9 +22,12 @@
     <string name="app_tagline"/>
 
     <!-- ====================================================== Navigation ===== -->
-    <string name="tab_home">Home</string>
+    <string name="tab_day">Day</string>
+    <string name="tab_month">Month</string>
+    <string name="tab_ever">Ever</string>
     <string name="tab_logs">Log</string>
     <string name="tab_sync">Sync</string>
+    <string name="section_placeholder">Coming soon</string>
     <string name="action_close">Close</string>
     <string name="action_cancel">Cancel</string>
 
@@ -135,7 +138,8 @@
     <string name="sync_reconnect_action">Reconnect</string>
 
     <string name="sync_progress_monthly">Building your monthly history…</string>
-    <string name="sync_progress_estimates">Fetching royalty estimates (%1$d of %2$d months)…</string>
+    <string name="sync_progress_estimates">Fetching monthly title estimates (%1$d of %2$d months)…</string>
+    <string name="sync_progress_daily_royalties">Fetching daily royalties (%1$d of %2$d days)…</string>
     <string name="sync_progress_download">Asking KDP for %1$s – %2$s (%3$d of %4$d)…</string>
     <string name="sync_progress_read">Reading %1$s – %2$s (%3$d of %4$d)…</string>
     <string name="sync_progress_download_open">Asking KDP for %1$s – %2$s…</string>

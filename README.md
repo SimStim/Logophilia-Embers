@@ -2,18 +2,26 @@
 
 A small Android app for reading KDP sales, currently sideloaded. It replaces the
 previous app with a quiet daily log — one card per day, one row per title,
-orders and KENP as colour-coded badges — and a Home dashboard that compares this
-month's totals with last month's, plus a linear full-month projection.
+orders and KENP as colour-coded badges — a Day card that compares today with the
+two days before it, and a Month dashboard that compares this month's totals with
+last month's, plus a linear full-month projection.
 
 - No account, no cloud, no telemetry. Everything lives in a local Room database.
 - Settings are local too: the theme can be light, dark, or follow the system, and
   the app can open on Home (Detail), Home (Visual), Log, Sync, or Settings. The
+  startup choices still use the old Home labels; both open the Month tab. The
   theme defaults to the system and the startup view to Home (Detail). A sun/moon
   button in the top bar toggles directly between explicit light and dark (moon in
   light mode, sun in dark mode); System is available only on the Settings page.
 - Dark mode follows the website's cobalt palette: Rich Gold marks active and selected
   controls, Ultimate Gray marks muted text, and Douglas Fir remains the light theme's
   growth accent.
+- The Day card takes KENP pages and paid/free orders from the daily Log workbooks
+  and daily royalties from one-day `marketplaceOverviewV2` snapshots, which
+  include KENP. Daily royalties stay in their native currencies, so the card
+  lists each currency separately and has no converted total; a day whose report
+  has not arrived reads `—`. The three columns always end on today, not on the
+  newest stored day.
 - The only credential is Amazon's post-login **session cookie**, encrypted with a
   device-bound Android Keystore key. The password is only ever typed into
   Amazon's own page inside the app's WebView. The full sign-in and session
@@ -45,9 +53,14 @@ month's totals with last month's, plus a linear full-month projection.
   include an estimated KENP rate and are converted to the account's base currency;
   the Visual carousel uses that combined order-plus-pages figure for ranking. The
   cards still show the native per-currency amounts, because those indicate regional
-  performance. The current month is refreshed by every sync. Every other month is
-  fetched once when it has no estimate and once more when it is 65 days past its
-  end, then treated as final. A month that failed is retried by the next sync
+  performance. The sync fetches daily royalties first, one day at a time: today
+  every sync, yesterday once more as a final value, missing days backfilled
+  newest-first but never further back than 65 days (the same settlement cutoff),
+  and each day settled after 65 days while its daily rows remain.
+  Monthly marketplace totals are summed locally from those daily rows instead of
+  being fetched as a monthly aggregate. The current month's per-storefront title
+  snapshots are refreshed after the daily pass for the Visual carousel; older
+  months are not re-requested. A failed request is retried by the next sync
   rather than waiting for the daily refresh.
 
 ## Priorities
@@ -138,7 +151,7 @@ Use the **Android 36** system image. The Android 37 image crashes on this machin
    it is 65 days old. Sync now is disabled on mobile data; use an unmetered
    connection.
 
-When the first sync finishes, Home opens in **Detail** with the monthly tables
+When the first sync finishes, Month opens in **Detail** with the monthly tables
 (current and projected). The **Royalties** row leads with the month's total in the
 account's base currency — KDP's own converted figure, orders plus KENP — and then
 lists the native per-currency amounts below it. Its **Visual** side is a carousel

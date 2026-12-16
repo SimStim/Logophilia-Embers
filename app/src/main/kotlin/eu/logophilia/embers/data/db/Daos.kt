@@ -53,6 +53,20 @@ data class DailyActivityRow(
     val pagesRead: Double,
 )
 
+/** One day's royalty total in one native currency, used by the Day table. */
+data class DailyRoyaltyRow(
+    val date: String,
+    val currency: String,
+    val amount: Double,
+)
+
+/** One marketplace's native total for one day, before currency grouping. */
+data class DailyMarketplaceRoyaltyRow(
+    val date: String,
+    val marketplace: String,
+    val amount: Double,
+)
+
 /** Aggregated row used by the daily log: one title on one day, across marketplaces. */
 data class DayTitleRow(
     val date: String,
@@ -84,6 +98,10 @@ interface ActivityDao {
 
     @Query("SELECT COUNT(DISTINCT date) FROM activity_day")
     suspend fun countDistinctDays(): Int
+
+    /** Every day with any activity row, used to decide which royalties to fetch. */
+    @Query("SELECT DISTINCT date FROM activity_day ORDER BY date")
+    suspend fun activityDays(): List<String>
 
     @Query("SELECT COALESCE(MAX(updatedAt), 0) FROM activity_day")
     fun observeLastUpdate(): Flow<Long>
@@ -165,6 +183,24 @@ interface RoyaltyDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertMonths(rows: List<RoyaltyMonthEntity>)
+
+    @Query("SELECT COALESCE(MAX(updatedAt), 0) FROM royalty_day")
+    fun observeLastUpdate(): Flow<Long>
+
+    /**
+     * One row per day and native currency. Royalties are never summed across
+     * currencies; the Day table shows each currency separately.
+     */
+    @Query(
+        """
+        SELECT date, currency, COALESCE(SUM(royalty), 0.0) AS amount
+        FROM royalty_day
+        WHERE date BETWEEN :start AND :end
+        GROUP BY date, currency
+        ORDER BY date, currency
+        """,
+    )
+    suspend fun dailyRoyalties(start: String, end: String): List<DailyRoyaltyRow>
 
     @Query(
         """
@@ -290,6 +326,48 @@ interface MarketplaceEstimateDao {
 }
 
 /**
+ * One-day `marketplaceOverviewV2` snapshots. The endpoint aggregates over the
+ * requested range, so a one-day request stores that day's native and converted
+ * totals. Rows are replaced per day, like the monthly snapshot.
+ */
+@Dao
+interface MarketplaceEstimateDayDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(rows: List<MarketplaceEstimateDayEntity>)
+
+    @Query("DELETE FROM marketplace_estimate_day WHERE date = :date")
+    suspend fun deleteDay(date: String)
+
+    @Query("SELECT COUNT(*) FROM marketplace_estimate_day WHERE date = :date")
+    suspend fun countForDay(date: String): Int
+
+    /** Days that already have a stored snapshot. */
+    @Query("SELECT DISTINCT date FROM marketplace_estimate_day ORDER BY date")
+    suspend fun datesWithRows(): List<String>
+
+    /** All stored days in one calendar month, used to rebuild the monthly snapshot. */
+    @Query("SELECT * FROM marketplace_estimate_day WHERE date LIKE :month || '%'")
+    suspend fun rowsForMonth(month: String): List<MarketplaceEstimateDayEntity>
+
+    /**
+     * The one-day native totals the Day table groups by currency. A null native
+     * amount is an old snapshot and is skipped rather than shown as zero.
+     */
+    @Query(
+        """
+        SELECT date, marketplace, nativeAmount AS amount
+        FROM marketplace_estimate_day
+        WHERE date BETWEEN :start AND :end AND nativeAmount IS NOT NULL
+        ORDER BY date, marketplace
+        """,
+    )
+    suspend fun nativeRows(start: String, end: String): List<DailyMarketplaceRoyaltyRow>
+
+    @Query("SELECT COALESCE(MAX(updatedAt), 0) FROM marketplace_estimate_day")
+    fun observeLastUpdate(): Flow<Long>
+}
+
+/**
  * The converted, KENP-inclusive estimates from the royalties page. Rows are
  * keyed by format as well as ASIN because the API works in title/format bins,
  * but every read here aggregates to one amount per title and currency.
@@ -384,6 +462,30 @@ interface TitleMarketplaceEstimateDao {
         """,
     )
     suspend fun titleAmountsForMonth(month: String): List<TitleRoyaltyRow>
+
+    /**
+     * One row per title with the sum of the storefront responses' converted
+     * `TotalRoyalties`, used as the carousel rank key. The unfiltered
+     * `table/titles` response is no longer fetched; summing the per-storefront
+     * slices gives the same converted total in the live data. [currency] is
+     * only a fallback label and is never used for display when native rows
+     * exist.
+     */
+    @Query(
+        """
+        SELECT e.asin AS asin,
+               COALESCE(MAX(t.title), e.asin) AS title,
+               MAX(e.currency) AS currency,
+               SUM(e.convertedAmount) AS amount
+        FROM title_marketplace_estimate_month e
+        LEFT JOIN title t ON t.asin = e.asin
+        WHERE e.month = :month
+        GROUP BY e.asin
+        HAVING SUM(e.convertedAmount) > 0
+        ORDER BY amount DESC
+        """,
+    )
+    suspend fun convertedTitleAmountsForMonth(month: String): List<TitleRoyaltyRow>
 }
 
 @Dao
@@ -467,4 +569,16 @@ interface EstimateMonthStateDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun save(state: EstimateMonthStateEntity)
+}
+
+@Dao
+interface RoyaltyDayStateDao {
+    @Query("SELECT * FROM royalty_day_state")
+    suspend fun all(): List<RoyaltyDayStateEntity>
+
+    @Query("SELECT * FROM royalty_day_state WHERE date = :date")
+    suspend fun get(date: String): RoyaltyDayStateEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun save(state: RoyaltyDayStateEntity)
 }

@@ -2,7 +2,7 @@ package eu.logophilia.embers.data
 
 import eu.logophilia.embers.data.db.DayTitleRow
 import eu.logophilia.embers.data.db.EmbersDatabase
-import eu.logophilia.embers.data.db.EstimateMonthStateEntity
+import eu.logophilia.embers.data.db.RoyaltyDayStateEntity
 import eu.logophilia.embers.data.db.TitleBsrEntity
 import eu.logophilia.embers.data.kdp.ParsedEstimateReport
 import eu.logophilia.embers.data.kdp.ParsedMarketplaceEstimateReport
@@ -83,6 +83,13 @@ class EmbersRepository(val database: EmbersDatabase) {
     ): ParsedMarketplaceEstimateReport =
         ingestor.ingestMarketplaceEstimate(month, body, fallbackCurrency)
 
+    suspend fun ingestMarketplaceDayEstimate(
+        date: String,
+        body: String,
+        fallbackCurrency: String? = null,
+    ): ParsedMarketplaceEstimateReport =
+        ingestor.ingestMarketplaceDayEstimate(date, body, fallbackCurrency)
+
     suspend fun ingestTitleMarketplaceEstimate(
         month: String,
         marketplace: String,
@@ -98,6 +105,9 @@ class EmbersRepository(val database: EmbersDatabase) {
 
     /** Months with orders or reads, newest first; the estimate walk uses these. */
     suspend fun monthsWithActivity(): List<String> = database.activityDao().monthsWithActivity()
+
+    /** Every day with a workbook activity row, used by the daily royalty walk. */
+    suspend fun activityDays(): List<String> = database.activityDao().activityDays()
 
     suspend fun hasEstimates(month: String): Boolean =
         database.royaltyEstimateDao().countForMonth(month) > 0
@@ -116,21 +126,50 @@ class EmbersRepository(val database: EmbersDatabase) {
     suspend fun hasTitleMarketplaceEstimate(month: String, marketplace: String): Boolean =
         database.titleMarketplaceEstimateDao().countForMarketplace(month, marketplace) > 0
 
-    /** Months that already have a stored marketplace snapshot. */
-    suspend fun monthsWithMarketplaceEstimates(): Set<String> =
-        database.marketplaceEstimateDao().monthsWithRows().toSet()
-
-    /** Months whose royalty estimates have already been fetched for the last time. */
-    suspend fun settledEstimateMonths(): Set<String> =
-        database.estimateMonthStateDao().settledMonths().toSet()
-
-    /** Marks a month's final values as stored, so settlement never fetches it again. */
-    suspend fun markEstimateSettled(month: String, at: Long) =
-        database.estimateMonthStateDao().save(EstimateMonthStateEntity(month, at))
-
-    /** Storefronts the month's marketplace overview reported, including zero rows. */
+    /** Storefronts with stored daily or monthly rows for this month, including zero rows. */
     suspend fun marketplaceNamesForMonth(month: String): List<String> =
         database.marketplaceEstimateDao().rowsForMonth(month).map { it.marketplace }
+
+    /** True when this day's one-day marketplace snapshot was already committed. */
+    suspend fun hasMarketplaceDayEstimate(date: String): Boolean =
+        database.marketplaceEstimateDayDao().countForDay(date) > 0
+
+    /** True when this day has been fetched, including a genuine zero day. */
+    suspend fun hasRoyaltyDayState(date: String): Boolean =
+        database.royaltyDayStateDao().get(date) != null
+
+    /** Days that already have a one-day marketplace snapshot. */
+    suspend fun marketplaceDayDatesWithRows(): Set<LocalDate> =
+        database.marketplaceEstimateDayDao().datesWithRows()
+            .mapNotNull { date -> runCatching { LocalDate.parse(date) }.getOrNull() }
+            .toSet()
+
+    /** Per-day fetch markers for the daily royalty series. */
+    suspend fun royaltyDayStates(): List<RoyaltyDayStateEntity> =
+        database.royaltyDayStateDao().all()
+
+    /**
+     * Records a successful daily request. Finalisation and settlement are
+     * monotonic: a later routine fetch of a day must not clear an earlier
+     * marker. The marketplace rows themselves are never deleted here.
+     */
+    suspend fun markRoyaltyDayFetched(
+        date: LocalDate,
+        at: Long,
+        finalized: Boolean,
+        settled: Boolean,
+    ) {
+        val key = date.toString()
+        val existing = database.royaltyDayStateDao().get(key)
+        database.royaltyDayStateDao().save(
+            RoyaltyDayStateEntity(
+                date = key,
+                fetchedAt = at,
+                finalizedAt = existing?.finalizedAt ?: at.takeIf { finalized },
+                settledAt = existing?.settledAt ?: at.takeIf { settled },
+            ),
+        )
+    }
 
     /**
      * The current month's per-title royalties.
@@ -138,15 +177,22 @@ class EmbersRepository(val database: EmbersDatabase) {
      * Display comes from the royalties page's per-marketplace title estimates:
      * native currency, orders plus KENP, so a KENP-only title still shows the
      * dollars and pounds it earned. The order workbook is only a fallback for
-     * months captured before that table existed. Ranking uses KDP's converted
-     * estimate, which is the only authoritative cross-currency total.
+     * months captured before that table existed. Ranking uses the converted
+     * figures from those same per-storefront responses; the unfiltered table is
+     * only a fallback for older snapshots captured before it existed.
      */
     suspend fun monthlyTitleRoyalties(current: YearMonth = YearMonth.now()): List<TitleRoyalty> {
         val month = current.toString()
+        val native = database.titleMarketplaceEstimateDao().titleAmountsForMonth(month)
+        val estimates = if (native.isNotEmpty()) {
+            database.titleMarketplaceEstimateDao().convertedTitleAmountsForMonth(month)
+        } else {
+            database.royaltyEstimateDao().titleEstimatesForMonth(month)
+        }
         return groupTitleRoyalties(
             rows = database.royaltyDao().titleRoyaltiesForMonth(month),
-            estimates = database.royaltyEstimateDao().titleEstimatesForMonth(month),
-            native = database.titleMarketplaceEstimateDao().titleAmountsForMonth(month),
+            estimates = estimates,
+            native = native,
         )
     }
 
@@ -191,6 +237,25 @@ class EmbersRepository(val database: EmbersDatabase) {
         val start = today.minusDays(BOOK_TREND_DAYS.toLong())
         val rows = database.activityDao().dailyTotals(start.toString(), today.toString())
         return BookTrend(trendDays(rows, start))
+    }
+
+    /**
+     * The three-day window ending today for the Day table. Counts come from the
+     * daily Log workbooks; royalties come from the one-day marketplace
+     * snapshots, which include KENP and are shown per native currency. Days with
+     * no snapshot are empty, not zero, so the card stays stable while KDP's
+     * reports catch up.
+     */
+    suspend fun dailyOverview(today: LocalDate = LocalDate.now()): DailyOverview {
+        val start = today.minusDays(2)
+        return buildDailyOverview(
+            currentDay = today,
+            activity = database.activityDao().dailyTotals(start.toString(), today.toString()),
+            royalties = dailyRoyaltiesByCurrency(
+                database.marketplaceEstimateDayDao()
+                    .nativeRows(start.toString(), today.toString()),
+            ),
+        )
     }
 
     /**

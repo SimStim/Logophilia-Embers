@@ -17,21 +17,11 @@
   connected-but-empty state instead. An HTTP 401/403 from the report endpoint is
   treated as an unambiguous refusal (`KdpException.NotAuthorized`).
 
-- [ ] **Full archive rebuild.** Estimate and marketplace JSON is replayed
-  automatically when the database is missing a month, but the archived order
-  workbooks are not yet re-ingested. Add a rebuild path that replays
-  `files/kdp/orders/*` in range order when the activity tables are empty, then
-  re-runs the estimate import.
-
-- [ ] **Daily converted royalties (only if a daily view is added).** The sync
-  fetches the royalties page's monthly aggregates only: `marketplaceOverviewV2`,
-  `table/titles`, and `table/titles` filtered once per storefront for native
-  per-title amounts. The page's daily endpoints (`marketplaceHistogramV2` for
-  per-marketplace, `chart/tooltip/titles` for per-title) return a whole month of
-  days in one request but are not fetched. Adding them would need a day-grain
-  table alongside `marketplace_estimate_month` and `royalty_estimate_month`. No
-  current view needs this; the daily `activity_day` / `royalty_day` tables are
-  native and order-only. See ARCHITECTURE.md §2.9 and §3.4.
+- [ ] **Full archive rebuild.** Estimate, marketplace and daily-marketplace JSON
+  are replayed automatically when the database is missing a month or day, but the
+  archived order workbooks are not yet re-ingested. Add a rebuild path that
+  replays `files/kdp/orders/*` in range order when the activity tables are empty,
+  then re-runs the estimate import.
 
 - [ ] **User-agent alignment experiment (login).** The `WebView` sends Android's
   UA and OkHttp sends desktop Chrome. The mismatch has worked live, so it is not
@@ -45,6 +35,12 @@
   0.0.3 login testing. The production value is now ten minutes: restore
   `10L * 60L * 1000L` and rebuild the release APK before cutting a version.
   See `LOGIN.md` §17.3.
+
+- [ ] **Rename the Settings startup labels when wrapping up a release.**
+  The dashboard tab is now Month, but the Settings startup choices still read
+  Home (Detail) and Home (Visual); both open Month. This is deliberate for now.
+  Update the labels and copy then, and consider Day/Ever startup choices at the
+  same time.
 
 - [ ] **KDP claim hop (`/ax/claim`).** Observe on a physical device before
   changing anything. The report POST is sometimes bounced to

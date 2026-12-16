@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import eu.logophilia.embers.data.db.ActivityDayEntity
 import eu.logophilia.embers.data.db.ActivityMonthEntity
 import eu.logophilia.embers.data.db.EmbersDatabase
+import eu.logophilia.embers.data.db.MarketplaceEstimateDayEntity
 import eu.logophilia.embers.data.db.MarketplaceEstimateMonthEntity
 import eu.logophilia.embers.data.db.RoyaltyDayEntity
 import eu.logophilia.embers.data.db.RoyaltyEstimateMonthEntity
@@ -112,6 +113,54 @@ class ReportIngestor(private val db: EmbersDatabase) {
         db.withTransaction {
             db.marketplaceEstimateDao().deleteMonth(month)
             if (rows.isNotEmpty()) db.marketplaceEstimateDao().upsert(rows)
+        }
+        report
+    }
+
+    /**
+     * Replaces one day's marketplace breakdown. The same endpoint as the
+     * monthly snapshot is requested with a one-day range, so the rows are that
+     * day's totals. An empty `data` array is a genuine zero-royalty day (KDP
+     * omits marketplaces that had no royalties), so it clears the day rather
+     * than leaving older rows behind; only a missing currency marks an error
+     * response that must not touch stored rows.
+     */
+    suspend fun ingestMarketplaceDayEstimate(
+        date: String,
+        body: String,
+        fallbackCurrency: String? = null,
+    ): ParsedMarketplaceEstimateReport = withContext(Dispatchers.IO) {
+        val report = marketplaceEstimateParser.parse(date, body, fallbackCurrency)
+        if (report.currency.isBlank()) return@withContext report
+
+        val now = System.currentTimeMillis()
+        val rows = report.rows.map { row ->
+            MarketplaceEstimateDayEntity(
+                date = date,
+                marketplace = row.marketplace,
+                currency = report.currency,
+                amount = row.amount,
+                orderAmount = row.orderAmount,
+                pagesReadAmount = row.pagesReadAmount,
+                nativeAmount = row.nativeAmount,
+                nativeOrderAmount = row.nativeOrderAmount,
+                nativePagesReadAmount = row.nativePagesReadAmount,
+                updatedAt = now,
+            )
+        }
+
+        val month = date.take(7)
+        db.withTransaction {
+            db.marketplaceEstimateDayDao().deleteDay(date)
+            if (rows.isNotEmpty()) db.marketplaceEstimateDayDao().upsert(rows)
+            // The monthly marketplace snapshot the Month dashboard reads is
+            // now derived locally from the one-day rows.
+            val monthRows = aggregateMarketplaceMonth(
+                month = month,
+                days = db.marketplaceEstimateDayDao().rowsForMonth(month),
+            )
+            db.marketplaceEstimateDao().deleteMonth(month)
+            if (monthRows.isNotEmpty()) db.marketplaceEstimateDao().upsert(monthRows)
         }
         report
     }

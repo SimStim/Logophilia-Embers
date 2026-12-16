@@ -12,6 +12,7 @@ import eu.logophilia.embers.data.kdp.Grain
 import eu.logophilia.embers.data.kdp.KdpClient
 import eu.logophilia.embers.data.kdp.KdpException
 import eu.logophilia.embers.data.kdp.ReportArchive
+import eu.logophilia.embers.data.kdp.RoyaltySession
 import java.time.Clock
 import java.time.LocalDate
 import java.time.YearMonth
@@ -26,7 +27,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-enum class SyncPhase { MONTHLY, ESTIMATES, DOWNLOADING, READING, RANKS, FINISHING, COVERS }
+enum class SyncPhase {
+    MONTHLY,
+    ESTIMATES,
+    DAILY_ROYALTIES,
+    DOWNLOADING,
+    READING,
+    RANKS,
+    FINISHING,
+    COVERS,
+}
 
 data class SyncProgress(
     val phase: SyncPhase,
@@ -109,6 +119,36 @@ class SyncEngine(
                 // Same tolerance as the title estimates: one bad file is skipped.
             }
         }
+        // Daily snapshots are one file per day. A day that already has rows is
+        // left alone; a missing one is replayed and marked with the same
+        // finalisation/settlement rules as a live fetch.
+        val today = today()
+        val settleThrough = SettlementPolicy.settledThrough(today)
+        for (date in archive.archivedMarketplaceDays()) {
+            currentCoroutineContext().ensureActive()
+            if (repository.hasMarketplaceDayEstimate(date) ||
+                repository.hasRoyaltyDayState(date)
+            ) {
+                continue
+            }
+            val body = archive.readMarketplaceDay(date) ?: continue
+            try {
+                val report = repository.ingestMarketplaceDayEstimate(date, body)
+                if (report.currency.isNotBlank()) {
+                    val day = LocalDate.parse(date)
+                    repository.markRoyaltyDayFetched(
+                        date = day,
+                        at = clock.millis(),
+                        finalized = day.isBefore(today),
+                        settled = !day.isAfter(settleThrough),
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // One bad file must not block the other days.
+            }
+        }
         // Replay per storefront, not per month. A month can already have some
         // stores while one is missing because its download was archived just
         // before the process died; skipping the whole month would make that gap
@@ -173,16 +213,16 @@ class SyncEngine(
             // Days first: on a fresh account this finds the first sale and
             // fills the log newest-first, and the monthly seed can then use the
             // discovered start instead of a hard-coded floor.
+            val today = today()
             val (walked, dayWindows) = walkDays(state)
             // A day is fetched once while it is current and once more when it
             // is old enough to be final. The first run after this feature
             // arrives settles the whole history, window by window.
-            val (settled, settlementWindows) = settleDays(today(), walked)
+            val (settled, settlementWindows) = settleDays(today, walked)
             state = seedMonthlyIfNeeded(settled, startedAt)
-            // The current month is refreshed by every run. Older months are
-            // fetched once when they have no snapshot and once more at the
-            // settlement cutoff; a failed request is retried by the next sync.
-            syncEstimates(today())
+            // Monthly estimates feed Month; the one-day snapshots feed Day and
+            // are backfilled newest-first. Both share one royalty session.
+            syncRoyalties(today)
             val windows = dayWindows + settlementWindows
 
             // Sales Rank is auxiliary: a missing Author Central session, an
@@ -379,8 +419,8 @@ class SyncEngine(
             }
         }
 
-        // The workbook has now supplied the titles; syncEstimates fills in the
-        // converted estimates for every month that has activity.
+        // The workbook has now supplied the titles; syncRoyalties fills in the
+        // converted estimates for every month and the one-day snapshots.
 
         return state.copy(
             monthlySeedDone = true,
@@ -389,39 +429,69 @@ class SyncEngine(
     }
 
     /**
-     * Royalty estimates are fetched on two schedules.
+     * Daily royalty snapshots and the monthly per-storefront title snapshots
+     * share one session.
      *
-     * The current month is refreshed by every run: it feeds the Home tables and
-     * the visualisations, and Amazon keeps changing it until the month closes.
+     * Daily snapshots run first: they feed Day and are summed locally into the
+     * monthly marketplace totals the Month dashboard reads, so no monthly
+     * `marketplaceOverviewV2` request is needed. Each day is requested one at a
+     * time; the endpoint aggregates over the requested range, so a one-day
+     * range is that day's KENP-inclusive total in both native and converted
+     * currency.
      *
-     * Every other month with activity is fetched at most twice: once if it has
-     * no snapshot (a new install or a rebuilt database), and once more when it
-     * is [SettlementPolicy.SETTLE_AFTER_DAYS] past its end. The second fetch is
-     * the settlement; it is recorded in `estimate_month_state` and the month is
-     * never requested again. Between those points its values are allowed to
-     * drift.
+     * [planDailyRoyalties] decides which days still need a request: today, the
+     * previous day until it is finalized, missing or unfinalized history, and
+     * each day once at the 65-day settlement cutoff. Daily rows are kept after
+     * settlement.
+     *
+     * After the daily walk, the current month's per-storefront `table/titles`
+     * snapshots refresh the Visual carousel's native per-title amounts. Older
+     * months are not re-requested; they keep the snapshot captured while
+     * current.
      *
      * A missing session or API error is not fatal: these estimates are an
      * addition to the authoritative workbook data, and the next sync retries
      * them. Each response is ingested before it is archived, so the archive
-     * never claims a month is complete before the database commit.
+     * never claims a period is complete before the database commit.
      */
-    private suspend fun syncEstimates(today: LocalDate) {
+    private suspend fun syncRoyalties(today: LocalDate) {
         val archive = archive ?: return
         val active = repository.monthsWithActivity()
             .mapNotNull { month -> runCatching { YearMonth.parse(month) }.getOrNull() }
             .toSet()
         if (active.isEmpty()) return
 
-        val plan = planEstimates(
+        val monthly = planEstimates(
             today = today,
             activeMonths = active,
-            settledMonths = repository.settledEstimateMonths(),
-            monthsWithSnapshot = repository.monthsWithMarketplaceEstimates()
-                .mapNotNull { month -> runCatching { YearMonth.parse(month) }.getOrNull() }
+        )
+
+        val states = repository.royaltyDayStates()
+        val stateDates = states
+            .mapNotNull { state -> runCatching { LocalDate.parse(state.date) }.getOrNull() }
+            .toSet()
+        val daily = planDailyRoyalties(
+            today = today,
+            activityDays = repository.activityDays()
+                .mapNotNull { day -> runCatching { LocalDate.parse(day) }.getOrNull() }
+                .toSet(),
+            fetchedDays = repository.marketplaceDayDatesWithRows() + stateDates,
+            finalizedDays = states
+                .mapNotNull { state ->
+                    state.finalizedAt?.let {
+                        runCatching { LocalDate.parse(state.date) }.getOrNull()
+                    }
+                }
+                .toSet(),
+            settledDays = states
+                .mapNotNull { state ->
+                    state.settledAt?.let {
+                        runCatching { LocalDate.parse(state.date) }.getOrNull()
+                    }
+                }
                 .toSet(),
         )
-        if (plan.work.isEmpty()) return
+        if (monthly.work.isEmpty() && daily.isEmpty()) return
 
         currentCoroutineContext().ensureActive()
         val session = try {
@@ -432,6 +502,15 @@ class SyncEngine(
             return
         }
 
+        if (daily.isNotEmpty()) syncDailyRoyalties(daily, today, session, archive)
+        if (monthly.work.isNotEmpty()) syncMonthlyTitles(monthly, session, archive)
+    }
+
+    private suspend fun syncMonthlyTitles(
+        plan: EstimatePlan,
+        session: RoyaltySession,
+        archive: ReportArchive,
+    ) {
         for ((index, job) in plan.work.withIndex()) {
             currentCoroutineContext().ensureActive()
             val month = job.month
@@ -441,50 +520,6 @@ class SyncEngine(
                 step = index + 1,
                 steps = plan.work.size,
             )
-
-            if (job.titles) {
-                try {
-                    val body = client.downloadMonthEstimates(month, session)
-                    repository.ingestEstimate(
-                        month = monthName,
-                        body = body,
-                        fallbackCurrency = session.baseCurrency,
-                        kenpRate = session.kenpRate,
-                    )
-                    archive.writeEstimate(monthName, body)
-                } catch (_: KdpException.SessionExpired) {
-                    return
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    // Keep the other work; the next sync retries this month.
-                }
-            }
-
-            if (job.marketplace) {
-                var stored = false
-                try {
-                    val body = client.downloadMonthMarketplaceEstimates(month, session)
-                    val report = repository.ingestMarketplaceEstimate(
-                        month = monthName,
-                        body = body,
-                        fallbackCurrency = session.baseCurrency,
-                    )
-                    if (report.rows.isNotEmpty()) {
-                        archive.writeMarketplaceEstimate(monthName, body)
-                        stored = true
-                    }
-                } catch (_: KdpException.SessionExpired) {
-                    return
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    // Keep the other work; the next sync retries this month.
-                }
-                if (job.settle && stored) {
-                    repository.markEstimateSettled(monthName, clock.millis())
-                }
-            }
 
             if (job.titleMarketplaces) {
                 val marketplaces = repository.marketplaceNamesForMonth(monthName)
@@ -515,6 +550,52 @@ class SyncEngine(
                         // Keep the other storefronts; the next sync retries this one.
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * Fetches the planned days one at a time, newest first. A successful
+     * response is ingested and archived before its day marker is advanced, so
+     * an interrupted run retries the day rather than claiming it.
+     */
+    private suspend fun syncDailyRoyalties(
+        days: List<LocalDate>,
+        today: LocalDate,
+        session: RoyaltySession,
+        archive: ReportArchive,
+    ) {
+        val settleThrough = SettlementPolicy.settledThrough(today)
+        for ((index, date) in days.withIndex()) {
+            currentCoroutineContext().ensureActive()
+            _progress.value = SyncProgress(
+                phase = SyncPhase.DAILY_ROYALTIES,
+                step = index + 1,
+                steps = days.size,
+                start = date,
+                end = date,
+            )
+            try {
+                val body = client.downloadDayMarketplaceEstimates(date, session)
+                val report = repository.ingestMarketplaceDayEstimate(
+                    date = date.toString(),
+                    body = body,
+                    fallbackCurrency = session.baseCurrency,
+                )
+                if (report.currency.isBlank()) continue
+                archive.writeMarketplaceDay(date.toString(), body)
+                repository.markRoyaltyDayFetched(
+                    date = date,
+                    at = clock.millis(),
+                    finalized = date.isBefore(today),
+                    settled = !date.isAfter(settleThrough),
+                )
+            } catch (_: KdpException.SessionExpired) {
+                return
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Keep the other days; the next sync retries this one.
             }
         }
     }

@@ -15,6 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RoyaltyMonthEntity::class,
         RoyaltyEstimateMonthEntity::class,
         MarketplaceEstimateMonthEntity::class,
+        MarketplaceEstimateDayEntity::class,
         TitleMarketplaceEstimateMonthEntity::class,
         SummaryMonthEntity::class,
         SummaryCurrencyEntity::class,
@@ -22,8 +23,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TitleBsrEntity::class,
         SyncStateEntity::class,
         EstimateMonthStateEntity::class,
+        RoyaltyDayStateEntity::class,
     ],
-    version = 10,
+    version = 12,
     exportSchema = true,
 )
 abstract class EmbersDatabase : RoomDatabase() {
@@ -31,12 +33,14 @@ abstract class EmbersDatabase : RoomDatabase() {
     abstract fun royaltyDao(): RoyaltyDao
     abstract fun royaltyEstimateDao(): RoyaltyEstimateDao
     abstract fun marketplaceEstimateDao(): MarketplaceEstimateDao
+    abstract fun marketplaceEstimateDayDao(): MarketplaceEstimateDayDao
     abstract fun titleMarketplaceEstimateDao(): TitleMarketplaceEstimateDao
     abstract fun summaryDao(): SummaryDao
     abstract fun titleDao(): TitleDao
     abstract fun titleBsrDao(): TitleBsrDao
     abstract fun syncStateDao(): SyncStateDao
     abstract fun estimateMonthStateDao(): EstimateMonthStateDao
+    abstract fun royaltyDayStateDao(): RoyaltyDayStateDao
 
     companion object {
         private const val NAME = "embers.db"
@@ -304,6 +308,84 @@ abstract class EmbersDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Version 11 adds the one-day marketplace snapshots and their per-day
+         * fetch markers. Both start empty: the next sync backfills every day
+         * that has activity, newest first.
+         */
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `marketplace_estimate_day` (
+                        `date` TEXT NOT NULL,
+                        `marketplace` TEXT NOT NULL,
+                        `currency` TEXT NOT NULL,
+                        `amount` REAL NOT NULL,
+                        `orderAmount` REAL NOT NULL,
+                        `pagesReadAmount` REAL NOT NULL,
+                        `nativeAmount` REAL,
+                        `nativeOrderAmount` REAL,
+                        `nativePagesReadAmount` REAL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`date`, `marketplace`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_marketplace_estimate_day_date` " +
+                        "ON `marketplace_estimate_day` (`date`)",
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `royalty_day_state` (
+                        `date` TEXT NOT NULL,
+                        `fetchedAt` INTEGER NOT NULL,
+                        `finalizedAt` INTEGER,
+                        `settledAt` INTEGER,
+                        PRIMARY KEY(`date`)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
+        /**
+         * Version 12 rebuilds the monthly marketplace snapshot from the
+         * one-day rows for every month that has daily coverage. Monthly
+         * `marketplaceOverviewV2` requests are no longer made; the derived
+         * rows are what the Month dashboard and its pies read from now on.
+         */
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    DELETE FROM `marketplace_estimate_month`
+                    WHERE `month` IN (
+                        SELECT DISTINCT substr(`date`, 1, 7)
+                        FROM `marketplace_estimate_day`
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `marketplace_estimate_month` (
+                        `month`, `marketplace`, `currency`, `amount`,
+                        `orderAmount`, `pagesReadAmount`, `nativeAmount`,
+                        `nativeOrderAmount`, `nativePagesReadAmount`, `updatedAt`
+                    )
+                    SELECT substr(`date`, 1, 7), `marketplace`, MAX(`currency`),
+                           SUM(`amount`), SUM(`orderAmount`),
+                           SUM(`pagesReadAmount`), SUM(`nativeAmount`),
+                           SUM(`nativeOrderAmount`),
+                           SUM(`nativePagesReadAmount`), MAX(`updatedAt`)
+                    FROM `marketplace_estimate_day`
+                    GROUP BY substr(`date`, 1, 7), `marketplace`
+                    """.trimIndent(),
+                )
+            }
+        }
+
         fun build(context: Context): EmbersDatabase =
             Room.databaseBuilder(context.applicationContext, EmbersDatabase::class.java, NAME)
                 .addMigrations(
@@ -316,6 +398,8 @@ abstract class EmbersDatabase : RoomDatabase() {
                     MIGRATION_7_8,
                     MIGRATION_8_10,
                     MIGRATION_9_10,
+                    MIGRATION_10_11,
+                    MIGRATION_11_12,
                 )
                 .build()
     }

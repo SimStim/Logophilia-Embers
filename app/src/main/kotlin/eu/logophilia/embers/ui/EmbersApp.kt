@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -51,6 +52,8 @@ import eu.logophilia.embers.data.settings.SettingsStore
 import eu.logophilia.embers.data.settings.ThemeMode
 import eu.logophilia.embers.data.sync.SyncEngine
 import eu.logophilia.embers.data.sync.nextSyncAt
+import eu.logophilia.embers.ui.day.DayScreen
+import eu.logophilia.embers.ui.day.DayViewModel
 import eu.logophilia.embers.ui.home.HomeScreen
 import eu.logophilia.embers.ui.home.HomeViewModel
 import eu.logophilia.embers.ui.login.LoginCheck
@@ -67,14 +70,18 @@ import eu.logophilia.embers.ui.sync.syncIndicatorState
 import eu.logophilia.embers.ui.theme.LocalEmbersDarkTheme
 
 private enum class EmbersSection(val labelRes: Int, val iconRes: Int) {
-    Home(R.string.tab_home, R.drawable.ic_tab_home),
+    Day(R.string.tab_day, R.drawable.ic_tab_day),
+    Month(R.string.tab_month, R.drawable.ic_tab_month),
+    Ever(R.string.tab_ever, R.drawable.ic_tab_ever),
     Logs(R.string.tab_logs, R.drawable.ic_tab_logs),
     Sync(R.string.tab_sync, R.drawable.ic_tab_sync),
     Settings(R.string.settings_title, R.drawable.ic_settings),
 }
 
 private fun DefaultView.section(): EmbersSection = when (this) {
-    DefaultView.HOME_DETAIL, DefaultView.HOME_VISUAL -> EmbersSection.Home
+    // The Settings startup labels still say Home; they are updated when the
+    // release is wrapped up. The stored choice still opens the Month tab.
+    DefaultView.HOME_DETAIL, DefaultView.HOME_VISUAL -> EmbersSection.Month
     DefaultView.LOGS -> EmbersSection.Logs
     DefaultView.SYNC -> EmbersSection.Sync
     DefaultView.SETTINGS -> EmbersSection.Settings
@@ -112,6 +119,11 @@ fun EmbersApp(
         factory = HomeViewModel.factory(repository, database),
     )
     val homeState by homeViewModel.state.collectAsStateWithLifecycle()
+
+    val dayViewModel: DayViewModel = viewModel(
+        factory = DayViewModel.factory(repository, database),
+    )
+    val dayState by dayViewModel.state.collectAsStateWithLifecycle()
 
     val syncViewModel: SyncViewModel = viewModel(
         factory = SyncViewModel.factory(syncEngine, cookieStore, networkGate, database),
@@ -192,7 +204,11 @@ fun EmbersApp(
         ) { innerPadding ->
             Box(modifier = Modifier.padding(innerPadding)) {
                 when (section) {
-                    EmbersSection.Home -> HomeScreen(
+                    EmbersSection.Day -> DayScreen(state = dayState)
+
+                    EmbersSection.Ever -> EmptySection()
+
+                    EmbersSection.Month -> HomeScreen(
                         state = homeState,
                         connected = connected,
                         visualSelected = homeVisual,
@@ -376,6 +392,21 @@ private fun SyncIndicator(
     }
 }
 
+/** Placeholder for the Ever tab until its content is designed. */
+@Composable
+private fun EmptySection() {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = stringResource(R.string.section_placeholder),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 @Composable
 private fun EmbersNavigationBar(
     selected: EmbersSection,
@@ -383,8 +414,9 @@ private fun EmbersNavigationBar(
 ) {
     NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
         EmbersSection.entries
-            // Settings lives behind the gear, and Sync behind the top-bar
-            // control, so neither needs a bottom-bar destination.
+            // Enum order is the bar order: Day, Month, Ever, Log. Settings
+            // lives behind the gear, and Sync behind the top-bar control, so
+            // neither needs a bottom-bar destination.
             .filter { it != EmbersSection.Settings && it != EmbersSection.Sync }
             .forEach { section ->
                 NavigationBarItem(

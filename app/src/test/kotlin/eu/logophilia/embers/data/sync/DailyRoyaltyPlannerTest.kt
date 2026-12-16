@@ -1,0 +1,173 @@
+package eu.logophilia.embers.data.sync
+
+import java.time.LocalDate
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DailyRoyaltyPlannerTest {
+
+    private val today = LocalDate.of(2026, 12, 16)
+    private val yesterday = today.minusDays(1)
+    private val settleThrough = today.minusDays(SettlementPolicy.SETTLE_AFTER_DAYS)
+
+    @Test
+    fun `today is always fetched`() {
+        val plan = plan()
+
+        assertEquals(listOf(today), plan)
+    }
+
+    @Test
+    fun `a first run backfills active days within the hard cap, newest first`() {
+        val days = setOf(
+            settleThrough.minusDays(1),
+            LocalDate.of(2026, 12, 14),
+            yesterday,
+            today,
+        )
+
+        val plan = plan(activityDays = days)
+
+        assertEquals(listOf(today, yesterday, LocalDate.of(2026, 12, 14)), plan)
+        assertTrue(plan.none { it.isBefore(settleThrough) })
+    }
+
+    @Test
+    fun `yesterday is finalized once and then left alone`() {
+        val rows = setOf(LocalDate.of(2026, 12, 14), yesterday)
+        val finalized = setOf(LocalDate.of(2026, 12, 14))
+
+        val first = plan(
+            activityDays = rows,
+            daysWithRows = rows,
+            finalizedDays = finalized,
+        )
+        assertEquals(listOf(today, yesterday), first)
+
+        val second = plan(
+            activityDays = rows,
+            daysWithRows = rows,
+            finalizedDays = finalized + yesterday,
+        )
+        assertEquals(listOf(today), second)
+    }
+
+    @Test
+    fun `a missing past day is fetched with one day before it`() {
+        val day = LocalDate.of(2026, 12, 10)
+        val before = day.minusDays(1)
+
+        val plan = plan(
+            activityDays = setOf(before, day),
+            daysWithRows = setOf(before),
+            finalizedDays = setOf(before, yesterday),
+        )
+
+        assertEquals(listOf(today, day, before), plan)
+    }
+
+    @Test
+    fun `a finalized day with no activity is not requested`() {
+        val closed = LocalDate.of(2026, 12, 14)
+        val plan = plan(
+            activityDays = setOf(closed),
+            daysWithRows = setOf(closed),
+            finalizedDays = setOf(closed, yesterday),
+        )
+
+        assertEquals(listOf(today), plan)
+    }
+
+    @Test
+    fun `a finalized but recently closed day waits for settlement`() {
+        val day = settleThrough.plusDays(1)
+        val plan = plan(
+            activityDays = setOf(day),
+            daysWithRows = setOf(day),
+            finalizedDays = setOf(day, yesterday),
+        )
+
+        assertEquals(listOf(today), plan)
+    }
+
+    @Test
+    fun `a day at the hard cap is settled once and not requested again`() {
+        val day = settleThrough
+
+        val before = plan(
+            activityDays = setOf(day),
+            daysWithRows = setOf(day),
+            finalizedDays = setOf(day, yesterday),
+        )
+        assertEquals(listOf(today, day), before)
+
+        val after = plan(
+            activityDays = setOf(day),
+            daysWithRows = setOf(day),
+            finalizedDays = setOf(day, yesterday),
+            settledDays = setOf(day),
+        )
+        assertEquals(listOf(today), after)
+    }
+
+    @Test
+    fun `a day before the hard cap is never requested`() {
+        val day = settleThrough.minusDays(1)
+
+        val plan = plan(
+            activityDays = setOf(day),
+            finalizedDays = setOf(yesterday),
+        )
+
+        assertEquals(listOf(today), plan)
+    }
+
+    @Test
+    fun `the hard cap is the same cutoff as settlement`() {
+        val plan = plan(
+            activityDays = setOf(
+                settleThrough.minusDays(1),
+                settleThrough,
+            ),
+            finalizedDays = setOf(yesterday),
+        )
+
+        assertEquals(SettlementPolicy.settledThrough(today), settleThrough)
+        assertEquals(listOf(today, settleThrough), plan)
+        assertTrue(plan.none { it.isBefore(SettlementPolicy.settledThrough(today)) })
+    }
+
+    @Test
+    fun `a zero day that was fetched while current is still finalized`() {
+        val plan = plan(daysWithRows = setOf(yesterday))
+
+        assertEquals(listOf(today, yesterday), plan)
+    }
+
+    @Test
+    fun `the overlap does not reach before the oldest known day`() {
+        val oldest = LocalDate.of(2026, 12, 14)
+        val plan = plan(
+            activityDays = setOf(oldest, yesterday),
+            daysWithRows = setOf(yesterday),
+            finalizedDays = setOf(yesterday),
+        )
+
+        assertEquals(listOf(today, oldest), plan)
+        assertTrue(plan.none { it.isBefore(oldest) })
+    }
+
+    private fun plan(
+        activityDays: Set<LocalDate> = emptySet(),
+        daysWithRows: Set<LocalDate> = emptySet(),
+        finalizedDays: Set<LocalDate> = emptySet(),
+        settledDays: Set<LocalDate> = emptySet(),
+    ): List<LocalDate> = planDailyRoyalties(
+        today = today,
+        activityDays = activityDays,
+        fetchedDays = daysWithRows,
+        finalizedDays = finalizedDays,
+        settledDays = settledDays,
+    )
+}

@@ -12,7 +12,8 @@ import kotlinx.coroutines.withContext
  * ```
  * files/kdp/
  *   estimates/2026-12.json                  (royalties table/titles response)
- *   marketplace/2026-12.json                (marketplaceOverviewV2 response)
+ *   marketplace/2026-12.json                (monthly marketplaceOverviewV2)
+ *   marketplace-days/2026-12-15.json        (one-day marketplaceOverviewV2)
  *   title-marketplaces/2026-12/Amazon.com.json (table/titles filtered by store)
  *   orders/month-2026-11-01_2026-12-14.xlsx (monthly generic report)
  *   orders/day-2026-09-16_2026-12-14.xlsx   (90-day or incremental window)
@@ -27,6 +28,7 @@ class ReportArchive(root: File) {
 
     private val estimatesDir = File(root, "estimates")
     private val marketplaceDir = File(root, "marketplace")
+    private val marketplaceDayDir = File(root, "marketplace-days")
     private val titleMarketplaceDir = File(root, "title-marketplaces")
     private val ordersDir = File(root, "orders")
 
@@ -68,6 +70,27 @@ class ReportArchive(root: File) {
         val files = marketplaceDir.listFiles().orEmpty()
         files.asSequence()
             .mapNotNull { file -> ESTIMATE_FILE.matchEntire(file.name)?.groupValues?.get(1) }
+            .sortedDescending()
+            .toList()
+    }
+
+    suspend fun hasMarketplaceDay(date: String): Boolean = withContext(Dispatchers.IO) {
+        marketplaceDayFile(date).isFile
+    }
+
+    suspend fun writeMarketplaceDay(date: String, body: String) = withContext(Dispatchers.IO) {
+        writeAtomically(marketplaceDayFile(date), body.toByteArray(Charsets.UTF_8))
+    }
+
+    suspend fun readMarketplaceDay(date: String): String? = withContext(Dispatchers.IO) {
+        marketplaceDayFile(date).takeIf { it.isFile }?.readText(Charsets.UTF_8)
+    }
+
+    /** Archived daily snapshots, newest first; used for the rebuild-on-open import. */
+    suspend fun archivedMarketplaceDays(): List<String> = withContext(Dispatchers.IO) {
+        val files = marketplaceDayDir.listFiles().orEmpty()
+        files.asSequence()
+            .mapNotNull { file -> DAY_FILE.matchEntire(file.name)?.groupValues?.get(1) }
             .sortedDescending()
             .toList()
     }
@@ -144,6 +167,11 @@ class ReportArchive(root: File) {
         return File(marketplaceDir, "$month.json")
     }
 
+    private fun marketplaceDayFile(date: String): File {
+        require(DAY.matches(date)) { "Invalid estimate day: $date" }
+        return File(marketplaceDayDir, "$date.json")
+    }
+
     private fun titleMarketplaceFile(month: String, marketplace: String): File {
         require(MONTH.matches(month)) { "Invalid estimate month: $month" }
         require(MARKETPLACE.matches(marketplace) && marketplace != "." && marketplace != "..") {
@@ -167,7 +195,9 @@ class ReportArchive(root: File) {
 
     private companion object {
         val MONTH = Regex("""\d{4}-\d{2}""")
+        val DAY = Regex("""\d{4}-\d{2}-\d{2}""")
         val ESTIMATE_FILE = Regex("""(\d{4}-\d{2})\.json""")
+        val DAY_FILE = Regex("""(\d{4}-\d{2}-\d{2})\.json""")
         val MARKETPLACE = Regex("""[A-Za-z0-9][A-Za-z0-9 ._-]*""")
         val TITLE_MARKETPLACE_FILE = Regex("""([A-Za-z0-9][A-Za-z0-9 ._-]*)\.json""")
     }

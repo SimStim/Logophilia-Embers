@@ -11,8 +11,9 @@ KDP session; the app ships no personal or sales data.
 Status: **milestones 1–6 and the added Home and unmetered-sync milestones are
 complete; 7 is code-complete but the Play/business account is external.** Version is
 `0.0.2 (2)`. The full history was live-verified on
-2026-12-14; the first sync walks backwards for general distribution. Home carries
-the two monthly-stat tables (current and projected); the log is the daily document.
+2026-12-14; the first sync walks backwards for general distribution. Month carries
+the two monthly-stat tables (current and projected), Day compares the last three
+days, and the log is the daily document.
 Sync downloads only over unmetered connections.
 
 ---
@@ -26,8 +27,8 @@ Sync downloads only over unmetered connections.
 - Download KDP report workbooks directly (no browser automation at runtime).
 - Parse and store **all** data locally: daily activity, monthly activity, royalties,
   per-title/marketplace detail, and the monthly summary.
-- Show a newest-first daily log of orders and KENP pages per title, a Home dashboard
-  of monthly statistics, and a Sync screen.
+- Show a newest-first daily log of orders and KENP pages per title, a Month dashboard
+  of monthly statistics, a Day card for the last three days, and a Sync screen.
 - Theme (light/dark/system) and startup-view settings, stored on-device.
 - Download only over unmetered connections, so a sync never spends the user's data.
 
@@ -382,26 +383,55 @@ same range (€14.21).
 
 #### What the app fetches today
 
-`SyncEngine.syncEstimates` walks the months with activity and fetches two endpoints
-per month:
+`SyncEngine.syncRoyalties` **runs the daily snapshots first** and refreshes the
+current month's per-storefront title snapshots afterwards.
 
-- `marketplaceOverviewV2` → `marketplace_estimate_month` (`month`, `marketplace`,
-  `currency`, `amount`, `orderAmount`, `pagesReadAmount`, `updatedAt`). `amount`
-  is `TotalRoyaltiesInPreferredCurrency`: orders plus KENP, in the account base
-  currency. The two shares are the converted order and pages-read components;
-  they feed the Royalty sources pie.
-- `table/titles` → `royalty_estimate_month` (`month`, `asin`, `format`,
-  `currency`, `orderRoyalty`, `pagesReadRoyalty`, `kenpRate`, `updatedAt`).
-  `orderRoyalty` is `TotalRoyalties - PagesReadRoyalties`.
+Daily snapshots:
 
-Both are whole-month snapshots, replaced on re-sync. The current month is
-refreshed by every sync; every other month is fetched once when it has no
-snapshot and once more when it is 65 days past its end, then marked settled in
-`estimate_month_state`. The per-title and per-storefront snapshots are refreshed
-for the current month only. The daily histogram and tooltip endpoints are **not**
-fetched. The app's
-daily tables (`activity_day`, `royalty_day`) come from the orders workbook and are
-native-currency/order-only; they are not the page's converted estimate.
+- `marketplaceOverviewV2` with a **one-day** range → `marketplace_estimate_day`
+  (`date`, `marketplace`, `currency`, `amount`, `orderAmount`, `pagesReadAmount`,
+  `nativeAmount`, `nativeOrderAmount`, `nativePagesReadAmount`, `updatedAt`).
+  A one-day request returns that day's KENP-inclusive total in both the account
+  base currency and each storefront's native currency. Today is requested by
+  every sync; the previous day is refreshed by the current-day fetch until it has
+  had its one post-end fetch and is marked finalized. Missing or unfinalized days
+  are backfilled newest-first, and each contiguous missing run also requests one
+  day before its start. Backfilling is hard-capped at
+  `SettlementPolicy.settledThrough(today)` (`today - SETTLE_AFTER_DAYS`, 65 days):
+  no request is ever planned before that date, and the overlap guard cannot cross
+  it. A day at the cap is fetched once more and marked settled in
+  `royalty_day_state`, while its rows stay in place; older data is left to the
+  existing settlement paths.
+- Each day ingested rolls up into `marketplace_estimate_month` by summing that
+  month's daily rows. The Month dashboard, its Detail native rows, its converted
+  Total row and both pies now read that local rollup. No monthly
+  `marketplaceOverviewV2` request is made. Because the rollup uses the per-day
+  figures rather than Amazon's monthly aggregate, a month can differ by a few
+  cents from an older monthly snapshot (typically because the monthly snapshot
+  was fetched earlier or because per-day values round independently).
+
+Monthly title snapshots:
+
+- `table/titles` filtered once per storefront → `title_marketplace_estimate_month`
+  (`month`, `asin`, `marketplace`, `currency`, `amount`, `orderAmount`,
+  `pagesReadAmount`, `convertedAmount`, `updatedAt`). These carry the native
+  per-title amounts the Visual carousel displays and the converted
+  `TotalRoyalties` used as its ranking key. They are refreshed for the current
+  month only; older months keep the snapshot captured while current.
+- The unfiltered `table/titles` request is no longer made. The ranking key is
+  the sum of the per-storefront `convertedAmount` rows; `royalty_estimate_month`
+  remains for archived or older snapshots captured before per-storefront data
+  existed.
+- Existing `marketplace/YYYY-MM.json` archive files and
+  `marketplace_estimate_month` snapshots from older builds are kept; the v12
+  migration and archive replay rebuild months with daily coverage from the daily
+  rows. New monthly `marketplaceOverviewV2` responses are no longer archived.
+
+The daily histogram and tooltip endpoints are **not** fetched. The app's
+workbook daily tables (`activity_day`, `royalty_day`) still come from the orders
+workbook and are native-currency/order-only: Day counts read `activity_day`, and
+the Day card's native royalties read `marketplace_estimate_day`, not
+`royalty_day`. The Day card never derives or displays a converted total.
 
 #### Field semantics
 
@@ -797,7 +827,7 @@ The local-data summary reports the ASIN count.
 | `pagesListened` | REAL | `Kindle+ Pages Listened` |
 | **PK** | | `(date, asin, marketplace)` |
 
-`royalty_day` (for future views; populated now so history is complete)
+`royalty_day` (native order-royalty detail from the Orders workbook; the Day card's royalties now come from `marketplace_estimate_day`)
 
 | column | type | notes |
 |---|---|---|
@@ -859,11 +889,13 @@ Used for checksums and the Detail tables.
 
 This is deliberately separate from `royalty_month`: those rows are the native order
 detail used for display, while these rows are the converted estimate used for
-ranking. The estimate is replaced per month on re-sync, never merged. A month with
-no rows but an archived JSON is a legitimate zero-royalty month.
+ranking. The unfiltered `table/titles` response is no longer fetched; this table
+is retained for archived or older snapshots captured before the per-storefront
+table existed, and replay still imports those files. A month with no rows but an
+archived JSON is a legitimate zero-royalty month.
 
-`marketplace_estimate_month` — the same royalties page's marketplace pie, also in
-the account base currency:
+`marketplace_estimate_month` — the Month dashboard's marketplace snapshot in the
+account base currency, now rolled up locally from `marketplace_estimate_day`:
 
 | column | type | notes |
 |---|---|---|
@@ -878,13 +910,15 @@ the account base currency:
 | `nativePagesReadAmount` | REAL | `MarketplacePagesReadRoyalties` native share |
 | `updatedAt` | INTEGER | epoch ms |
 
-Sourced from `POST /reports/royalties/marketplaceOverviewV2`. The value is the one
-the royalties dashboard prints, so the Visual pie agrees with KDP instead of
-understating KENP-heavy regions. Zero bins are stored: a marketplace that only had
-a tiny page read still keeps its row, and the view decides what to draw. Exactly
-zero rows are omitted from the pie and legend; a tiny nonzero estimate is drawn
-even when KDP rounds it to 0.00. Replaced per month on re-sync, like the title
-estimates.
+The value is the same `TotalRoyaltiesInPreferredCurrency` the royalties dashboard
+uses, but the rows are now summed per month from the one-day
+`marketplaceOverviewV2` snapshots (`marketplace_estimate_day`), not fetched as a
+monthly aggregate. Every day ingest rewrites its month in the same transaction;
+`MIGRATION_11_12` performs the initial rebuild for existing databases. Zero days
+contribute nothing, and a marketplace that appears with a tiny page read keeps
+its row. Exactly zero rows are omitted from the pie and legend; a tiny nonzero
+estimate is drawn even when KDP rounds it to 0.00. Older archived monthly
+responses and snapshots for months without daily coverage remain as captured.
 
 `orderAmount` and `pagesReadAmount` are the two shares of `amount`. They feed the
 second Visual pie (**Royalty sources**), which splits the same month's royalties
@@ -927,20 +961,47 @@ of a converted estimate. Rows are replaced per marketplace on re-sync; one faile
 storefront does not erase the others. Zero rows are kept in the snapshot and
 filtered by the read query.
 
+`marketplace_estimate_day` — the one-day `marketplaceOverviewV2` snapshot that
+the Day card reads:
+
+| column | type | notes |
+|---|---|---|
+| `date` | TEXT | `YYYY-MM-DD`; part of PK |
+| `marketplace` | TEXT | storefront id, e.g. `Amazon.com`; part of PK |
+| `currency` | TEXT | account base currency from the response |
+| `amount` | REAL | `TotalRoyaltiesInPreferredCurrency` (orders + KENP) |
+| `orderAmount` | REAL | converted order share |
+| `pagesReadAmount` | REAL | converted KENP share |
+| `nativeAmount` | REAL | `TotalMarketplaceRoyalties`, the storefront's own total |
+| `nativeOrderAmount` | REAL | `MarketplaceDigitalRoyalties` native share |
+| `nativePagesReadAmount` | REAL | `MarketplacePagesReadRoyalties` native share |
+| `updatedAt` | INTEGER | epoch ms |
+
+Same fields and parser as `marketplace_estimate_month`, but requested with
+`startDate` and `endDate` on the same day. The endpoint aggregates over the
+requested range, so this is that day's total including KENP. Rows are replaced
+per day and immediately rolled up into their month's `marketplace_estimate_month`.
+The Day card groups `nativeAmount` by the marketplace's native currency and
+never sums across currencies.
+
 Each response is written to the database **before** its archive file. The archive
 is therefore a resume marker that never claims a month is complete before the
 commit; a process death between the two causes a harmless refetch, not a gap.
 Replay is per storefront, not per month: a month that already has some stores
 still gets an archived storefront whose ingest never committed. The database row
 count is the test, so an already-committed storefront is not overwritten by an
-older archive.
+older archive. Daily snapshots are archived one file per day and replayed the
+same way when a day has neither stored rows nor a fetch state.
 
-The converted-estimate tables are **month-grain**. The page's daily endpoints
-(`marketplaceHistogramV2`, `chart/tooltip/titles`) are not stored: no current view
-needs a daily converted royalty. If one ever does, those endpoints return a whole
-month of days in one request (see §2.9), and a day-grain table would sit alongside
-these. The existing `activity_day` and `royalty_day` tables are daily but native
-and order-only; they cannot substitute for the converted daily figures.
+`marketplace_estimate_day` is the day-grain converted table fetched via one-day
+`marketplaceOverviewV2` requests; `marketplace_estimate_month` is its monthly
+rollup. The remaining monthly request is the per-storefront
+`title_marketplace_estimate_month` snapshot for the current month.
+`royalty_estimate_month` remains month-grain for archived or older snapshots. The
+page's daily endpoints (`marketplaceHistogramV2`, `chart/tooltip/titles`) are
+still not stored; they would return a whole month of days in one request (see
+§2.9). The existing `activity_day` and `royalty_day` tables are daily but native
+and order-only; they are the workbook detail, not the page's converted estimate.
 
 ### 3.5 Sync state
 
@@ -960,13 +1021,27 @@ and order-only; they cannot substitute for the converted daily figures.
 | `lastMonthlySyncAt` | INTEGER | |
 | `schemaVersion` | INTEGER | |
 
-`estimate_month_state` — one row per month whose royalty estimate has had its
-final fetch:
+`estimate_month_state` — legacy per-month marker from when a monthly marketplace
+estimate was settled. New syncs no longer fetch a monthly marketplace aggregate
+and no longer update this table; it remains in the schema so existing databases
+open without a destructive change.
 
 | column | type | notes |
 |---|---|---|
 | `month` | TEXT PK | `YYYY-MM` |
-| `settledAt` | INTEGER | epoch ms of the settlement fetch |
+| `settledAt` | INTEGER | epoch ms of the former settlement fetch |
+
+`royalty_day_state` — per-day progress for the daily royalty snapshots:
+
+| column | type | notes |
+|---|---|---|
+| `date` | TEXT PK | `YYYY-MM-DD` |
+| `fetchedAt` | INTEGER | epoch ms of the last successful request |
+| `finalizedAt` | INTEGER | epoch ms of the post-end fetch; null until the day is over and fetched once |
+| `settledAt` | INTEGER | epoch ms of the 65-day settlement fetch; null until settled |
+
+The state row records progress only. The marketplace rows are kept after both
+markers, so settled days remain available to the Day card.
 
 ### 3.6 Best paid Sales Rank
 
@@ -1102,31 +1177,38 @@ to the month of the oldest active day, populate `activity_month`,
 old accounts; a brand-new account asks for one month. The daily refresh re-reads
 the previous month.
 
-**Step C — royalty estimates (every sync, independent of the monthly seed).**
+**Step C — daily royalties and monthly title estimates (every sync, independent of the monthly seed).**
 
-After the seed, the planner refreshes the **current month** on every sync:
-`table/titles` (per-title converted estimate), `marketplaceOverviewV2`
-(per-marketplace converted estimate), and one `table/titles` slice per storefront.
-All are range-aggregated over the calendar month, so the stored rows are monthly;
-the page's daily histogram and tooltip endpoints are not fetched. The current
-month drives the Home tables and the visualisations, and Amazon keeps revising it
-until it closes.
+After the seed, `syncRoyalties` runs the two remaining request families on one
+royalty session, daily first:
 
-Every other month with activity is fetched at most twice. A month with no
-marketplace snapshot (a new install or a rebuilt database) is fetched once. When
-it is **65 days past its end** (`month end + 65 days <= today`) it is fetched one
-last time and recorded in `estimate_month_state`; a month already recorded there
-is never requested again. Only `marketplaceOverviewV2` is fetched for a
-non-current month: the per-title and per-storefront snapshots are used by the
-current month's views, so an old month keeps the values it stored while it was
-current. Months without orders or reads are skipped entirely.
+1. `planDailyRoyalties` fetches one-day `marketplaceOverviewV2` requests for
+   `marketplace_estimate_day`, newest first. Today is requested every sync;
+   yesterday is requested by the current-day fetch until its one post-end fetch
+   marks it finalized; missing or unfinalized days with workbook activity are
+   backfilled, and each contiguous missing run adds one day before its start as
+   an overlap guard. Backfilling is hard-capped at
+   `SettlementPolicy.settledThrough(today)` — the same `SETTLE_AFTER_DAYS`
+   variable as the 65-day settlement functions — so a first-install sync never
+   requests days older than the cap. A day at the cap gets one final fetch and a
+   `settledAt` marker in `royalty_day_state`, but its rows stay in place. A day
+   with no workbook activity is not requested. Each ingested day immediately
+   rewrites its month's `marketplace_estimate_month` rollup.
+2. `planEstimates` refreshes the current month's per-storefront `table/titles`
+   snapshots (`title_marketplace_estimate_month`) for the Visual carousel and
+   its converted ranking. Older months keep the snapshot captured while current
+   and are not requested again. Months without orders or reads are skipped.
+   The monthly `marketplaceOverviewV2` aggregate and unfiltered `table/titles`
+   requests are no longer made; the page's daily histogram and tooltip endpoints
+   are not fetched either.
 
-This walk deliberately sits **outside** the 24-hour monthly-seed gate: a run whose
-estimates failed (expired session, network, a changed endpoint) is retried by the
+The session opens only when there is either daily or monthly title work. These
+steps deliberately sit **outside** the 24-hour monthly-seed gate: a run whose
+requests failed (expired session, network, a changed endpoint) is retried by the
 very next sync instead of waiting for the daily monthly refresh. There is no
-estimate refresh gate of its own: every manual sync fetches the current month.
-The walk is best-effort: an API error leaves the already-ingested workbook data
-alone and the next sync retries.
+estimate refresh gate of its own: every manual sync runs the current-day
+snapshot and current-month title refresh. The walk is best-effort: an API error
+leaves the already-ingested workbook data alone and the next sync retries.
 
 The estimates API is the one endpoint family that is not a file download, and it
 rejects requests that do not look like the web app's own XHR calls: a bare GET
@@ -1149,9 +1231,10 @@ fragments. This is guarded by an instrumented test.
 
 Every workbook is also written byte-for-byte to the app's private archive before
 it is parsed, and the raw estimate and marketplace JSON is archived next to it. On
-app start, any archived estimate month missing from the database is replayed; this
-is both the local-test seed path and the first step of rebuilding after corruption.
-Replaying is idempotent.
+app start, any archived estimate month, daily marketplace snapshot or title
+marketplace file missing from the database is replayed; this is both the
+local-test seed path and the first step of rebuilding after corruption. Replaying
+is idempotent.
 
 ### 5.4 Source archive
 
@@ -1159,6 +1242,8 @@ Replaying is idempotent.
 files/kdp/
   estimates/2026-12.json
   marketplace/2026-12.json
+  marketplace-days/2026-12-15.json
+  title-marketplaces/2026-12/Amazon.com.json
   orders/month-2026-11-01_2026-12-14.xlsx
   orders/day-2026-09-16_2026-12-14.xlsx
 ```
@@ -1167,11 +1252,13 @@ files/kdp/
 - Order files are named by grain and requested range. Re-fetching the same range
   overwrites it; historical months are never downloaded again once the backfill
   is complete.
-- Estimate and marketplace JSON are named by month. Presence is the download
-  marker; a month that legitimately has no royalties archives an empty histogram.
-- A few MB per year covers all three families. The point is to allow a future
-  parser or view formula to be re-derived without asking Amazon to rebuild old
-  reports.
+- Daily marketplace snapshots are named by day under `marketplace-days/`; monthly
+  per-storefront title snapshots live under `title-marketplaces/<month>/`. The
+  monthly `marketplace/` and unfiltered `estimates/` files are legacy archives
+  from earlier builds and are still replayed when present; new syncs no longer
+  write them.
+- A few MB per year covers all families. The point is to allow a future parser
+  or view formula to be re-derived without asking Amazon to rebuild old reports.
 
 ### 5.5 Pacing and failure
 
@@ -1306,10 +1393,20 @@ publishing account.
 
 ### 7.1 Navigation
 
-Two bottom-bar destinations:
+Four bottom-bar destinations, left to right:
 
-- **Home** (default) — the dashboard: two monthly-stat tables, current and projected.
+- **Day** — the three-day card: today and the two days before it, with KENP
+  pages and paid/free orders from the daily Log workbooks, and order royalties
+  from the same workbook's royalty sheets, in each native currency. There is no
+  projection or Change column.
+- **Month** (default) — the dashboard formerly labelled Home: two monthly-stat
+  tables, current and projected.
+- **Ever** — placeholder for now; it becomes the all-time view.
 - **Log** — the daily document.
+
+Ever holds only a centred "Coming soon" line until its view is designed. The
+Settings startup choices still read Home (Detail) and Home (Visual); both open
+Month. Renaming them is deferred to the release wrap-up.
 
 The **Sync** screen (connection state, sync now, disconnect, and local-data
 summary) is not a bottom-bar destination: the top-bar sync control opens it and,
@@ -1340,7 +1437,7 @@ About lives in a modal opened by tapping the wordmark/name in the top bar.
   - Header: the weekday in the label tier (`SUNDAY`) above `13 December 2026` in
     `titleMedium` (18 sp).
   - Under it, one row per title that had activity that day.
-  - Rows are separated by the same soft rule as the Home tables (the theme outline at
+  - Rows are separated by the same soft rule as the Month tables (the theme outline at
     60% alpha), including a rule under the date header.
   - Row: three top-aligned columns — a 44×70 cover thumbnail (1:1.6, the ratio
     Amazon asks for; the CDN's 313×500 rounds to it), the title (as many
@@ -1367,12 +1464,12 @@ About lives in a modal opened by tapping the wordmark/name in the top bar.
 - The list ends with the privacy note. Sync timing lives on the Sync page; there is no
   "updated at" footer.
 - Pull-to-refresh is not planned; the Sync page is the only way to refresh.
-- No charts and no totals clutter in the log; the Home tab carries the monthly tables.
+- No charts and no totals clutter in the log; the Month tab carries the monthly tables.
 
 Typography is deliberately large: day header 18 sp, body (book titles, status lines,
 paragraphs) 18 sp, badge 14–15 sp, minimum touch target 48 dp.
 
-### 7.3 Home dashboard
+### 7.3 Month dashboard (formerly Home)
 
 A left/right **Detail / Visual** switch sits centred above the content. Detail is
 the two tables described below; Visual is the monthly carousel described at the end
@@ -1419,17 +1516,18 @@ royalties dashboard's converted `Total` for the month, so the two months compare
 one base-currency figure. The Summary sheet lists royalties as separate
 native-currency columns and carries no exchange rate, so the per-currency lines
 never invent a converted total; the total comes only from the marketplace estimate
-snapshot. The royalties page also provides an authoritative converted figure per
-title — in the account's base currency and including an estimated KENP share — and
-that figure is the ranking key for the Visual carousel.
+snapshot. The royalties page also provides converted per-title figures — in the account's
+base currency and including an estimated KENP share, summed from the
+per-storefront `table/titles` responses — and that converted figure is the
+ranking key for the Visual carousel.
 
 #### The Visual carousel
 
 Visual ranks this month's titles by KDP's converted estimate and presents them as a
 horizontal carousel, one card per title:
 
-- Order is by the base-currency estimate when it has been synced: order royalties
-  plus pages-read royalties, added into one number by Amazon. This is the only
+- Order is by the base-currency estimate when it has been synced: converted
+  `TotalRoyalties` summed across the per-storefront responses. This is the only
   authoritative cross-currency total available, and it is what makes a KENP-only
   title rank correctly. The native amounts under the cover are display-only and
   never influence the order. If a title is missing while other titles have
@@ -1476,9 +1574,9 @@ Kindle+ reads, paid orders and free orders for that day; swiping horizontally
 inside the plot moves the card from day to day without lifting the finger. Every
 line is always present, so zero values are shown as zeros and the card always
 has four lines. The card closes on a tap anywhere outside the plot (including
-the card itself) or on a page scroll. The observer sits on the whole Home
-screen, so the Detail/Visual switch row above the cards counts as outside even
-where a tap lands on its padding or beside its track.
+the card itself) or on a page scroll. The observer sits on the whole Month
+screen (`HomeScreen`), so the Detail/Visual switch row above the cards counts as
+outside even where a tap lands on its padding or beside its track.
 
 Below Book trends, **Top marketplaces** shows the same month's royalty share by
 marketplace as a pie chart, largest region first. The values come from KDP's
@@ -1531,7 +1629,40 @@ the view toggle says so and promises the next sync retry, so a best-effort
 estimate failure is never mistaken for zero royalties. TalkBack exposes **Move up**
 and **Move down** actions on the grabber for users who cannot drag.
 
-### 7.4 Sync screen
+### 7.4 Day dashboard
+
+One card, with no Detail/Visual switch and no Current/Projected switch: the
+projection has no meaning at this grain, so only the "current" table exists.
+
+- The card is headed by today's full weekday name (e.g. **Wednesday**).
+- The three numeric columns are today-2, today-1 and today, headed by the
+  locale's short weekday names, uppercased (`MON`, `TUE`, `WED`). There is no
+  Change column; the third column is today's own figure, not a ratio.
+- Rows: KENP pages, Orders (paid), Orders (free), Royalties.
+- KENP and order figures come from `activity_day`, the daily Log workbooks,
+  summed across titles and marketplaces. A day with no row is a real zero, the
+  same rule as Book trends and the Log.
+- Royalties come from `marketplace_estimate_day`, the one-day
+  `marketplaceOverviewV2` snapshots that include KENP. Each storefront's
+  `nativeAmount` is grouped into its native currency for that day. Amounts are
+  never summed across currencies, so the Day card deliberately omits the Month
+  card's bold converted Total row even though the snapshot also carries the
+  converted fields. A bold **Royalties** heading is followed by one indented
+  line per currency; a currency that is zero or absent on a particular day reads
+  `—`. When no currency has a non-zero amount in the window, one blank currency
+  line with three dashes stands in, mirroring the Month card's empty-royalty
+  line.
+- The window always ends on today's calendar date, not on the newest stored
+  day. KDP's reports lag, so the newest column may read zero and the royalty
+  section may still be dashes until the next sync. That is deliberate: moving
+  the window backwards would silently change what "today" means.
+- `DayViewModel` recomputes the window whenever either daily source changes:
+  `activity_day` for counts and `marketplace_estimate_day` for royalties. Unit
+  tests cover the three-day assembly and marketplace-currency grouping
+  (`DailyOverviewTest`), the currency union/order (`DayMathTest`) and the daily
+  fetch planner (`DailyRoyaltyPlannerTest`).
+
+### 7.5 Sync screen
 
 - The connection status ("Connected" / "Not connected") is a heading in Comfortaa;
   the supporting line stays body copy.
@@ -1646,7 +1777,7 @@ Material 3 component conventions to follow throughout:
 ### 8.2 Shape and feel
 
 - 20 dp card radius, 999 dp chips, 1 dp hairline dividers.
-- Generous vertical rhythm: 14 dp between day cards, 12 dp between Home cards.
+- Generous vertical rhythm: 14 dp between day cards, 12 dp between Month cards.
 - No shadows in dark mode; use surface tint + divider instead.
 - Badges are small but high-contrast, colour-coded by metric, never by title.
 - No custom motion yet; the list and pager change without animation.
@@ -1668,7 +1799,7 @@ Material 3 component conventions to follow throughout:
 ### 8.4 Binary view switch
 
 `ui/components/BinarySwitch.kt` is the shared control for a symmetric pair of views
-(the first use is Home's **Detail / Visual**). It is deliberately not an on/off
+(the first use is Month's **Detail / Visual**). It is deliberately not an on/off
 setting:
 
 - Labels sit on either side of the switch. The active label uses `primary` at
@@ -1680,7 +1811,7 @@ setting:
   hand because Material's switch shrinks its thumb in the unchecked state.
 - Both labels are tappable and select their own side, including the muted one. The
   switch itself toggles when tapped directly.
-- The Home choice is hoisted to `EmbersApp` with `rememberSaveable`, so it survives
+- The Month view choice is hoisted to `EmbersApp` with `rememberSaveable`, so it survives
   tab switches, rotation and process recreation.
 - For accessibility the labels form a selectable radio group and the switch is
   semantics-clear, so TalkBack never describes Detail/Visual as on/off. Touch on the
@@ -1704,9 +1835,10 @@ app/
     settings/      SettingsStore (theme + default view, SharedPreferences)
     sync/          SyncEngine, SyncPlanner
     xlsx/          XlsxArchive, SheetTable
-    EmbersRepository.kt, ReportIngestor.kt, MonthlyOverview.kt
+    EmbersRepository.kt, ReportIngestor.kt, MonthlyOverview.kt, DailyOverview.kt
   ui/
     theme/         Color, Type, Theme (light/dark)
+    day/           DayScreen, DayViewModel, DayMath
     home/          HomeScreen, HomeViewModel, HomeMath
     log/           LogScreen, LogViewModel, MonthPicker, LogUiState
     login/         LoginScreen (WebView)
@@ -1754,8 +1886,14 @@ JVM:
   always requested, no overlap), settlement windows and long-gap resume.
 - `SettlementPolicyTest` — the 65-day day cutoff and the month-end + 65-day
   settlement boundary.
-- `EstimatePlannerTest` — current-month refresh, missing-snapshot seed,
-  settleable/settled/not-yet-settleable months and oldest-first order.
+- `EstimatePlannerTest` — only the current month gets per-storefront title
+  work; older months and accounts without current activity get none.
+- `DailyRoyaltyPlannerTest` — today always fetched, first-run backfill newest
+  first within the hard cap, one-time finalization of yesterday, one-day overlap
+  before a missing run without crossing the cap, settlement at 65 days, and
+  skipping settled, capped-out or zero-activity days.
+- `MarketplaceMonthAggregationTest` — daily rows summed per marketplace into
+  the monthly snapshot, nullable native fields preserved, and empty months.
 
 - `CoverStoreTest` — the ASIN-derived cover URL, acceptance of a real JPEG,
   rejection of the 43-byte transparent GIF and other non-covers, parsing the CDN
@@ -1765,6 +1903,14 @@ JVM:
 - `HomeMathTest` — change ratios (zero previous, first month, missing data), the
   100% growth boundary, royalty-currency union, covered days, the full-month
   projection (including February), and the no-days/no-data cases.
+
+- `DailyOverviewTest` — the three-day window ending today, sparse activity rows
+  filled with zero, marketplace rows grouped into native currencies, royalties
+  kept separate per day and currency, rows outside the window ignored, and a
+  window crossing a month boundary.
+
+- `DayMathTest` — the Day card's royalty-currency union: non-zero currencies
+  across the three days, largest total first, zero-only currencies dropped.
 
 - `TitleRoyaltyTest` — native grouping, converted-estimate ranking, KENP-only
   titles shown in the base currency, and the native fallback when a month has no
@@ -2581,3 +2727,97 @@ context does not have to rediscover them.
   intervals that applied when they were written.
 - No runtime change in this pass: `SyncEngine.MIN_INTERVAL_MS` is still
   `60_000L`. The release task is recorded in `TODO.md`.
+
+**Bottom-bar Day, Month, Ever, Log (2026-12-16)**
+
+- The bottom bar is now Day, Month, Ever, Log, left to right. Home became
+  **Month** and stays second; **Day** (first) and **Ever** (third) are new and
+  hold only a centred "Coming soon" line until their views are designed. Log
+  stays fourth and keeps the existing daily document.
+- `EmbersSection` now follows that order. `DefaultView.HOME_DETAIL` and
+  `HOME_VISUAL` still map to Month, so the default startup view is unchanged.
+- The Settings page is deliberately untouched: its startup choices still read
+  Home (Detail), Home (Visual), Log, Sync and Settings. Both Home choices open
+  Month. Renaming them is deferred to the release wrap-up as requested.
+- Added Material Symbols `calendar_today`, `calendar_month` and `all_inclusive`
+  for the three time-range tabs. Verified on the emulator in light mode: tab
+  order and selection, both placeholders, the Month dashboard, the unchanged
+  Settings page, and Log. Unit tests and the debug build pass.
+
+**Day dashboard (2026-12-16)**
+
+- The Day tab now shows a single detail card headed by today's full weekday
+  name. Its three numeric columns are today-2, today-1 and today, headed by the
+  locale's short weekday names; the Month card's Change column is gone, and
+  there is no Detail/Visual or Current/Projected switch.
+- KENP pages and paid/free orders come from `activity_day`, the daily Log
+  workbooks, summed per day across titles and marketplaces. Royalties come from
+  `royalty_day`, the order-royalty rows in the daily Orders workbook, kept per
+  native currency. The `/royalties` page's daily KENP-inclusive histogram is not
+  fetched yet, so these rows are order-only. The Month card's
+  converted base-currency Total row is deliberately absent: the daily report
+  has no converted figure, and native amounts are never summed together.
+- Added `DayViewModel`, `DayScreen`, the `royalty_day` daily query and
+  `EmbersRepository.dailyOverview`. The Ever tab keeps the "Coming soon"
+  placeholder. Added `DailyOverviewTest` and `DayMathTest`.
+- Verified on the emulator in light and dark mode: the Day card, tab switching,
+  Month, Log and the untouched Settings page. The stored royalty rows currently
+  end on 13 Dec, so the 14–16 Dec columns showed dashes; the currency-row
+  rendering is covered by the unit tests. Unit tests, lint and the debug build
+  pass.
+
+**Daily KENP-inclusive royalties (2026-12-16)**
+
+- The Day card's royalties now come from one-day `marketplaceOverviewV2`
+  requests (`marketplace_estimate_day`) instead of the workbook's order-only
+  `royalty_day` rows. Each request covers a single day, so KDP returns that
+  day's total including KENP in both native and base currency; the Day card
+  groups the native totals by currency and still never shows a converted total.
+- `planDailyRoyalties` decides the day list. Today is fetched every sync;
+  yesterday is fetched by the current-day request until its one post-end fetch
+  marks it finalized. Missing or unfinalized days with workbook activity are
+  backfilled newest-first, each contiguous missing run also requests one day
+  before its start, and days at the 65-day settlement cutoff get one final fetch
+  and a settled marker in `royalty_day_state`. Rows remain after settlement.
+- Room version 11 adds `marketplace_estimate_day` and `royalty_day_state` via
+  `MIGRATION_10_11`; raw daily responses are archived under
+  `files/kdp/marketplace-days/` and replayed on start when a day is missing.
+  The sync screen has a `SyncPhase.DAILY_ROYALTIES` progress line.
+- Live verification on the emulator: the first sync backfilled 616 days; the
+  daily native sums for 1–15 December match the monthly overview exactly
+  (US 13.61, UK 1.34, DE 0.07), and the Day card shows the 14 Dec and 15 Dec
+  columns with their amounts while 16 Dec stays `—`. Unit tests, lint and the
+  debug build pass.
+
+**Daily royalties first and local monthly rollup (2026-12-16)**
+
+- Confirmed from archive timestamps that the first daily backfill ran
+  newest-first (Aug–Dec 2026 written at 02:01, Aug–Oct 2024 at 02:06); the
+  progress counter increases while the requested dates decrease.
+- `syncRoyalties` now runs daily royalties before monthly work, and the monthly
+  progress line reads "Fetching monthly title estimates".
+- Removed the monthly `marketplaceOverviewV2` and unfiltered `table/titles`
+  requests. `marketplace_estimate_month` is rolled up locally from
+  `marketplace_estimate_day` on every day ingest, with `MIGRATION_11_12`
+  rebuilding existing months from their daily rows. The Visual carousel rank
+  uses the sum of the per-storefront converted amounts; `royalty_estimate_month`
+  stays for archived or older snapshots.
+- Live emulator check: the v12 migration rebuilt November/December monthly rows
+  from daily sums; the next sync updated the daily and title archive files while
+  the legacy monthly marketplace and unfiltered-estimate files kept their old
+  timestamps. Detail, Visual and Day still render. Unit tests, lint and the debug
+  build pass.
+
+**Daily royalty backfill hard cap (2026-12-16)**
+
+- `planDailyRoyalties` now never plans a day before
+  `SettlementPolicy.settledThrough(today)`. The same `SETTLE_AFTER_DAYS` cutoff
+  drives the settlement paths and the monthly `settleable` check, so changing it
+  moves both the cap and settlement together. The overlap guard also cannot
+  cross the cap.
+- First-install daily royalty backfill is therefore limited to the last 65 days
+  instead of walking the whole history; days before the cap are left to the
+  existing settlement paths. Existing stored rows are untouched.
+- Updated `DailyRoyaltyPlannerTest` for the cap, the cap day's one-time
+  settlement and the cap-equals-settlement invariant. Unit tests, lint and the
+  debug build pass.

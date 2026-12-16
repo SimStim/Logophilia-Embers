@@ -160,6 +160,37 @@ data class MarketplaceEstimateMonthEntity(
 )
 
 /**
+ * One marketplace's converted royalty estimate for one day.
+ *
+ * This is the same `marketplaceOverviewV2` payload as
+ * [MarketplaceEstimateMonthEntity], but requested with a one-day range. The
+ * endpoint aggregates over the requested dates, so this is that day's total,
+ * including KENP. [nativeAmount] is in the storefront's own currency and is what
+ * the Day table shows; the converted columns are kept so a daily view can later
+ * use the same rows without another request.
+ *
+ * [nativeAmount] is nullable for the same reason as the monthly table: an old
+ * snapshot must not be mistaken for a genuine zero.
+ */
+@Entity(
+    tableName = "marketplace_estimate_day",
+    primaryKeys = ["date", "marketplace"],
+    indices = [Index("date")],
+)
+data class MarketplaceEstimateDayEntity(
+    val date: String,
+    val marketplace: String,
+    val currency: String,
+    val amount: Double = 0.0,
+    val orderAmount: Double = 0.0,
+    val pagesReadAmount: Double = 0.0,
+    val nativeAmount: Double? = null,
+    val nativeOrderAmount: Double? = null,
+    val nativePagesReadAmount: Double? = null,
+    val updatedAt: Long = 0L,
+)
+
+/**
  * One title's native-currency estimate in one marketplace for a month.
  *
  * [amount] is `TotalMarketplaceRoyalties`: order royalties plus KENP in the
@@ -268,5 +299,22 @@ data class SyncStateEntity(
 @Entity(tableName = "estimate_month_state")
 data class EstimateMonthStateEntity(
     @PrimaryKey val month: String,
+    val settledAt: Long? = null,
+)
+
+/**
+ * Per-day progress for the daily royalty series.
+ *
+ * [finalizedAt] is set after the first successful request that ran once the day
+ * was over; that is the "final daily value" marker, so routine syncs stop
+ * asking for the day again. [settledAt] is set after the one request at the
+ * 65-day cutoff. The marketplace rows themselves are kept in both cases: the
+ * Day table still needs every day after settlement.
+ */
+@Entity(tableName = "royalty_day_state")
+data class RoyaltyDayStateEntity(
+    @PrimaryKey val date: String,
+    val fetchedAt: Long = 0L,
+    val finalizedAt: Long? = null,
     val settledAt: Long? = null,
 )

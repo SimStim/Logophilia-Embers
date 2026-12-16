@@ -259,6 +259,11 @@ private fun progressText(progress: SyncProgress): String = when (progress.phase)
         progress.step,
         progress.steps,
     )
+    SyncPhase.DAILY_ROYALTIES -> stringResource(
+        R.string.sync_progress_daily_royalties,
+        progress.step,
+        progress.steps,
+    )
     SyncPhase.DOWNLOADING -> windowText(progress, R.string.sync_progress_download)
     SyncPhase.READING -> windowText(progress, R.string.sync_progress_read)
     SyncPhase.RANKS -> if (progress.steps > 0) {
