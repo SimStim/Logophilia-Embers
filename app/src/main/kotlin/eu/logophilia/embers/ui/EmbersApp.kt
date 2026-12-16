@@ -201,12 +201,9 @@ fun EmbersApp(
                     syncIndicator = syncIndicator,
                     onSync = {
                         // The control replaces the bottom-bar Sync destination:
-                        // every tap opens the page, and active ink also starts
-                        // the run, exactly like the page's own Sync button.
+                        // every tap only opens the Sync page. Starting a run is
+                        // the explicit Sync now button on that page.
                         section = EmbersSection.Sync
-                        if (syncIndicator == SyncIndicatorState.AVAILABLE) {
-                            syncViewModel.sync()
-                        }
                     },
                     onToggleTheme = {
                         settingsStore.setTheme(
@@ -389,8 +386,8 @@ private fun EmbersTopBar(
 
 /**
  * The top-bar sync control, in place of the bottom-bar Sync destination. Every
- * tap opens the Sync page; when the icon is in active ink a sync can start, so
- * the tap also triggers the run just like the page's own Sync button.
+ * tap only opens the Sync page; starting a run is the Sync now button there.
+ * Active ink still shows that a run could be started from that page.
  */
 @Composable
 private fun SyncIndicator(
@@ -405,9 +402,10 @@ private fun SyncIndicator(
     }
     val description = stringResource(
         when (state) {
-            SyncIndicatorState.AVAILABLE -> R.string.sync_now
+            SyncIndicatorState.AVAILABLE, SyncIndicatorState.UNAVAILABLE ->
+                R.string.empty_action_sync
+
             SyncIndicatorState.SYNCING -> R.string.sync_spinner_running
-            SyncIndicatorState.UNAVAILABLE -> R.string.empty_action_sync
         },
     )
     val angle = if (state == SyncIndicatorState.SYNCING) {

@@ -1,16 +1,16 @@
 package eu.logophilia.embers.ui.sync
 
 /**
- * What the top-bar sync control shows, and what a tap does. [AVAILABLE] mirrors
- * an enabled "Sync now" on the Sync page: connected, no reconnect prompt, online
- * over an unmetered link, outside the one-hour wait, and with no run in flight.
- * Every tap opens the Sync page; active ink also starts the run.
+ * What the top-bar sync control shows. [AVAILABLE] mirrors an enabled "Sync
+ * now" on the Sync page: connected, no reconnect prompt, online over an
+ * unmetered link, outside the cooldown, and with no run in flight. Every tap
+ * only opens the Sync page; active ink shows that a run can be started there.
  */
 enum class SyncIndicatorState {
     /** Grey. No sync can start, so the tap only opens the Sync page. */
     UNAVAILABLE,
 
-    /** Active ink. The tap opens the Sync page and starts a sync. */
+    /** Active ink. A sync can be started from the Sync page. */
     AVAILABLE,
 
     /** Active ink, rotating. The tap opens the Sync page to show the progress. */

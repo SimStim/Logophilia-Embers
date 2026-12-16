@@ -432,8 +432,8 @@ On process start:
 
 1. `CookieStore` loads and decrypts the stored headers.
 2. `connected` is set from `hasSession()`.
-3. Nothing starts automatically. A sync begins only when the user taps the
-   top-bar control or the Sync page's Sync now.
+3. Nothing starts automatically. A sync begins only when the user presses
+   Sync now on the Sync page; the top-bar control only opens that page.
 4. The requested run proceeds if the cooldown has elapsed. In production the
    cooldown is 10 minutes; active development uses 1 minute (§17 and AGENTS.md).
 5. If the request succeeds, the session is still good and `needsReconnect` is

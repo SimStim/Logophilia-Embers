@@ -1165,15 +1165,15 @@ says the saved data is safe and the next sync fills the gap. Sync
 now re-enables after a failure; there is no separate Retry button.
 
 The top bar carries the same state as a sync control between the theme toggle and
-Settings; it
-replaces the former bottom-bar Sync destination. Every tap opens the Sync page.
-It uses active ink (purple in light, gold in dark) when a sync can start, and that
-tap also starts the run exactly like the page's own Sync button; grey ink means no
-run can start, so the tap only opens the page. While a run is in flight the icon
-rotates anti-clockwise, with its arrows. This includes a run started by the Sync
-page's own button, since both use the same view model. A successful run stops it
-and the sync cooldown leaves it grey; a failed run leaves it active again at
-once, because the failure does not arm the cooldown.
+Settings; it replaces the former bottom-bar Sync destination. Every tap only
+opens the Sync page, regardless of sync status or availability — starting a run
+is the explicit "Sync now" button on that page. The icon uses active ink
+(purple in light, gold in dark) when a sync can be started from the page and grey
+ink when no run can start; while a run is in flight it rotates anti-clockwise,
+with its arrows. This includes a run started by the Sync page's own button,
+since both share the same view model. A successful run stops it and the sync
+cooldown leaves it grey; a failed run leaves it active again at once, because
+the failure does not arm the cooldown.
 
 While a sync is in flight, the system Back action is captured by `BackHandler`
 in `EmbersApp`, so it opens `SyncExitDialog` instead of finishing the activity.
@@ -1192,8 +1192,8 @@ the dialog closes itself after three seconds unless the user reacts first.
   On a metered connection "Sync now" is disabled and the screen says why; offline it
   is disabled without extra copy. Nothing is ever downloaded over mobile data.
 - Nothing syncs automatically: not on app open, not after sign-in. A run starts
-  only when the user taps the top-bar control while it is active, or presses
-  "Sync now" on the Sync page.
+  only when the user presses "Sync now" on the Sync page; the top-bar sync
+  control only opens that page.
 - While the cooldown runs, "Sync now" is **disabled** and the screen counts down:
   "Next sync available in MM:SS" (H:MM:SS if ever needed), updated once a second.
   The button re-enables when the countdown reaches zero, without a reload.
@@ -1506,8 +1506,8 @@ choices; legacy stored names map forward (`HOME_DETAIL`/`HOME_VISUAL` to the
 Month views, removed `SYNC`/`SETTINGS` values to Month Detail).
 
 The **Sync** screen (connection state, sync now, disconnect, and local-data
-summary) is not a bottom-bar destination: the top-bar sync control opens it and,
-when active, starts a run.
+summary) is not a bottom-bar destination: the top-bar sync control only opens
+it; the Sync now button starts a run.
 
 About lives in a modal opened by tapping the wordmark/name in the top bar.
 
@@ -3304,3 +3304,16 @@ context does not have to rediscover them.
 - Emulator check: Day showed Royalties totals `0.17 / 0.11 / 0.25` (EUR) above
   native `USD 0.18 / 0.12 / 0.27`, with "Royalty totals are in the account's
   base currency (EUR)." beneath. Unit tests, lint and debug build pass.
+
+**Top-bar sync control opens Sync page only (2026-12-16)**
+
+- Tapping the top-bar sync icon no longer starts a manual sync, even when a run
+  is available; it only opens the Sync page. Starting a run is the explicit
+  Sync now button there, so the previous outcome message is not cleared by a
+  navigation tap.
+- The icon still shows availability (active ink), unavailability (grey) and a
+  spinning state while a run is in flight; its available-state accessibility
+  label is now "Open Sync".
+- Unit tests, lint and debug build pass. Emulator check: tapping the active
+  top-bar icon opened the Sync page without starting a run or clearing the last
+  message; Sync now remained available.

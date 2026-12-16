@@ -45,11 +45,11 @@ complete history.
   during active development; 10 minutes in production), and nothing syncs on
   its own when the app opens or after
   sign-in. Downloads happen only over an unmetered connection, so a sync never
-  spends mobile data. The top bar's sync control replaces the Sync tab: every
-  tap opens the Sync page,
-  and when the icon is painted in active ink the tap also starts the run, just
-  like the page's Sync button. It turns grey when no run can start and spins
-  while a run is in flight. While a sync is running, pressing Back opens a
+  spends mobile data. The top bar's sync control replaces the Sync tab: it only
+  opens the Sync page on every tap, regardless of sync status or availability;
+  starting a sync is the explicit Sync now button on that page. The icon is
+  active ink when a run can start, grey when it cannot, and spins while a run is
+  in flight. While a sync is running, pressing Back opens a
   confirmation explaining that exiting stops the run, that the next sync waits
   for the sync cooldown, and that saved offline data stays intact for the
   next sync cycles; "Exit app" closes the app, while "Return to app" or tapping
