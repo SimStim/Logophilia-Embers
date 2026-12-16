@@ -253,25 +253,11 @@ private fun OverviewCard(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = monthName,
-                    modifier = Modifier.weight(1f, fill = false),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                BinarySwitch(
-                    leftLabel = stringResource(R.string.home_view_current),
-                    rightLabel = stringResource(R.string.home_view_projected),
-                    rightSelected = projectedSelected,
-                    onSelect = onProjectedSelectedChange,
-                    compact = true,
-                )
-            }
+            Text(
+                text = monthName,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
 
             HeaderRow(
                 previous = previousMonth.month
@@ -305,6 +291,15 @@ private fun OverviewCard(
             RowDivider()
 
             RoyaltySection(previous = previous, current = current)
+
+            BinarySwitch(
+                leftLabel = stringResource(R.string.home_view_current),
+                rightLabel = stringResource(R.string.home_view_projected),
+                rightSelected = projectedSelected,
+                onSelect = onProjectedSelectedChange,
+                compact = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
 
             if (notes.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

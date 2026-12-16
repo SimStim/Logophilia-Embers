@@ -40,7 +40,12 @@ class VisualOrderTest {
     @Test
     fun `ever cards keep their stored order and append missing ones`() {
         assertEquals(
-            listOf(EverCard.ROYALTIES, EverCard.BSR),
+            listOf(
+                EverCard.ROYALTIES,
+                EverCard.BSR,
+                EverCard.MARKETPLACE,
+                EverCard.SOURCE,
+            ),
             normaliseEverOrder(listOf(EverCard.ROYALTIES)),
         )
         assertEquals(EverCard.entries.toList(), normaliseEverOrder(emptyList()))

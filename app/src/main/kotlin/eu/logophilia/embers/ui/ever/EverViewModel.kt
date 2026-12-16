@@ -7,6 +7,8 @@ import eu.logophilia.embers.data.AllTimeTotals
 import eu.logophilia.embers.data.EmbersRepository
 import eu.logophilia.embers.data.EverRoyaltyTitle
 import eu.logophilia.embers.data.EverTitle
+import eu.logophilia.embers.data.MarketplaceRoyalty
+import eu.logophilia.embers.data.RoyaltySplit
 import eu.logophilia.embers.data.db.EmbersDatabase
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -19,6 +21,8 @@ data class EverUiState(
     val totals: AllTimeTotals? = null,
     val titles: List<EverTitle> = emptyList(),
     val royaltyTitles: List<EverRoyaltyTitle> = emptyList(),
+    val marketplaceRoyalties: List<MarketplaceRoyalty> = emptyList(),
+    val royaltySplit: RoyaltySplit = RoyaltySplit(0.0, 0.0),
 )
 
 class EverViewModel(
@@ -44,6 +48,8 @@ class EverViewModel(
                 totals = repository.allTimeTotals(),
                 titles = repository.everTitles(),
                 royaltyTitles = repository.everRoyaltyTitles(),
+                marketplaceRoyalties = repository.allTimeMarketplaceRoyalties(),
+                royaltySplit = repository.allTimeRoyaltySplit(),
             )
         }
         .stateIn(

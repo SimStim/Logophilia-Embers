@@ -261,6 +261,21 @@ class EmbersRepository(val database: EmbersDatabase) {
             },
         )
 
+    /** Ever's all-time royalties per marketplace, largest first. */
+    suspend fun allTimeMarketplaceRoyalties(): List<MarketplaceRoyalty> =
+        groupMarketplaceRoyalties(
+            database.marketplaceEstimateDayDao().marketplaceRowsAllTime(),
+        )
+
+    /** Ever's all-time royalties split into orders and Kindle+ reads. */
+    suspend fun allTimeRoyaltySplit(): RoyaltySplit {
+        val row = database.marketplaceEstimateDayDao().splitAllTime()
+        return RoyaltySplit(
+            orders = row.orders,
+            kindleUnlimited = row.pagesRead,
+        )
+    }
+
     /**
      * The current month's royalties per marketplace, largest first, summed
      * directly from the daily marketplace snapshots in the account's base

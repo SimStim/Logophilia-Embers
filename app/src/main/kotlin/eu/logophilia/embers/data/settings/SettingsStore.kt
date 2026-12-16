@@ -44,6 +44,8 @@ internal fun normaliseVisualOrder(order: List<VisualCard>): List<VisualCard> {
 enum class EverCard {
     BSR,
     ROYALTIES,
+    MARKETPLACE,
+    SOURCE,
 }
 
 /** Every Ever card exactly once, keeping the stored order and appending new ones. */

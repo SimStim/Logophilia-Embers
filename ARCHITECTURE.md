@@ -1540,6 +1540,10 @@ comparison of the previous and current calendar months:
   locale's short month names, uppercased (`NOV`, `DEC`). The monthly Summary
   sheet and monthly rollup are only fallbacks for months without daily rows, so
   the tables never show a stale monthly value while fresher daily data exists.
+  The month title sits alone at the card's 20 dp top padding. The compact
+  Current/Projected switch sits at the bottom of the card, below the royalty
+  currency rows and above the footnote notes, so it is not crowded against the
+  screen's Detail/Visual switch.
 - The **Change** column is `current × 100 / previous`: 100% is flat, below 100%
   is a decline (red), 100% or more is growth (green). A zero previous month
   shows `—`. Each cell prints the number with the locale's percent symbol
@@ -1658,10 +1662,11 @@ Kingdom`, `Germany`, `Australia`) in small print beneath it, in the slice's
 colour. Storefront ids are mapped to country names in the data layer.
 
 A marketplace that KDP reports at exactly zero had no activity and is left out of
-both the pie and the legend. A tiny nonzero estimate is real and stays: Germany at
-EUR 0.07 still appears as 0.46% (or similar) even though KDP rounds it to 0.00 in
-some views. The whole Visual side scrolls vertically when the legend grows beyond
-the screen.
+both the pie and the legend. Every marketplace below 1% of the total is bundled
+into one slice whose legend label lists the included countries in percentage
+order (not the word "Other"); the legend label wraps when long, and the bundled
+slice is always the last legend item regardless of its combined percentage. The
+whole Visual side scrolls vertically when the legend grows beyond the screen.
 
 Below it, **Royalty sources** uses the same layout and sums the same daily
 `marketplace_estimate_day` rows to split the month's royalties into **Kindle+**
@@ -1739,10 +1744,16 @@ projection has no meaning at this grain, so only the "current" table exists.
 The Ever tab follows the Month pattern with a **Detail / Visual** switch at the
 top.
 
-Visual has two reorderable carousel cards using the same card size, cover
-frame, spacing, snap/swipe behaviour, overlay arrows and grabber drag handle as
-the Month Visual carousel. Their order is stored in the `ever_order` setting
-(`EverCard.BSR`, `EverCard.ROYALTIES`; default BSR first).
+Visual has four reorderable cards using the same card layouts, spacing, overlay
+arrows and grabber drag handle as the Month Visual page: two book carousels
+followed by the **Top marketplaces** and **Royalty sources** pies. Their order is
+stored in the `ever_order` setting (`EverCard.BSR`, `EverCard.ROYALTIES`,
+`EverCard.MARKETPLACE`, `EverCard.SOURCE`; default in that order). The two pies
+reuse the shared Month pie components and are wired to all-time sums over
+`marketplace_estimate_day`: `amount` per marketplace for Top marketplaces, and
+`orderAmount` / `pagesReadAmount` across all days for Royalty sources. They have
+the same 20 dp card inset, positive-slice filtering and Top marketplaces <1%
+country bundling as Month.
 
 **BSR titles carousel**
 
@@ -1782,11 +1793,11 @@ summed across every stored day:
   alphabetical code order. Both come directly from `marketplace_estimate_day`:
   the converted total sums `amount`, and native lines group `nativeAmount` by
   currency. A footnote names the base currency when known.
-- `EverViewModel` recomputes the totals, BSR-ranked titles and all-time
-  royalty-ranked titles whenever daily activity, daily marketplace snapshots,
-  the Sales Rank table or the per-title estimate tables change. Unit tests cover
-  the native-currency ordering, BSR sorting (`EverMathTest`) and Ever card order
-  (`VisualOrderTest`).
+- `EverViewModel` recomputes the totals, BSR-ranked titles, all-time
+  royalty-ranked titles and both all-time pies whenever daily activity, daily
+  marketplace snapshots, the Sales Rank table or the per-title estimate tables
+  change. Unit tests cover the native-currency ordering, BSR sorting
+  (`EverMathTest`) and Ever card order (`VisualOrderTest`).
 
 ### 7.6 Sync screen
 
@@ -3096,3 +3107,22 @@ context does not have to rediscover them.
   than separate native-currency lines. Sorting and tie-break are unchanged.
   Added an `EverMathTest` ordering case; unit tests, lint and the debug build
   pass.
+
+**Ever Visual pies (2026-12-16)**
+
+- Extracted the Month pie components (`MarketplacePie`, `RoyaltySourcePie`,
+  `RoyaltyPieCard`, `RoyaltyPie`, `PieLegendItem`) into shared UI components and
+  reused them on Ever Visual.
+- Added `EverCard.MARKETPLACE` and `EverCard.SOURCE` to the reorderable Ever
+  order, with all-time DAO sums over `marketplace_estimate_day`: per-marketplace
+  `amount` for Top marketplaces and total `orderAmount` / `pagesReadAmount` for
+  Royalty sources. Both are wired in `EverViewModel` and `EmbersRepository`.
+  Unit tests, lint and the debug build pass.
+
+**Top marketplaces small-slice bundling (2026-12-16)**
+
+- `MarketplacePie` now bundles marketplaces below 1% of the total into one
+  slice; its legend label lists the included countries in percentage order
+  instead of saying "Other". Legend labels wrap instead of ellipsizing. The
+  bundled slice is always last in the legend. Added `RoyaltyPieTest`; unit
+  tests, lint and the debug build pass.

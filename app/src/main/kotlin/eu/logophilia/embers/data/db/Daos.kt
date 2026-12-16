@@ -476,6 +476,27 @@ interface MarketplaceEstimateDayDao {
     )
     suspend fun totalForMonth(month: String): RoyaltyTotalRow
 
+    /** Ever's Top marketplaces pie, summed across every stored day per storefront. */
+    @Query(
+        """
+        SELECT marketplace, SUM(amount) AS amount
+        FROM marketplace_estimate_day
+        GROUP BY marketplace
+        ORDER BY amount DESC, marketplace
+        """,
+    )
+    suspend fun marketplaceRowsAllTime(): List<MarketplaceRoyaltyRow>
+
+    /** Ever's Royalty sources pie, summed across every stored day. */
+    @Query(
+        """
+        SELECT COALESCE(SUM(orderAmount), 0.0) AS orders,
+               COALESCE(SUM(pagesReadAmount), 0.0) AS pagesRead
+        FROM marketplace_estimate_day
+        """,
+    )
+    suspend fun splitAllTime(): RoyaltySplitRow
+
     /** Ever's all-time native rows, summed across every stored day per storefront. */
     @Query(
         """

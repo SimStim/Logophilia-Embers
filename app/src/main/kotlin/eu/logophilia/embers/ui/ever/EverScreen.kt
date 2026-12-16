@@ -45,13 +45,17 @@ import eu.logophilia.embers.R
 import eu.logophilia.embers.data.AllTimeTotals
 import eu.logophilia.embers.data.EverRoyaltyTitle
 import eu.logophilia.embers.data.EverTitle
+import eu.logophilia.embers.data.MarketplaceRoyalty
+import eu.logophilia.embers.data.RoyaltySplit
 import eu.logophilia.embers.data.settings.EverCard
 import eu.logophilia.embers.data.settings.normaliseEverOrder
 import eu.logophilia.embers.ui.components.BinarySwitch
 import eu.logophilia.embers.ui.components.BookCover
 import eu.logophilia.embers.ui.components.CarouselArrow
+import eu.logophilia.embers.ui.components.MarketplacePie
 import eu.logophilia.embers.ui.components.ReorderableColumn
 import eu.logophilia.embers.ui.components.RowDivider
+import eu.logophilia.embers.ui.components.RoyaltySourcePie
 import eu.logophilia.embers.ui.components.formatCount
 import eu.logophilia.embers.ui.components.formatMoney
 import eu.logophilia.embers.ui.theme.EmbersTheme
@@ -70,6 +74,7 @@ private val BSR_LINE_SPACING = 2.dp
 private val ARROW_GUTTER = 48.dp
 private val ARROW_INSET = 20.dp
 private val ARROW_TOP = CONTENT_PADDING + (COVER_HEIGHT - 40.dp) / 2
+private val EVER_CARD_INSET = 20.dp
 
 @Composable
 private fun tableRowText() = MaterialTheme.typography.bodyLarge
@@ -97,6 +102,8 @@ fun EverScreen(
             visualSelected -> EverVisualOverview(
                 titles = state.titles,
                 royaltyTitles = state.royaltyTitles,
+                marketplaceRoyalties = state.marketplaceRoyalties,
+                royaltySplit = state.royaltySplit,
                 order = order,
                 onOrderChange = onOrderChange,
                 modifier = Modifier
@@ -130,14 +137,19 @@ fun EverScreen(
 private fun EverVisualOverview(
     titles: List<EverTitle>,
     royaltyTitles: List<EverRoyaltyTitle>,
+    marketplaceRoyalties: List<MarketplaceRoyalty>,
+    royaltySplit: RoyaltySplit,
     order: List<EverCard>,
     onOrderChange: (List<EverCard>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val positiveMarketplaceRoyalties = marketplaceRoyalties.filter { it.amount > 0.0 }
     val fullOrder = normaliseEverOrder(order)
     val visible = buildList {
         if (titles.isNotEmpty()) add(EverCard.BSR)
         if (royaltyTitles.isNotEmpty()) add(EverCard.ROYALTIES)
+        if (positiveMarketplaceRoyalties.isNotEmpty()) add(EverCard.MARKETPLACE)
+        if (royaltySplit.total > 0.0) add(EverCard.SOURCE)
     }
     if (visible.isEmpty()) {
         Box(
@@ -167,11 +179,16 @@ private fun EverVisualOverview(
             .onGloballyPositioned { rootCoordinates = it }
             .verticalScroll(scrollState)
             .padding(bottom = 16.dp),
+        cardInset = { card ->
+            if (card == EverCard.BSR || card == EverCard.ROYALTIES) 0.dp else EVER_CARD_INSET
+        },
         label = { card -> everCardLabel(card) },
     ) { card ->
         when (card) {
             EverCard.BSR -> EverBsrCarousel(titles = titles)
             EverCard.ROYALTIES -> EverRoyaltyCarousel(titles = royaltyTitles)
+            EverCard.MARKETPLACE -> MarketplacePie(royalties = positiveMarketplaceRoyalties)
+            EverCard.SOURCE -> RoyaltySourcePie(split = royaltySplit)
         }
     }
 }
@@ -194,6 +211,8 @@ private fun everCardLabel(card: EverCard): String = stringResource(
     when (card) {
         EverCard.BSR -> R.string.ever_bsr_carousel
         EverCard.ROYALTIES -> R.string.ever_royalty_carousel
+        EverCard.MARKETPLACE -> R.string.home_marketplaces_title
+        EverCard.SOURCE -> R.string.home_royalty_sources_title
     },
 )
 

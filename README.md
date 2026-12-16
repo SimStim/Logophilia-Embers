@@ -30,7 +30,9 @@ complete history.
   carousel ranked by best paid BSR (free BSR as secondary for titles lacking a
   paid rank; paid on line one, free on line two, `-` when absent) and an
   all-time royalties carousel sorted by aggregate base-currency revenue, with
-  that same base-currency total shown as one line under each cover.
+  that same base-currency total shown as one line under each cover. Below them
+  are the Top marketplaces and Royalty sources pies, both summed over the whole
+  daily royalty history.
 - The only credential is Amazon's post-login **session cookie**, encrypted with a
   device-bound Android Keystore key. The password is only ever typed into
   Amazon's own page inside the app's WebView. The full sign-in and session
