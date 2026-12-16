@@ -1,5 +1,9 @@
 # Logophilia Embers — architecture and build notes
 
+> **Authority:** the current user instruction outranks this document, and the
+> code and tests outrank it for current behaviour. If this text and the code
+> disagree, the code is right and this text is stale. See `AGENTS.md`.
+
 A small Android app that replaces the previous app for reading KDP sales data.
 No accounts, no cloud, no telemetry. Local data only, with each publisher's own
 KDP session; the app ships no personal or sales data.
@@ -1028,8 +1032,8 @@ tap also starts the run exactly like the page's own Sync button; grey ink means 
 run can start, so the tap only opens the page. While a run is in flight the icon
 rotates anti-clockwise, with its arrows. This includes a run started by the Sync
 page's own button, since both use the same view model. A successful run stops it
-and the hourly cooldown leaves it grey; a failed run leaves it active again at
-once, because the failure does not arm the cooldown.
+and the ten-minute cooldown leaves it grey; a failed run leaves it active again
+at once, because the failure does not arm the cooldown.
 
 ### 5.2 Eligibility
 
@@ -1045,13 +1049,14 @@ once, because the failure does not arm the cooldown.
   A partial backfill may always resume.
 - The cooldown is armed as the **last action of a successful run**, when the
   finish time is written to `lastSyncAt`, and lasts the full minimum interval
-  from there: the countdown starts at 1:00 when the run ends, not at 0:48 or
-  whatever the run's length would have consumed. The run's own duration is
+  from there: the countdown starts at the full ten minutes when the run ends
+  (1:00 in the current test build), not at whatever the run's length would have
+  consumed. The run's own duration is
   recorded in `lastSyncDurationMs` for diagnostics but does not shorten the
   wait. "Last sync" therefore names the moment the data was complete, not the
   moment the run began.
-- A failed run does **not** update `lastSyncAt`, so it does not arm the hourly
-  cooldown: Sync now is available again immediately.
+- A failed run does **not** update `lastSyncAt`, so it does not arm the
+  ten-minute cooldown: Sync now is available again immediately.
 
 ### 5.3 A sync run
 
@@ -1174,9 +1179,9 @@ files/kdp/
 - A missing network or malformed response fails the run without touching stored
   rows; the next run resumes from the last saved cursor.
 - No automatic retry or backoff. A failed run leaves `lastSyncAt` untouched, so the
-  hourly cooldown is not armed and Sync now is immediately available; only OkHttp's
-  connection-level retry remains. This is deliberate: a temporary ISP problem should
-  not lock the user out for an hour.
+  ten-minute cooldown is not armed and Sync now is immediately available; only
+  OkHttp's connection-level retry remains. This is deliberate: a temporary ISP
+  problem should not lock the user out for a whole cooldown.
 - The network gate is checked before every report request, every poll and the S3
   workbook fetch. If a "temporarily not metered" link flips back mid-run, the run
   stops with `NotUnmetered`; finished windows are already saved, so the next
@@ -1544,8 +1549,8 @@ and **Move down** actions on the grabber for users who cannot drag.
   window count is not shown; it is a request detail the reader cannot act on.
 - On failure: "Sync failed", the plain-language cause (session expired / Amazon busy /
   bad range), and "Nothing is lost. The next sync fetches whatever is missing." Sync
-  now becomes available again immediately — a failure does not start the hourly
-  cooldown — and there is no separate Retry button.
+  now becomes available again immediately — a failure does not start the
+  ten-minute cooldown — and there is no separate Retry button.
 - Disconnect sits at the end of the card, away from Sync now, as an error-coloured
   button sized to its label. It confirms first: the saved Amazon sign-in is deleted, the
   sales data stays, and reconnecting may need a password and a new verification code.
@@ -1898,7 +1903,8 @@ during daily use.
 14. **No pull-to-refresh, cancel or automatic retry** — the Sync page is the only
     refresh path, a run is small enough to let finish while the app stays navigable,
     and a failed run leaves `lastSyncAt` untouched so Sync now is immediately
-    available. A temporary ISP problem must not lock the user out for an hour.
+    available. A temporary ISP problem must not lock the user out for a whole
+    cooldown.
 15. **Sign-out keeps data** — disconnecting clears the encrypted session and WebView
     cookies only. Local sales data is deliberately retained; wiping it is not part
     of disconnect.
@@ -1963,6 +1969,10 @@ during daily use.
     the cookies. The app does not promise "never sign in again"; it promises
     "rarely, and without losing data". The reconnect copy points to an
     authenticator app as faster than SMS if Amazon asks for a code.
+27. **Ten-minute sync cooldown** — a successful run arms a ten-minute wait
+    before the next one, matching the interval offered by comparable sales
+    apps. The run is manual, so the cooldown only limits Amazon requests; it
+    never schedules work or background traffic.
 
 ---
 
@@ -2560,3 +2570,14 @@ context does not have to rediscover them.
 - Verified on the emulator: success and failure copy, the confirmation dialog, scrim
   cancel keeping the session connected, the button in light and dark, and the new
   launcher icon. Unit tests, lint and the debug build pass.
+
+**Ten-minute production cooldown (2026-12-16)**
+
+- The documented production sync cooldown changes from 60 minutes to 10 minutes,
+  matching the interval offered by comparable sales apps. The debug build keeps
+  the `TEMP TEST` 1-minute value until the release setting is restored.
+- README, `LOGIN.md` §6.4, §10.5, §17.3, §20 and the current-behaviour passages
+  of this document were updated; historical session-log entries keep the
+  intervals that applied when they were written.
+- No runtime change in this pass: `SyncEngine.MIN_INTERVAL_MS` is still
+  `60_000L`. The release task is recorded in `TODO.md`.

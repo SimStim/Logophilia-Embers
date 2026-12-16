@@ -1,5 +1,9 @@
 # Logophilia Embers — Amazon sign-in and session lifecycle
 
+> **Authority:** the current user instruction outranks this document, and the
+> code and tests outrank it for current behaviour. If this text and the code
+> disagree, the code is right and this text is stale. See `AGENTS.md`.
+
 This document describes, end to end, how Logophilia Embers signs in to Amazon,
 what it stores, how it uses the session, what happens when Amazon ends it, and
 why the app behaves the way it does. It is written to be read on its own: the
@@ -428,10 +432,10 @@ On process start:
 
 1. `CookieStore` loads and decrypts the stored headers.
 2. `connected` is set from `hasSession()`.
-3. `SyncViewModel.init` starts a sync if `hasSession()` and the network is
-   unmetered.
-4. The sync runs if the cooldown has elapsed. In production the cooldown is 60
-   minutes; a test build uses 1 minute (§17).
+3. Nothing starts automatically. A sync begins only when the user taps the
+   top-bar control or the Sync page's Sync now.
+4. The requested run proceeds if the cooldown has elapsed. In production the
+   cooldown is 10 minutes; a test build uses 1 minute (§17).
 5. If the request succeeds, the session is still good and `needsReconnect` is
    cleared.
 6. If Amazon returns a real sign-in/challenge page, the run fails with
@@ -848,7 +852,7 @@ escalates a real sign-in page immediately, while the `WebView` is still open.
 untouched, so the next attempt is allowed immediately. A successful run arms the
 cooldown:
 
-- production: 60 minutes;
+- production: 10 minutes;
 - current test build: 1 minute, marked `TEMP TEST` in `SyncEngine.kt`.
 
 `TooSoon` is not an error. The Sync screen already shows the countdown.
@@ -1367,7 +1371,7 @@ adb shell am start -n eu.logophilia.embers/.MainActivity
 **Test-only settings**
 
 - `SyncEngine.MIN_INTERVAL_MS` is `60_000L` with a `TEMP TEST` comment.
-  Production is 60 minutes. This is not a release setting.
+  Production is 10 minutes. This is not a release setting.
 - The debug build was installed over the existing app with data preserved.
 
 ### 17.4 Version naming
@@ -1510,7 +1514,7 @@ A plain-language description that can be shared:
 >
 > The app does not automate sign-in, solve captchas, bypass OTP, scrape other
 > pages, change account settings, or run in the background. Syncs are manual,
-> at most once an hour in production, and only over
+> at most once every ten minutes in production, and only over
 > Wi-Fi/unmetered connections. There is no analytics, telemetry or cloud storage.
 > All sales data stays in a local database on the device.
 >
@@ -1526,7 +1530,8 @@ Specific points a reviewer may want to confirm:
 - **No credential automation.** The password is never stored.
 - **No extra data collection.** Requests are limited to the reports, royalties,
   sales rank and cover endpoints listed in §8.
-- **Rate.** One sync per hour at most, manual or on open; no background.
+- **Rate.** One sync every ten minutes at most, only when the user starts it;
+  no background.
 - **Scope.** The app does not read Amazon Ads, orders, payments or any other
   account area.
 - **Removal.** Disconnect clears the session; uninstalling removes the local

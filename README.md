@@ -18,10 +18,11 @@ month's totals with last month's, plus a linear full-month projection.
   device-bound Android Keystore key. The password is only ever typed into
   Amazon's own page inside the app's WebView. The full sign-in and session
   lifecycle is documented in `LOGIN.md`.
-- Manual sync only; the control is rate-limited after a successful run, and
-  nothing syncs on its own when the app opens or after sign-in. Downloads happen
-  only over an unmetered connection, so a sync never spends mobile data. The
-  top bar's sync control replaces the Sync tab: every tap opens the Sync page,
+- Manual sync only; the control is rate-limited for ten minutes after a
+  successful run, and nothing syncs on its own when the app opens or after
+  sign-in. Downloads happen only over an unmetered connection, so a sync never
+  spends mobile data. The top bar's sync control replaces the Sync tab: every
+  tap opens the Sync page,
   and when the icon is painted in active ink the tap also starts the run, just
   like the page's Sync button. It turns grey when no run can start and spins
   while a run is in flight.
@@ -117,6 +118,9 @@ Use the **Android 36** system image. The Android 37 image crashes on this machin
 
 ## Project conventions
 
+- **Read `AGENTS.md` first.** It is the short orientation for every session and
+  states the authority order: the current user instruction, then the code and
+  tests (ground truth for current behaviour), then these documents.
 - Do **not** change `versionCode` or `versionName` except on direct instruction,
   when a release is being wrapped up and cut. Ordinary changes keep the current
   version.
