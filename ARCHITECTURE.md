@@ -3637,3 +3637,15 @@ context does not have to rediscover them.
   circular splash-icon mask without clipping. Verified by cold-start screen
   recordings on the Android 10 emulator and the Android 16 AVD: both show the
   centred black wordmark over rhodamine and transition cleanly to the app.
+
+**Keep Sync controls disabled through hidden refresh (2026-12-17)**
+
+- `SyncScreen` now takes the `syncing` state and disables **Sync now** (and
+  **Disconnect**) while it is true, not only while `progress != null`. During
+  the hidden WebView claim refresh `progress` is null, so the button had briefly
+  returned to its enabled colour between the claim bounce and the resumed sync.
+  The top-bar indicator already stayed in its rotating `SYNCING` state.
+- Verified with a forced hidden-refresh cycle on the Android 10 emulator:
+  at 0.7 s into the refresh, the screenshot shows Sync now and Disconnect greyed
+  out while the top-bar sync icon spins, and the resumed sync continues. No
+  temp test hooks remain; unit tests, `lintDebug` and `assembleDebug` pass.

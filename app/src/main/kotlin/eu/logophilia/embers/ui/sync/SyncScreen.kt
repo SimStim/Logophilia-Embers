@@ -56,6 +56,7 @@ fun SyncScreen(
     lastSyncAt: Long?,
     nextSyncAt: Long?,
     sessionExpired: Boolean = false,
+    syncing: Boolean = false,
     onConnect: () -> Unit,
     onSync: () -> Unit,
     onSignOut: () -> Unit,
@@ -103,6 +104,7 @@ fun SyncScreen(
                 Button(
                     onClick = onSync,
                     enabled = progress == null &&
+                        !syncing &&
                         !coolingDown &&
                         networkStatus == NetworkStatus.UNMETERED,
                 ) {
@@ -200,7 +202,7 @@ fun SyncScreen(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Button(
                     onClick = { confirmDisconnect = true },
-                    enabled = progress == null,
+                    enabled = progress == null && !syncing,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError,

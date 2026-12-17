@@ -346,6 +346,7 @@ fun EmbersApp(
                         EmbersSection.Sync -> SyncScreen(
                             state = syncScreenState,
                             progress = progress,
+                            syncing = syncing,
                             message = message,
                             networkStatus = networkStatus,
                             lastSyncAt = syncState?.lastSyncAt,
