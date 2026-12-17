@@ -142,9 +142,11 @@ Poll by **re-posting the identical body** every ~5 s until `url` is present (obs
 roughly 3 days, so download immediately after the URL appears.
 
 Redirect handling: OkHttp may follow from `kdpreports.amazon.com`. `AmazonCookieInterceptor`
-is a network interceptor, so it runs on every redirect hop: it sends only the target API
-host's own header and removes `Cookie` entirely for `*.s3.amazonaws.com`, `www.amazon.com`,
-`kdp.amazon.com` and any third party.
+is a network interceptor, so it runs on every redirect hop: it sends the target API host's
+own header, sends only `www.amazon.com`'s exact stored header on sign-in/claim hops (never
+the KDP header), and removes `Cookie` entirely for `*.s3.amazonaws.com`, `kdp.amazon.com`
+and any third party. If a report POST redirect chain goes through `/ax/claim`, the original
+POST became a GET; the client retries the report POST once after the claim hop.
 
 ### 2.5 The one weird trick
 
@@ -1455,9 +1457,10 @@ publishing account.
   `Cookie` header. There is no shared cookie jar: KDP and Author Central cannot see each
   other's host-specific cookies.
 - `AmazonCookieInterceptor` is a **network** interceptor. It runs on every request and
-  every redirect hop, replaces `Cookie` with the target API host's own header, and removes
-  it entirely for `www.amazon.com`, `kdp.amazon.com`, S3 and any other host. This is the
-  redirect-scope guarantee, not an after-the-fact check.
+  every redirect hop, replaces `Cookie` with the target API host's own header, sends only
+  the exact stored `www.amazon.com` header on `www.amazon.com` hops, and removes it
+  entirely for `kdp.amazon.com`, S3 and any other host. This is the redirect-scope
+  guarantee, not an after-the-fact check.
 - The presigned S3 GET is built as a separate request with no headers, so the session
   can never leak there.
 - Redirects allowed; timeouts 30 s connect / 60 s read / 30 s write.
@@ -1467,8 +1470,11 @@ publishing account.
 
 - Only a real Amazon sign-in/challenge page (by final URL, or by page content as a
   fallback) is `SessionExpired`. The `/ax/claim` page the report POST lands on when
-  the stored session cannot be claimed counts as a challenge. Any other HTML page
-  is `UnexpectedPage`, a transient failure that does not touch the credential.
+  the stored session cannot be claimed triggers one retry of the original report POST
+  (because OkHttp turns the redirected POST into a GET) after the claim hop has had
+  `www.amazon.com`'s exact stored header; only a claim bounce that survives that retry
+  is `SessionExpired`. Any other HTML page is `UnexpectedPage`, a transient failure
+  that does not touch the credential.
 - The post-capture probe (`GET /royalties`) is the first authenticated check and
   runs outside the cooldown, so a bad capture is reported while the WebView is
   still open.
@@ -2360,10 +2366,10 @@ during daily use.
     the WebView is still open", without making a full sync depend on the
     cooldown.
 24. **Scope the cookie on every redirect hop** — `AmazonCookieInterceptor` is a
-    network interceptor, not a request-time header copy. It sends only the
-    target API host's header and removes `Cookie` for every other host. The
-    allow-list is the two API hosts, not `*.amazon.com`; adding a host is a
-    reviewed change.
+    network interceptor, not a request-time header copy. It sends the target
+    API host's header, sends only the exact stored `www.amazon.com` header on
+    `www.amazon.com` claim hops, and removes `Cookie` for every other host. The
+    allow-list is fixed, not `*.amazon.com`; adding a host is a reviewed change.
 25. **The WebView stays the device-trust store** — the WebView is login-only and
     is destroyed after capture, so it is not an active second API client. Its
     cookie jar is deliberately not cleared after capture, because it holds the
@@ -3487,3 +3493,30 @@ context does not have to rediscover them.
   Day navigation still completed on that same tap. The chip/BSR popover switch
   and scroll dismissal still work. Unit tests, lint and debug build pass; light
   theme and Log top state restored afterward.
+
+**KDP claim hop `/ax/claim` (2026-12-16)**
+
+- Emulator observation with debug-only tracing captured a real claim bounce on
+  the first Sync attempt: report POST to `kdpreports.amazon.com/download/report/...`
+  returned `302 Location: www.amazon.com/ap/signin`, OkHttp followed to
+  `GET www.amazon.com/ax/claim` → 200 with `Cookie` stripped (`cookie=none`), and
+  the challenge response's `Set-Cookie` was skipped. The stored `www.amazon.com`
+  header existed with the same cookie names as the KDP header but was never sent.
+  A read-only `/royalties` diagnostic probe also ended at `/ax/claim`, so both
+  report and royalties were in the claim-needed state. Tapping Reconnect loaded
+  `kdpreports.amazon.com/reports/orders` in the WebView directly (~0.37 s, no
+  password/OTP); after capture the `/royalties` probe was 200 and the report POST
+  succeeded, with the same cookie names (values not logged).
+- Implemented the claim-hop fix: `CookieStore.exactHeaderFor` and
+  `AmazonCookieInterceptor`/`scopedCookie` now send only the exact stored
+  `www.amazon.com` header on `www.amazon.com` hops (never the KDP header, no
+  parent fallback); all other non-API hosts still get no `Cookie`. In
+  `KdpClient.download`, a response chain that passed through `/ax/claim` (checked
+  through `priorResponse`) closes that response and retries the original report
+  POST once with the same body; a second claim bounce still becomes
+  `SessionExpired`. Debug builds also trace each report/sign-in/claim hop and
+  claim retry using metadata/cookie names only.
+- Added unit tests for the exact `www.amazon.com` cookie rule and claim-hop
+  detection in redirect chains. Unit tests, lint and debug build pass. The
+  overnight physical-device observation after the fix was still pending at the
+  time of writing; the debug trace instrumentation remains debug-only.

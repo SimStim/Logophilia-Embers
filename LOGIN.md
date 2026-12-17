@@ -69,7 +69,9 @@ reports. It is not affiliated with, endorsed by, or supported by Amazon.
    Keystore key, in private `SharedPreferences`. No password, email or username
    is stored.
 7. Every KDP and Author Central request sends only the header for the host being
-   called. A network interceptor re-applies that rule on every redirect hop, and
+   called. A network interceptor re-applies host scoping on every redirect hop:
+   the two API hosts get their own headers, `www.amazon.com` gets only its exact
+   stored header (never the KDP header) so an `/ax/claim` hop can complete, and
    the presigned S3 download sends no cookies at all.
 8. Amazon may rotate `session-token` and other cookies. The app merges
    `Set-Cookie` back into the same host's header, but only from authenticated
@@ -603,8 +605,11 @@ including each redirect hop, and:
 
 - sends the target host's own header when the target is
   `kdpreports.amazon.com` or `author.amazon.com`;
-- removes the `Cookie` header entirely for every other host, including
-  `www.amazon.com`, `kdp.amazon.com`, `*.s3.amazonaws.com` and any third party.
+- sends only the exact stored `www.amazon.com` header when the target is
+  `www.amazon.com` (no parent-domain fallback and never the KDP header), so the
+  sign-in/claim hop can use the cookies the WebView captured for that host;
+- removes the `Cookie` header entirely for `kdp.amazon.com`,
+  `*.s3.amazonaws.com` and any third party.
 
 The explicit header in `amazonRequest` is still useful for a custom
 `OkHttpClient` in tests, but the interceptor is the authority in production.
@@ -668,13 +673,22 @@ paths (for example, the royalties page must end on `kdpreports.amazon.com`), and
 
 - a redirect to `author.amazon.com` gets the Author Central header, not the KDP
   header that was on the original request;
-- a redirect to `www.amazon.com/ap/signin`, `kdp.amazon.com`, S3 or any other
-  host gets **no** `Cookie` header at all.
+- a redirect to `www.amazon.com/ap/signin` or `/ax/claim` gets
+  `www.amazon.com`'s exact stored header, never the KDP header;
+- a redirect to `kdp.amazon.com`, S3 or any other host gets **no** `Cookie`
+  header at all.
 
 That is what makes the redirect chain safe without disabling OkHttp's automatic
-follows. The only remaining assumption is that the two API host names in
-`isApiHost` stay correct; a future Amazon host would need to be added there
-deliberately.
+follows. The remaining assumption is that the fixed host names in `isApiHost`
+plus the exact `www.amazon.com` claim host stay correct; a future Amazon host
+would need to be added there deliberately.
+
+If a report POST redirect chain passes through `/ax/claim`, OkHttp has already
+turned the original POST into a GET on the claim hop. After the claim response,
+`KdpClient` closes that response and rebuilds/retries the original report POST
+once. If the claim completed server-side the retried POST proceeds normally; if
+it bounces to `/ax/claim` again, the session is treated as expired as before.
+The retry is bounded to one per report download.
 
 ---
 
@@ -790,8 +804,10 @@ This distinction is the core of the minimum fix.
   caused unnecessary logins.
 
 The report POST ends on `www.amazon.com/ax/claim` when the stored session cannot
-be claimed. That page is a challenge, so it is `SessionExpired`, not
-`UnexpectedPage`.
+be claimed. With the exact `www.amazon.com` header the claim hop may complete
+server-side and redirect; the client then retries the original report POST once
+before concluding failure. If the retried POST still ends in the claim challenge
+(or another challenge), that is `SessionExpired`, not `UnexpectedPage`.
 
 `UnexpectedPage` is a new exception in 0.0.3. It maps to:
 
@@ -1446,11 +1462,12 @@ regresses.
 
 ### 19.4 Redirect scope is host-scoped, with a fixed host list
 
-`AmazonCookieInterceptor` removes `Cookie` for every non-API host, including
-`www.amazon.com`, `kdp.amazon.com` and S3. The residual is that `isApiHost`
-recognizes exactly two host names; a future Amazon API host would silently lose
-its cookie until it is added there. That is deliberate: a new host should be a
-reviewed change, not an automatic `*.amazon.com` wildcard.
+`AmazonCookieInterceptor` sends `Cookie` only to the two API hosts plus the exact
+`www.amazon.com` header on `www.amazon.com`; it removes `Cookie` for
+`kdp.amazon.com`, S3 and every other host. The residual is that the allowed host
+list is fixed; a future Amazon API host would silently lose its cookie until it
+is added there. That is deliberate: a new host should be a reviewed change, not
+an automatic `*.amazon.com` wildcard.
 
 ### 19.5 Decrypt failure is indistinguishable from logout
 
@@ -1576,10 +1593,11 @@ covers:
 - sign-in/challenge URL recognition;
 - Amazon-host matching, including rejecting `amazon.com.evil.example` and
   `s3.amazonaws.com`;
-- the API-host allow-list (`kdpreports.amazon.com` and `author.amazon.com` yes;
-  `www.amazon.com`, `kdp.amazon.com`, S3 and third parties no);
-- redirect cookie scoping (an API host keeps its header, any other host loses
-  it);
+- the cookie allow-list (`kdpreports.amazon.com`, `author.amazon.com` and exact
+  `www.amazon.com` yes; `kdp.amazon.com` header to www, S3 and third parties no);
+- redirect cookie scoping (an API host keeps its header, `www.amazon.com` gets
+  only its exact header, any other host loses it);
+- `/ax/claim` detection anywhere in a response's redirect chain;
 - sign-in body recognition when the URL alone is not enough.
 
 `CookieStore` itself is not unit-tested because it needs an Android `Context`
@@ -1619,6 +1637,10 @@ All lines use tag `EmbersSession` and level `I`.
 | `cookies host=… names=…` | A response changed that host's cookie names |
 | `skip cookies from challenge host=… path=…` | A challenge page's `Set-Cookie` was ignored |
 | `author skip cookies host=… path=…` | Same, from Author Central |
+| `report request grain=… start=… end=…` | A report workbook request began |
+| `hop method=… host=… path=… code=… location=… cookie=… setCookies=…` | Debug trace of a report POST, sign-in or claim redirect hop; cookie names only |
+| `claim hop detected grain=… retrying report POST` | `/ax/claim` appeared in the redirect chain; the original POST is retried once |
+| `claim bounce host=… path=… kdp=… www=…` | A `/ax/claim` bounce survived the retry; cookie names only |
 | `download html host=… path=… code=… type=… signIn=… prefix=…` | The report POST returned HTML; shows how it was classified |
 | `json html host=… path=… code=… type=… signIn=…` | A JSON endpoint returned HTML |
 | `author html host=… path=… code=… signIn=…` | Author Central returned HTML; `signIn` classifies it |

@@ -30,14 +30,15 @@
   login plus a 24-hour persistence test. Roll back if the login layout, the
   redirect chain or the session lifetime regresses. See `LOGIN.md` §19.3.
 
-- [ ] **KDP claim hop (`/ax/claim`).** Observe on a physical device before
-  changing anything. The report POST is sometimes bounced to
-  `www.amazon.com/ax/claim`; the API client cannot complete that hop, so it
-  reports `SessionExpired`. The WebView reconnect is then passwordless, because
-  the browser jar is still signed in. Count how often this happens in real use,
-  then decide whether to let the hop carry `www.amazon.com`'s own stored header.
-  Evidence, the candidate fix and its open questions are recorded under
-  "Recorded findings" below; do not re-derive them.
+- [ ] **KDP claim hop (`/ax/claim`).** Observed on the emulator 2026-12-16:
+  report POST -> `302 www.amazon.com/ap/signin` -> `GET www.amazon.com/ax/claim`
+  (Cookie stripped), while both the KDP and `www.amazon.com` headers were
+  stored; the `/royalties` probe also bounced there. The candidate fix is now
+  implemented: `www.amazon.com` gets only its exact stored header on
+  `www.amazon.com` hops, and a report POST whose redirect chain passed through
+  `/ax/claim` is retried once. Pending: overnight physical-device verification
+  after the fix (does Sync succeed without Reconnect?). Evidence is recorded
+  under "Recorded findings" below; do not re-derive it.
 
 - [ ] **Low priority: daily native per-title royalty storage.** The daily
   converted per-title data from `chart/tooltip/titles` is already stored in
@@ -102,17 +103,23 @@ Why the client cannot finish the hop: `AmazonCookieInterceptor` /
 `author`, and `rememberCookies` skips challenge-page `Set-Cookie`. That is the
 deliberate redirect-scope rule, so the claim exchange cannot happen.
 
-Candidate fix, not yet tried: let each redirect hop send the header stored for
-that exact host. `CookieStore` already captures a `www.amazon.com` header at
-login (`LOGIN_HOSTS`) and never uses it. Sending it back to `www.amazon.com`
-is per-host, not a cross-host leak, so the KDP session still never leaves the
-API hosts. Two open questions need a live expiry to answer:
+Emulator observation 2026-12-16 20:39: report POST -> `302 www.amazon.com/ap/signin`
+-> `GET www.amazon.com/ax/claim` 200 with `cookie=none`; the claim response set
+`session-id`, `session-id-time`, `sp-cdn`, `sst-main`, etc., which were skipped.
+The stored `www.amazon.com` header existed (same names as KDP) but was never
+sent. The diagnostic `/royalties` probe also ended at `/ax/claim`, and Reconnect
+then loaded `/reports/orders` directly (~0.37 s, no password), after which the
+probe and report POST succeeded.
 
-1. does `/ax/claim` return a redirect once it receives its own cookies?
-2. OkHttp turns a `302` after `POST` into a `GET`; if the claim bounce happens
-   on the report POST, the report request may be lost.
-
-Do not relax the rule without proof that it fixes the hop.
+Candidate fix (implemented 2026-12-16, awaiting overnight physical-device
+verification): let each redirect hop send the exact header stored for that host.
+`www.amazon.com` gets only its own exact header (no parent fallback, never the
+KDP header); S3/kdp/other hosts still get none. OkHttp does turn a `302` after
+`POST` into a `GET`, so `KdpClient.download` closes a response chain that passed
+through `/ax/claim` and retries the original report POST once. A second claim
+bounce is still `SessionExpired`. Open question from the live test: does
+`/ax/claim` return a redirect once it receives its own cookies? Keep the rule
+under review until the overnight test confirms it.
 
 ### Settlement window size
 

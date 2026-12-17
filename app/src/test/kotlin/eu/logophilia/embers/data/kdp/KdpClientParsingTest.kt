@@ -7,6 +7,10 @@ import eu.logophilia.embers.data.auth.looksLikeSignInPage
 import eu.logophilia.embers.data.auth.mergeCookieHeader
 import eu.logophilia.embers.data.auth.scopedCookie
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -105,12 +109,64 @@ class KdpClientParsingTest {
     }
 
     @Test
-    fun `a redirect away from an api host loses the cookie`() {
-        assertEquals("a=1", scopedCookie("kdpreports.amazon.com") { "a=1" })
-        assertEquals("b=2", scopedCookie("author.amazon.com") { "b=2" })
-        assertNull(scopedCookie("www.amazon.com") { "a=1" })
-        assertNull(scopedCookie("s3.amazonaws.com") { "a=1" })
-        assertNull(scopedCookie("example.com") { "a=1" })
+    fun `only the api hosts and exact www host receive a cookie`() {
+        val api = { host: String ->
+            when (host) {
+                "kdpreports.amazon.com" -> "a=1"
+                "author.amazon.com" -> "b=2"
+                else -> null
+            }
+        }
+        val exact = { host: String ->
+            if (host == "www.amazon.com") "w=3" else null
+        }
+
+        assertEquals("a=1", scopedCookie("kdpreports.amazon.com", api, exact))
+        assertEquals("b=2", scopedCookie("author.amazon.com", api, exact))
+        assertEquals("w=3", scopedCookie("www.amazon.com", api, exact))
+        // The KDP header must never be sent to www.amazon.com, even when it is
+        // the only header available.
+        assertNull(scopedCookie("www.amazon.com", { "a=1" }, { null }))
+        assertNull(scopedCookie("s3.amazonaws.com", api, exact))
+        assertNull(scopedCookie("example.com", api, exact))
+    }
+
+    @Test
+    fun `a claim hop is detected anywhere in the redirect chain`() {
+        val reportUrl =
+            "https://kdpreports.amazon.com/download/report/orders/en_US/ordersReport.xslx"
+                .toHttpUrl()
+        val claimUrl = "https://www.amazon.com/ax/claim".toHttpUrl()
+        val reportGetUrl = "https://kdpreports.amazon.com/reports/orders".toHttpUrl()
+
+        assertTrue(isClaimHopUrl(claimUrl))
+        assertTrue(isClaimHopUrl("https://kdpreports.amazon.com/ax/claim".toHttpUrl()))
+        assertFalse(isClaimHopUrl(reportUrl))
+
+        fun response(url: String, code: Int, prior: Response? = null) =
+            Response.Builder()
+                .request(Request.Builder().url(url).build())
+                .protocol(Protocol.HTTP_1_1)
+                .code(code)
+                .message("test")
+                .body("".toResponseBody())
+                .apply { if (prior != null) priorResponse(prior) }
+                .build()
+
+        val claim = response(claimUrl.toString(), 200)
+        val report302 = response(reportUrl.toString(), 302)
+            .newBuilder()
+            .priorResponse(claim)
+            .build()
+        val reportsPage = response(reportGetUrl.toString(), 200)
+            .newBuilder()
+            .priorResponse(response(claimUrl.toString(), 302))
+            .build()
+
+        assertTrue(claim.hasClaimHop())
+        assertTrue(report302.hasClaimHop())
+        assertTrue(reportsPage.hasClaimHop())
+        assertFalse(response(reportGetUrl.toString(), 200).hasClaimHop())
     }
 
     @Test

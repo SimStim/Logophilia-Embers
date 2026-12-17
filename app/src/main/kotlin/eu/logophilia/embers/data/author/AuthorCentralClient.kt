@@ -161,7 +161,12 @@ class AuthorCentralClient(
         fun defaultClient(cookieStore: CookieStore): OkHttpClient = OkHttpClient.Builder()
             // Same redirect rule as KDP: only the target host's own header, and
             // never a session header on a non-API host.
-            .addNetworkInterceptor(AmazonCookieInterceptor(cookieStore::headerFor))
+            .addNetworkInterceptor(
+                AmazonCookieInterceptor(
+                    headerFor = cookieStore::headerFor,
+                    exactHeaderFor = cookieStore::exactHeaderFor,
+                ),
+            )
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)

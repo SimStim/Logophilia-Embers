@@ -59,6 +59,10 @@ class CookieStore(context: Context) {
         return null
     }
 
+    /** The header stored for exactly [host], without parent-domain fallback. */
+    @Synchronized
+    fun exactHeaderFor(host: String): String? = headers[host.lowercase()]
+
     /** Stores the headers captured from the WebView after sign-in. */
     @Synchronized
     fun saveLogin(headersByHost: Map<String, String>) {
@@ -161,9 +165,10 @@ class CookieStore(context: Context) {
     companion object {
         const val KDP_HOST = "kdpreports.amazon.com"
         const val AUTHOR_HOST = "author.amazon.com"
+        const val WWW_HOST = "www.amazon.com"
 
-        /** Hosts captured at login; the API only uses the first two. */
-        val LOGIN_HOSTS = listOf(KDP_HOST, AUTHOR_HOST, "www.amazon.com", "kdp.amazon.com")
+        /** Hosts captured at login; the API uses the first two. */
+        val LOGIN_HOSTS = listOf(KDP_HOST, AUTHOR_HOST, WWW_HOST, "kdp.amazon.com")
 
         private const val PREFS = "embers_session"
         private const val KEY = "cookie_header"

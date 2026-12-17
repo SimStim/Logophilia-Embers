@@ -30,4 +30,19 @@ internal object SessionTrace {
             .joinToString(",")
             .ifEmpty { "none" }
     }
+
+    /** Sorted cookie names from `Set-Cookie` headers, or "none". */
+    fun setCookieNames(headers: List<String>): String {
+        if (headers.isEmpty()) return "none"
+        return headers
+            .mapNotNull { header ->
+                val equals = header.indexOf('=')
+                if (equals <= 0) null else header.substring(0, equals).trim()
+            }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .sorted()
+            .joinToString(",")
+            .ifEmpty { "none" }
+    }
 }

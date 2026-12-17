@@ -1,5 +1,6 @@
 package eu.logophilia.embers.data.kdp
 
+import eu.logophilia.embers.BuildConfig
 import eu.logophilia.embers.data.auth.AmazonCookieInterceptor
 import eu.logophilia.embers.data.auth.CookieStore
 import eu.logophilia.embers.data.auth.SessionTrace
@@ -13,6 +14,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -274,9 +276,14 @@ class KdpClient(
             put("pricing", JSONObject.NULL)
             put("distribution", JSONObject.NULL)
         }.toString()
+        SessionTrace.log(
+            "report request grain=${grain.name} start=$start end=$end",
+        )
 
         var status = ""
-        repeat(MAX_POLLS) {
+        var poll = 0
+        var claimRetryUsed = false
+        while (poll < MAX_POLLS) {
             // A "temporarily not metered" link can flip back mid-run.
             if (!networkGate()) throw KdpException.NotUnmetered
             // Rebuild the request each poll: a rotated session-token must be
@@ -289,6 +296,17 @@ class KdpClient(
                 .post(payload.toRequestBody(JSON))
                 .build()
             val response = executeAmazon(request)
+
+            // A claim bounce turns the POST into a GET on the claim page. Once
+            // www.amazon.com receives its own stored header the claim may clear
+            // server-side; retry the original POST once to find out. A second
+            // claim bounce is a real failure and falls through as before.
+            if (!claimRetryUsed && response.hasClaimHop()) {
+                claimRetryUsed = true
+                response.close()
+                SessionTrace.log("claim hop detected grain=${grain.name} retrying report POST")
+                continue
+            }
 
             response.use {
                 val text = it.body.string()
@@ -310,6 +328,7 @@ class KdpClient(
                             "prefix=${text.take(120).replace('\n', ' ')}",
                     )
                     throw if (signIn) {
+                        traceClaimBounce(it.request.url)
                         KdpException.SessionExpired
                     } else {
                         KdpException.UnexpectedPage
@@ -324,6 +343,7 @@ class KdpClient(
                 if (status == "ERROR") throw KdpException.ReportFailed
             }
 
+            poll++
             delay(POLL_INTERVAL_MS)
         }
 
@@ -400,6 +420,22 @@ class KdpClient(
         }
     }
 
+    /**
+     * Observation-only trace for a `/ax/claim` bounce that survived the
+     * one-time report retry. Logs whether the stored KDP and exact
+     * `www.amazon.com` headers are present (names only). It does not make any
+     * extra request or change the sync outcome.
+     */
+    private fun traceClaimBounce(url: HttpUrl) {
+        if (!BuildConfig.DEBUG) return
+        if (!isClaimHopUrl(url)) return
+        SessionTrace.log(
+            "claim bounce host=${url.host} path=${url.encodedPath} " +
+                "kdp=${SessionTrace.names(cookieStore.headerFor(CookieStore.KDP_HOST))} " +
+                "www=${SessionTrace.names(cookieStore.exactHeaderFor(CookieStore.WWW_HOST))}",
+        )
+    }
+
     private fun amazonRequest(url: String): Request.Builder {
         val host = url.toHttpUrl().host
         return Request.Builder()
@@ -458,15 +494,25 @@ class KdpClient(
                 "(KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
         private val JSON = "application/json; charset=utf-8".toMediaType()
 
-        fun defaultClient(cookieStore: CookieStore): OkHttpClient = OkHttpClient.Builder()
-            // Replace the Cookie header on every redirect hop with the one for
-            // the target host, and never send it to S3 or any other domain.
-            .addNetworkInterceptor(AmazonCookieInterceptor(cookieStore::headerFor))
-            .connectTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(60, TimeUnit.SECONDS)
-            .writeTimeout(30, TimeUnit.SECONDS)
-            .retryOnConnectionFailure(true)
-            .build()
+        fun defaultClient(cookieStore: CookieStore): OkHttpClient {
+            val builder = OkHttpClient.Builder()
+                // Replace the Cookie header on every redirect hop with the one for
+                // the target host, and never send it to S3 or any other domain.
+                .addNetworkInterceptor(
+                    AmazonCookieInterceptor(
+                        headerFor = cookieStore::headerFor,
+                        exactHeaderFor = cookieStore::exactHeaderFor,
+                    ),
+                )
+                .connectTimeout(30, TimeUnit.SECONDS)
+                .readTimeout(60, TimeUnit.SECONDS)
+                .writeTimeout(30, TimeUnit.SECONDS)
+                .retryOnConnectionFailure(true)
+            if (BuildConfig.DEBUG) {
+                builder.addNetworkInterceptor(ReportHopTraceInterceptor())
+            }
+            return builder.build()
+        }
     }
 }
 
@@ -484,3 +530,17 @@ internal fun extractCsrfToken(html: String): String? =
         ?.optJSONObject("csrftoken")
         ?.optString("token")
         ?.takeIf { it.isNotBlank() }
+
+/** True when [url] is Amazon's `/ax/claim` hand-off page. */
+internal fun isClaimHopUrl(url: HttpUrl): Boolean =
+    url.encodedPath.lowercase().contains("/ax/claim")
+
+/** True when this response or any followed redirect passed through `/ax/claim`. */
+internal fun Response.hasClaimHop(): Boolean {
+    var current: Response? = this
+    while (current != null) {
+        if (isClaimHopUrl(current.request.url)) return true
+        current = current.priorResponse
+    }
+    return false
+}
