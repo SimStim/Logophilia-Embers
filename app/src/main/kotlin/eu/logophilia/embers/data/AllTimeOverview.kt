@@ -1,5 +1,6 @@
 package eu.logophilia.embers.data
 
+import java.time.LocalDate
 import java.util.Locale
 
 /**
@@ -19,13 +20,23 @@ data class AllTimeTotals(
 
 /**
  * One title in Ever's BSR-ranked carousel; a null paid [bsr] sorts last.
- * [freeBsr] is display-only and never affects the ranking.
+ * [freeBsr] is display-only and never affects the ranking. The dates are the
+ * respective best-rank days shown in the BSR popover.
  */
 data class EverTitle(
     val asin: String,
     val title: String,
     val bsr: Int?,
     val freeBsr: Int? = null,
+    val bsrDate: LocalDate? = null,
+    val freeBsrDate: LocalDate? = null,
+)
+
+/** One title in Ever's all-time KENP carousel; [pages] is 0 when never read. */
+data class EverKenpTitle(
+    val asin: String,
+    val title: String,
+    val pages: Double,
 )
 
 /** One title in Ever's all-time royalty carousel, with its base-currency total. */
@@ -35,6 +46,14 @@ data class EverRoyaltyTitle(
     val amount: Double,
     val currency: String,
 )
+
+/** Highest lifetime KENP pages first; ties by title then ASIN. */
+internal fun sortEverKenpTitles(titles: List<EverKenpTitle>): List<EverKenpTitle> =
+    titles.sortedWith(
+        compareByDescending<EverKenpTitle> { it.pages }
+            .thenBy { it.title.lowercase(Locale.getDefault()) }
+            .thenBy { it.asin },
+    )
 
 /** Highest all-time base-currency royalties first; ties by title then ASIN. */
 internal fun sortEverRoyaltyTitles(titles: List<EverRoyaltyTitle>): List<EverRoyaltyTitle> =

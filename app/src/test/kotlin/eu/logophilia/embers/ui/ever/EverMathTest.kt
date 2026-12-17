@@ -1,7 +1,9 @@
 package eu.logophilia.embers.ui.ever
 
+import eu.logophilia.embers.data.EverKenpTitle
 import eu.logophilia.embers.data.EverRoyaltyTitle
 import eu.logophilia.embers.data.EverTitle
+import eu.logophilia.embers.data.sortEverKenpTitles
 import eu.logophilia.embers.data.sortEverRoyaltyTitles
 import eu.logophilia.embers.data.sortEverTitlesByBsr
 import org.junit.Assert.assertEquals
@@ -88,5 +90,20 @@ class EverMathTest {
         )
 
         assertEquals(listOf("B01", "B02", "B03"), sorted.map { it.asin })
+    }
+
+    @Test
+    fun `all-time KENP titles sort by pages descending including zero reads`() {
+        val sorted = sortEverKenpTitles(
+            listOf(
+                EverKenpTitle("B04", "Unread", 0.0),
+                EverKenpTitle("B02", "Beta", 20.0),
+                EverKenpTitle("B01", "Alpha", 20.0),
+                EverKenpTitle("B03", "Gamma", 500.0),
+                EverKenpTitle("B05", "Also unread", 0.0),
+            ),
+        )
+
+        assertEquals(listOf("B03", "B01", "B02", "B05", "B04"), sorted.map { it.asin })
     }
 }

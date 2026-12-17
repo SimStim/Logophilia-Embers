@@ -77,6 +77,10 @@ class EmbersRepository(val database: EmbersDatabase) {
                     title = row.title,
                     bsr = row.bsr,
                     freeBsr = row.freeBsr,
+                    bsrDate = row.bsrDate
+                        ?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+                    freeBsrDate = row.freeBsrDate
+                        ?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
                 )
             },
         )
@@ -281,6 +285,21 @@ class EmbersRepository(val database: EmbersDatabase) {
             native = native,
         )
     }
+
+    /**
+     * Ever's all-time KENP pages per title, highest first. Titles with no
+     * logged reads stay in the list with a zero total.
+     */
+    suspend fun everKenpTitles(): List<EverKenpTitle> =
+        sortEverKenpTitles(
+            database.titleDao().allWithKenp().map { row ->
+                EverKenpTitle(
+                    asin = row.asin,
+                    title = row.title,
+                    pages = row.pages,
+                )
+            },
+        )
 
     /**
      * Ever's all-time per-title royalties, sorted by summed daily converted

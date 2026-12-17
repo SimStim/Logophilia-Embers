@@ -1797,18 +1797,29 @@ projection has no meaning at this grain, so only the "current" table exists.
 The Ever tab follows the Month pattern with a **Detail / Visual** switch at the
 top.
 
-Visual has four reorderable cards using the same card layouts, spacing, overlay
-arrows and grabber drag handle as the Month Visual page: two book carousels
+Visual has five reorderable cards using the same card layouts, spacing, overlay
+arrows and grabber drag handle as the Month Visual page: three book carousels
 followed by the **Top marketplaces** and **Royalty sources** pies. Their order is
 stored in the `ever_order` setting (`EverCard.BSR`, `EverCard.ROYALTIES`,
-`EverCard.MARKETPLACE`, `EverCard.SOURCE`; default in that order). The two pies
+`EverCard.KENP`, `EverCard.MARKETPLACE`, `EverCard.SOURCE`; default in that
+order). The two pies
 reuse the shared Month pie components and are wired to all-time sums over
 `marketplace_estimate_day`: `amount` per marketplace for Top marketplaces, and
 `orderAmount` / `pagesReadAmount` across all days for Royalty sources. They have
 the same 20 dp card inset, positive-slice filtering and Top marketplaces <1%
 country bundling as Month.
 
-**BSR titles carousel**
+The three book carousels share a compact visible caption row above the covers:
+`titleSmall` at the 20 dp left keyline, with the cover top padding tightened so
+each caption costs about 18 dp of height. The captions are **Bestseller rank**,
+**Royalties (<base currency>)** and **KENP**; the same labels are used for the
+grabber accessibility names. The grabber uses a per-card `handleTopInset` so on
+carousels its lowest dot row sits on the caption's text baseline (measured with
+`TextMeasurer`, kept off punctuation descenders), while the pie cards keep their
+20 dp inset. The Month Visual carousel uses the same caption component with its
+existing string label.
+
+**Bestseller rank carousel**
 
 It lists all known titles and ranks them by the best paid Sales Rank stored in
 `title_bsr`:
@@ -1817,21 +1828,36 @@ It lists all known titles and ranks them by the best paid Sales Rank stored in
   paid-ranked title and use their free BSR as the secondary key (lower free BSR
   first); titles with neither rank appear last. Equal keys fall back to title
   then ASIN. Missing ranks are never treated as zero.
-- Each card shows the cached cover and two plain lines beneath it: paid BSR
-  first and free BSR second (`#<rank>` each, or `-` when that rank is absent).
-  Paid and free ranks are never swapped or omitted, so the first line is always
-  paid and the second always free. The BSR text has no link, click action or
-  popup. Tapping the cover still opens the shared cover viewer. Sorting still
-  uses paid BSR only.
+- Each card shows the cached cover and two lines beneath it: paid BSR first and
+  free BSR second (`#<rank>` each, or `-` when that rank is absent). Paid and
+  free ranks are never swapped or omitted, so the first line is always paid and
+  the second always free. Present ranks are primary-colour links; either line
+  opens the same non-focusable popover with up to two lines: "Highest paid BSR on
+  <date>" and "Highest free BSR on <date>" from `title_bsr`'s
+  `bestPaidDate`/`bestFreeDate`. Missing ranks stay muted `-` and are not links.
+  The popover closes on an outside tap or any scroll, matching the Log/Day BSR
+  popover; tapping another link switches it. The outside-press observer lives at
+  the `EverScreen` root, above the Detail/Visual switch, so its padding cannot
+  swallow the closing tap (the same fix used on Month Visual). Tapping the cover
+  still opens the shared cover viewer. Sorting still uses paid BSR only.
 
-**Royalties titles carousel**
+**KENP carousel**
+
+It lists every known title from the `title` table with its lifetime KENP pages,
+summed from `activity_day.pagesRead` with a `LEFT JOIN` so titles with no logged
+reads stay in the list with `0`. It sorts by total pages descending, ties by
+title then ASIN. Under each cover is one plain count (`31,993`; zero shows `0` in
+the muted ink). The card uses the same carousel dimensions, arrows, cover viewer
+and grabber as the other two book carousels.
+
+**Royalties carousel**
 
 It lists titles with positive all-time royalties, sorted by the aggregate
 converted base-currency total summed from every `title_estimate_day` row
-(highest revenue first; ties by title then ASIN). Under each cover is one line
-with that same base-currency total (`<currency> <amount>`). Missing historical
-months' daily title rows are backfilled once by the settlement pass so the
-aggregate covers the complete data set.
+(highest revenue first; ties by title then ASIN). The base currency code is in
+the caption (`Royalties (EUR)`), so each cover shows just the number. Missing
+historical months' daily title rows are backfilled once by the settlement pass
+so the aggregate covers the complete data set.
 
 Detail is one card headed **Ever**, with the same metrics as the Day card
 summed across every stored day:
@@ -1847,10 +1873,11 @@ summed across every stored day:
   the converted total sums `amount`, and native lines group `nativeAmount` by
   currency. A footnote names the base currency when known.
 - `EverViewModel` recomputes the totals, BSR-ranked titles, all-time
-  royalty-ranked titles and both all-time pies whenever daily activity, daily
-  marketplace snapshots, the Sales Rank table or the per-title estimate tables
-  change. Unit tests cover the native-currency ordering, BSR sorting
-  (`EverMathTest`) and Ever card order (`VisualOrderTest`).
+  KENP-ranked titles, all-time royalty-ranked titles and both all-time pies
+  whenever daily activity, daily marketplace snapshots, the Sales Rank table or
+  the per-title estimate tables change. Unit tests cover the native-currency
+  ordering, BSR/KENP/royalty sorting (`EverMathTest`) and Ever card order
+  (`VisualOrderTest`).
 
 ### 7.6 Sync screen
 
@@ -3317,3 +3344,52 @@ context does not have to rediscover them.
 - Unit tests, lint and debug build pass. Emulator check: tapping the active
   top-bar icon opened the Sync page without starting a run or clearing the last
   message; Sync now remained available.
+
+**Ever KENP carousel (2026-12-16)**
+
+- Added the third Ever Visual book carousel for lifetime KENP pages per title.
+  `TitleDao.allWithKenp` sums `activity_day.pagesRead` over a `LEFT JOIN` from
+  the `title` table so unread titles appear with `0`; `sortEverKenpTitles` sorts
+  descending, then title and ASIN. Cards show the formatted count under the
+  cover, with zero in muted ink.
+- `EverCard.KENP` was inserted after `ROYALTIES` in the default order; persisted
+  older orders append it at the end through normalisation. Added the `KENP
+  titles` label and updated `EverMathTest` and `VisualOrderTest`.
+- Emulator check: the carousel showed `31,993`, `14,005`, `13,834` at the top,
+  matching the summed `activity_day` query, and scrolled to the zero-read
+  titles showing `0`. Unit tests, lint and debug build pass.
+
+**Compact carousel captions and royalty numbers (2026-12-16)**
+
+- Added shared `CarouselCaption`/`carouselCaptionBlockHeight` components
+  (`titleSmall`, 20 dp left keyline, 2 dp top and gap) and applied them to the
+  Month Visual carousel ("Titles") and all three Ever Visual carousels.
+- Ever captions are **Bestseller rank**, **Royalties (<base currency>)** and
+  **KENP** (with the same names on the grabbers). The royalty caption falls back
+  to "Royalties" if no base currency is known. Under each royalty cover only
+  the amount is printed; the currency code moved to the caption.
+- Carousel arrows recentre on the covers below the caption; the caption cost is
+  about 18 dp per carousel. Grabbers on carousel cards now use a per-card
+  `handleTopInset` whose top is computed from the caption's measured text
+  baseline (`TextMeasurer`) minus the handle height, so the lowest dot row sits
+  on the baseline rather than on the line-box centre/parenthesis descender; pie
+  cards keep the 20 dp inset. Verified on the emulator in Ever Visual and Month
+  Visual; unit tests, lint and debug build pass.
+
+**Ever BSR links and date popover (2026-12-16)**
+
+- `EverTitle` now carries `bsrDate`/`freeBsrDate`, read from `title_bsr` by
+  `TitleBsrDao.allWithBsr`; the two BSR lines in the Bestseller rank carousel are
+  primary-colour links (matching the Log view) and both open one shared
+  non-focusable popover listing the highest paid and highest free BSR dates.
+  Missing ranks stay muted `-` and are not clickable; only dates present in the
+  store are shown.
+- Popover dismissal matches Log/Day: outside press in the visual area and
+  vertical/horizontal scrolling close it; tapping another BSR link switches to
+  that title. The popover state and outside-press observer were hoisted into
+  `EverScreen`, above the Detail/Visual switch, so taps on the switch padding
+  (which previously swallowed the dismissal) now close the popover too; the
+  switch to Detail also clears it. Verified on the emulator with `The Pitch
+  Science Fiction 2024` (February 7, 2025 / August 16, 2025), switching to the
+  2025 card, and closing by tapping the switch padding. Unit tests, lint and
+  debug build pass.

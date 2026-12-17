@@ -56,6 +56,7 @@ internal fun normaliseVisualOrder(order: List<VisualCard>): List<VisualCard> {
 enum class EverCard {
     BSR,
     ROYALTIES,
+    KENP,
     MARKETPLACE,
     SOURCE,
 }

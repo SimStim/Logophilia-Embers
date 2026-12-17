@@ -331,7 +331,7 @@ private fun BsrDatePopup(row: TitleActivity) {
  * Prefer the space just above the anchor, right-aligned to it; fall back below
  * or to the nearest edge so the card is never clipped by the window.
  */
-private class DetailsPositionProvider(
+internal class DetailsPositionProvider(
     private val gap: Int,
     private val margin: Int,
 ) : PopupPositionProvider {

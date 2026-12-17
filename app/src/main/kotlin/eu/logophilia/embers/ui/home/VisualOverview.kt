@@ -73,6 +73,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -86,10 +87,14 @@ import eu.logophilia.embers.data.settings.VisualCard
 import eu.logophilia.embers.data.settings.normaliseVisualOrder
 import eu.logophilia.embers.ui.components.BookCover
 import eu.logophilia.embers.ui.components.CarouselArrow
+import eu.logophilia.embers.ui.components.CarouselCaption
 import eu.logophilia.embers.ui.components.MarketplacePie
+import eu.logophilia.embers.ui.components.REORDER_HANDLE_INSET
 import eu.logophilia.embers.ui.components.ReorderableColumn
 import eu.logophilia.embers.ui.components.RowDivider
 import eu.logophilia.embers.ui.components.RoyaltySourcePie
+import eu.logophilia.embers.ui.components.carouselCaptionBlockHeight
+import eu.logophilia.embers.ui.components.carouselCaptionHandleTop
 import eu.logophilia.embers.ui.components.formatMoney
 import eu.logophilia.embers.ui.components.formatPercent
 import eu.logophilia.embers.ui.theme.LocalEmbersDarkTheme
@@ -155,7 +160,8 @@ private val ARROW_INSET = 20.dp
  * Pinned to the cover's centre, so the arrow lines up with the art regardless
  * of how many currency lines the tallest card has.
  */
-private val ARROW_TOP = CONTENT_PADDING + (COVER_HEIGHT - ARROW_SIZE) / 2
+private fun arrowTop(captionHeight: Dp): Dp =
+    captionHeight + (COVER_HEIGHT - ARROW_SIZE) / 2
 
 /**
  * The Visual Home view: one horizontally scrolling card per title, ranked by
@@ -203,6 +209,7 @@ internal fun VisualOverview(
     }
     val fullOrder = normaliseVisualOrder(visualOrder)
     val orderedCards = fullOrder.filter { it in availableCards }
+    val carouselHandleTop = carouselCaptionHandleTop()
 
     Box(
         modifier = modifier
@@ -231,11 +238,19 @@ internal fun VisualOverview(
                 cardInset = { card ->
                     if (card == VisualCard.CAROUSEL) 0.dp else VISUAL_CARD_INSET
                 },
+                handleTopInset = { card ->
+                    if (card == VisualCard.CAROUSEL) {
+                        carouselHandleTop
+                    } else {
+                        REORDER_HANDLE_INSET
+                    }
+                },
                 label = { card -> visualCardLabel(card) },
             ) { card ->
                 when (card) {
                     VisualCard.CAROUSEL -> RoyaltyCarousel(
                         titleRoyalties = titleRoyalties,
+                        caption = visualCardLabel(card),
                         modifier = Modifier.fillMaxWidth(),
                     )
 
@@ -291,6 +306,7 @@ private fun visualCardLabel(card: VisualCard): String = stringResource(
 @Composable
 private fun RoyaltyCarousel(
     titleRoyalties: List<TitleRoyalty>,
+    caption: String,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -314,7 +330,9 @@ private fun RoyaltyCarousel(
     }
     val amountBlockHeight = amountLineHeight * maxAmountLines.toFloat() +
         AMOUNT_LINE_SPACING * (maxAmountLines - 1).toFloat()
-    val carouselHeight = CONTENT_PADDING * 2 + COVER_HEIGHT +
+    val captionHeight = carouselCaptionBlockHeight()
+    val arrowTop = arrowTop(captionHeight)
+    val carouselHeight = captionHeight + CONTENT_PADDING + COVER_HEIGHT +
         CARD_TEXT_SPACING + amountBlockHeight
 
     Box(
@@ -322,13 +340,17 @@ private fun RoyaltyCarousel(
             .fillMaxWidth()
             .height(carouselHeight),
     ) {
+        CarouselCaption(
+            text = caption,
+            modifier = Modifier.align(Alignment.TopStart),
+        )
         LazyRow(
             state = listState,
             flingBehavior = flingBehavior,
             contentPadding = PaddingValues(
                 start = ARROW_GUTTER,
                 end = ARROW_GUTTER,
-                top = CONTENT_PADDING,
+                top = captionHeight,
                 bottom = CONTENT_PADDING,
             ),
             horizontalArrangement = Arrangement.spacedBy(CARD_SPACING),
@@ -347,7 +369,7 @@ private fun RoyaltyCarousel(
                 },
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(top = ARROW_TOP, start = ARROW_INSET),
+                    .padding(top = arrowTop, start = ARROW_INSET),
             )
         }
         if (listState.canScrollForward) {
@@ -358,7 +380,7 @@ private fun RoyaltyCarousel(
                 },
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = ARROW_TOP, end = ARROW_INSET),
+                    .padding(top = arrowTop, end = ARROW_INSET),
             )
         }
     }

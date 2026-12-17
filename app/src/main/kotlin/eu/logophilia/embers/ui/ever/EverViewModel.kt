@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import eu.logophilia.embers.data.AllTimeTotals
 import eu.logophilia.embers.data.EmbersRepository
+import eu.logophilia.embers.data.EverKenpTitle
 import eu.logophilia.embers.data.EverRoyaltyTitle
 import eu.logophilia.embers.data.EverTitle
 import eu.logophilia.embers.data.MarketplaceRoyalty
@@ -21,6 +22,7 @@ data class EverUiState(
     val totals: AllTimeTotals? = null,
     val titles: List<EverTitle> = emptyList(),
     val royaltyTitles: List<EverRoyaltyTitle> = emptyList(),
+    val kenpTitles: List<EverKenpTitle> = emptyList(),
     val marketplaceRoyalties: List<MarketplaceRoyalty> = emptyList(),
     val royaltySplit: RoyaltySplit = RoyaltySplit(0.0, 0.0),
 )
@@ -48,6 +50,7 @@ class EverViewModel(
                 totals = repository.allTimeTotals(),
                 titles = repository.everTitles(),
                 royaltyTitles = repository.everRoyaltyTitles(),
+                kenpTitles = repository.everKenpTitles(),
                 marketplaceRoyalties = repository.allTimeMarketplaceRoyalties(),
                 royaltySplit = repository.allTimeRoyaltySplit(),
             )

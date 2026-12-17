@@ -42,7 +42,7 @@
     <string name="home_view_projected">projected</string>
     <string name="home_carousel_previous">Previous title</string>
     <string name="home_carousel_next">Next title</string>
-    <string name="home_carousel_title">Titles</string>
+    <string name="home_carousel_title">Royalties, native per marketplace</string>
     <string name="home_marketplaces_title">Top marketplaces</string>
     <string name="home_royalty_sources_title">Royalty sources</string>
     <string name="home_royalty_kindle">Kindle+</string>
@@ -129,8 +129,12 @@
     <!-- ============================================================ Ever ===== -->
     <string name="ever_title">Ever</string>
     <string name="ever_no_titles">No titles yet.</string>
-    <string name="ever_bsr_carousel">BSR titles</string>
-    <string name="ever_royalty_carousel">Royalties titles</string>
+    <string name="ever_bsr_carousel">Bestseller rank</string>
+    <string name="ever_royalty_carousel">Royalties</string>
+    <string name="ever_royalty_carousel_currency">Royalties (%1$s)</string>
+    <string name="ever_kenp_carousel">KENP</string>
+    <string name="ever_bsr_highest_paid_on">Highest paid BSR on %1$s</string>
+    <string name="ever_bsr_highest_free_on">Highest free BSR on %1$s</string>
 
     <!-- =========================================================== Sync ===== -->
     <string name="sync_now">Sync now</string>

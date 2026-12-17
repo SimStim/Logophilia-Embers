@@ -759,6 +759,19 @@ interface TitleDao {
     @Query("SELECT asin FROM title")
     suspend fun allAsins(): List<String>
 
+    /** Every known title's lifetime KENP pages, including zero when never read. */
+    @Query(
+        """
+        SELECT t.asin AS asin, t.title AS title,
+               COALESCE(SUM(a.pagesRead), 0.0) AS pages
+        FROM title t
+        LEFT JOIN activity_day a ON a.asin = t.asin
+        WHERE t.title != ''
+        GROUP BY t.asin, t.title
+        """,
+    )
+    suspend fun allWithKenp(): List<TitleKenpRow>
+
     /**
      * Every ASIN that appears anywhere in the local data, not only the titles
      * with a non-blank display name. Sales Rank sync filters out KENP's
@@ -777,12 +790,21 @@ interface TitleDao {
     suspend fun allKnownAsins(): List<String>
 }
 
+/** One known title and its lifetime KENP pages, including zero when unread. */
+data class TitleKenpRow(
+    val asin: String,
+    val title: String,
+    val pages: Double,
+)
+
 /** One known title and its best paid and free Sales Ranks, when present. */
 data class TitleBsrRow(
     val asin: String,
     val title: String,
     val bsr: Int?,
     val freeBsr: Int?,
+    val bsrDate: String? = null,
+    val freeBsrDate: String? = null,
 )
 
 @Dao
@@ -796,11 +818,12 @@ interface TitleBsrDao {
     @Query("SELECT * FROM title_bsr")
     fun observeAll(): Flow<List<TitleBsrEntity>>
 
-    /** Every known title with its best paid and free BSR; missing ranks stay null. */
+    /** Every known title with its best paid and free BSR and their dates. */
     @Query(
         """
         SELECT t.asin AS asin, t.title AS title,
-               b.bestPaidRank AS bsr, b.bestFreeRank AS freeBsr
+               b.bestPaidRank AS bsr, b.bestFreeRank AS freeBsr,
+               b.bestPaidDate AS bsrDate, b.bestFreeDate AS freeBsrDate
         FROM title t
         LEFT JOIN title_bsr b ON b.asin = t.asin
         WHERE t.title != ''

@@ -63,8 +63,8 @@ private const val DOT_COLUMNS = 2
 private const val DOT_ROWS = 3
 
 private val HANDLE_WIDTH = DOT_SIZE * DOT_COLUMNS + DOT_SPACING * (DOT_COLUMNS - 1)
-private val HANDLE_HEIGHT = DOT_SIZE * DOT_ROWS + DOT_SPACING * (DOT_ROWS - 1)
-private val HANDLE_INSET = 20.dp
+internal val REORDER_HANDLE_HEIGHT = DOT_SIZE * DOT_ROWS + DOT_SPACING * (DOT_ROWS - 1)
+internal val REORDER_HANDLE_INSET = 20.dp
 private val HANDLE_TOUCH_PADDING = 20.dp
 
 /**
@@ -81,6 +81,7 @@ internal fun <T> ReorderableColumn(
     viewport: () -> LayoutCoordinates?,
     modifier: Modifier = Modifier,
     cardInset: (T) -> Dp = { 0.dp },
+    handleTopInset: (T) -> Dp = { REORDER_HANDLE_INSET },
     label: @Composable (T) -> String,
     content: @Composable (T) -> Unit,
 ) {
@@ -200,6 +201,7 @@ internal fun <T> ReorderableColumn(
                     label = "visualCardShift",
                 )
                 val inset = cardInset(card)
+                val topInset = handleTopInset(card)
 
                 Box(
                     modifier = Modifier
@@ -207,10 +209,10 @@ internal fun <T> ReorderableColumn(
                         .padding(horizontal = inset)
                         .zIndex(if (dragging == card) 1f else 0f)
                         .onGloballyPositioned { coordinates[card] = it }
-                        .pointerInput(card, order) {
+                        .pointerInput(card, order, topInset) {
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
-                                if (!handleTouchBounds().contains(down.position)) {
+                                if (!handleTouchBounds(topInset).contains(down.position)) {
                                     return@awaitEachGesture
                                 }
                                 down.consume()
@@ -275,7 +277,7 @@ internal fun <T> ReorderableColumn(
                             onMoveDown = moveDown,
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(top = HANDLE_INSET, end = HANDLE_INSET),
+                                .padding(top = topInset, end = REORDER_HANDLE_INSET),
                         )
                     }
                 }
@@ -287,16 +289,17 @@ internal fun <T> ReorderableColumn(
 private fun LayoutCoordinates.centerYInWindow(): Float =
     positionInWindow().y + size.height / 2f
 
-private fun PointerInputScope.handleTouchBounds(): Rect {
+private fun PointerInputScope.handleTouchBounds(topInset: Dp): Rect {
     val width = HANDLE_WIDTH.toPx()
-    val height = HANDLE_HEIGHT.toPx()
-    val inset = HANDLE_INSET.toPx()
+    val height = REORDER_HANDLE_HEIGHT.toPx()
+    val endInset = REORDER_HANDLE_INSET.toPx()
+    val top = topInset.toPx()
     val pad = HANDLE_TOUCH_PADDING.toPx()
     return Rect(
-        left = (size.width - inset - width - pad).coerceAtLeast(0f),
-        top = (inset - pad).coerceAtLeast(0f),
-        right = (size.width - inset + pad).coerceAtMost(size.width.toFloat()),
-        bottom = (inset + height + pad).coerceAtMost(size.height.toFloat()),
+        left = (size.width - endInset - width - pad).coerceAtLeast(0f),
+        top = (top - pad).coerceAtLeast(0f),
+        right = (size.width - endInset + pad).coerceAtMost(size.width.toFloat()),
+        bottom = (top + height + pad).coerceAtMost(size.height.toFloat()),
     )
 }
 
@@ -314,7 +317,7 @@ private fun DragHandle(
 
     Box(
         modifier = modifier
-            .size(HANDLE_WIDTH, HANDLE_HEIGHT)
+            .size(HANDLE_WIDTH, REORDER_HANDLE_HEIGHT)
             .semantics {
                 contentDescription = description
                 customActions = buildList {

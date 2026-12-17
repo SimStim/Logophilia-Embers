@@ -30,12 +30,14 @@ complete history.
   best paid BSR, and order/KENP chips. Today is selected by default.
 - The Ever tab has a Detail/Visual switch; Detail shows the all-time table summed
   from every stored day, with the semi-bold base-currency royalty Total and the
-  native currencies beneath it. Visual has four reorderable cards: a BSR
-  carousel ranked by best paid BSR (free BSR as secondary for titles lacking a
-  paid rank; paid on line one, free on line two, `-` when absent), an all-time
-  royalties carousel sorted by aggregate base-currency revenue (that total shown
-  as one line under each cover), and the Top marketplaces and Royalty sources
-  pies, both summed over the whole daily royalty history. Every card has a
+  native currencies beneath it. Visual has five reorderable cards, each with a
+  compact caption above its covers: **Bestseller rank**, **Royalties (EUR)**
+  (the account's base currency), **KENP**, **Top marketplaces** and **Royalty
+  sources**. The three book carousels rank by best paid BSR (free BSR as
+  secondary; paid on line one, free on line two, `-` when absent), all-time
+  base-currency royalties (just the number under each cover), and lifetime KENP
+  pages read descending (including zero for titles with no logged reads). The
+  two pies are summed over the whole daily royalty history. Every card has a
   grabber and the order persists.
 - The only credential is Amazon's post-login **session cookie**, encrypted with a
   device-bound Android Keystore key. The password is only ever typed into
@@ -67,7 +69,8 @@ complete history.
   appends the best paid rank to the date's title as `#…` and tapping it shows the
   day that rank was reached; when Author Central has no paid history for that
   edition, nothing is appended. Ever Visual shows paid BSR on the first line and
-  free BSR on the second. The actual endpoints and payloads behind Author Central
+  free BSR on the second; both lines are links that open one popover listing
+  "Highest paid BSR on …" and "Highest free BSR on …" with the stored dates. The actual endpoints and payloads behind Author Central
   — including the title catalogue, bindings and the deferred series-metadata
   findings — are documented in `ARCHITECTURE.md` §2.10.
 - Every Amazon source file is kept verbatim in the app's private files directory:

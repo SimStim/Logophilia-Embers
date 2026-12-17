@@ -38,11 +38,26 @@ class VisualOrderTest {
     }
 
     @Test
+    fun `first-install Ever order puts KENP third`() {
+        assertEquals(
+            listOf(
+                EverCard.BSR,
+                EverCard.ROYALTIES,
+                EverCard.KENP,
+                EverCard.MARKETPLACE,
+                EverCard.SOURCE,
+            ),
+            normaliseEverOrder(emptyList()),
+        )
+    }
+
+    @Test
     fun `ever cards keep their stored order and append missing ones`() {
         assertEquals(
             listOf(
                 EverCard.ROYALTIES,
                 EverCard.BSR,
+                EverCard.KENP,
                 EverCard.MARKETPLACE,
                 EverCard.SOURCE,
             ),
