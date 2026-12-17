@@ -45,4 +45,21 @@ internal object SessionTrace {
             .joinToString(",")
             .ifEmpty { "none" }
     }
+
+    /** Cookie names with Domain attribute (never values), for redirect tracing. */
+    fun setCookieDomains(headers: List<String>): String {
+        if (headers.isEmpty()) return "none"
+        return headers.mapNotNull { header ->
+            val name = header.substringBefore(';').substringBefore('=').trim()
+            if (name.isEmpty()) return@mapNotNull null
+            val attrs = header.split(';').map { it.trim() }
+            val domain = attrs
+                .firstOrNull { it.startsWith("Domain=", ignoreCase = true) }
+                ?.substringAfter('=')
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?: "host"
+            "$name(D=$domain)"
+        }.joinToString(",").ifEmpty { "none" }
+    }
 }

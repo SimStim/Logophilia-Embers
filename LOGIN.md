@@ -69,10 +69,11 @@ reports. It is not affiliated with, endorsed by, or supported by Amazon.
    Keystore key, in private `SharedPreferences`. No password, email or username
    is stored.
 7. Every KDP and Author Central request sends only the header for the host being
-   called. A network interceptor re-applies host scoping on every redirect hop:
-   the two API hosts get their own headers, `www.amazon.com` gets only its exact
-   stored header (never the KDP header) so an `/ax/claim` hop can complete, and
-   the presigned S3 download sends no cookies at all.
+   called. A network interceptor re-applies that rule on every redirect hop, and
+   the presigned S3 download sends no cookies at all. If a report request is
+   bounced through Amazon's `/ax/claim` hand-off, the app briefly uses the
+   existing `WebView` jar to refresh the session automatically during the manual
+   sync, then resumes the sync.
 8. Amazon may rotate `session-token` and other cookies. The app merges
    `Set-Cookie` back into the same host's header, but only from authenticated
    Amazon responses, never from sign-in or challenge pages.
@@ -605,11 +606,8 @@ including each redirect hop, and:
 
 - sends the target host's own header when the target is
   `kdpreports.amazon.com` or `author.amazon.com`;
-- sends only the exact stored `www.amazon.com` header when the target is
-  `www.amazon.com` (no parent-domain fallback and never the KDP header), so the
-  sign-in/claim hop can use the cookies the WebView captured for that host;
-- removes the `Cookie` header entirely for `kdp.amazon.com`,
-  `*.s3.amazonaws.com` and any third party.
+- removes the `Cookie` header entirely for every other host, including
+  `www.amazon.com`, `kdp.amazon.com`, `*.s3.amazonaws.com` and any third party.
 
 The explicit header in `amazonRequest` is still useful for a custom
 `OkHttpClient` in tests, but the interceptor is the authority in production.
@@ -673,22 +671,27 @@ paths (for example, the royalties page must end on `kdpreports.amazon.com`), and
 
 - a redirect to `author.amazon.com` gets the Author Central header, not the KDP
   header that was on the original request;
-- a redirect to `www.amazon.com/ap/signin` or `/ax/claim` gets
-  `www.amazon.com`'s exact stored header, never the KDP header;
-- a redirect to `kdp.amazon.com`, S3 or any other host gets **no** `Cookie`
-  header at all.
+- a redirect to `www.amazon.com/ap/signin`, `kdp.amazon.com`, S3 or any other
+  host gets **no** `Cookie` header at all.
 
 That is what makes the redirect chain safe without disabling OkHttp's automatic
-follows. The remaining assumption is that the fixed host names in `isApiHost`
-plus the exact `www.amazon.com` claim host stay correct; a future Amazon host
-would need to be added there deliberately.
+follows. The only remaining assumption is that the two API host names in
+`isApiHost` stay correct; a future Amazon host would need to be added there
+deliberately.
 
 If a report POST redirect chain passes through `/ax/claim`, OkHttp has already
-turned the original POST into a GET on the claim hop. After the claim response,
-`KdpClient` closes that response and rebuilds/retries the original report POST
-once. If the claim completed server-side the retried POST proceeds normally; if
-it bounces to `/ax/claim` again, the session is treated as expired as before.
-The retry is bounded to one per report download.
+turned the original POST into a GET on the claim hop, and the HTML claim page
+cannot be completed by the HTTP client (even with `www.amazon.com` cookies).
+`KdpClient` closes that response and retries the original report POST once; if
+the second attempt still ends in the claim challenge, it throws
+`KdpException.ClaimRequired`. `SyncViewModel` then opens `LoginScreen` in
+automatic-refresh mode once: a progress overlay covers a WebView loading
+`/reports/orders` with the persistent cookie jar; when the reports page loads,
+the session is captured, validated and the original manual sync resumes. If the
+WebView lands on a real sign-in page (or the refresh times out), the normal
+login UI is revealed for user input; if the claim survives the refresh or the
+user cancels, the session falls back to **Reconnect**. The POST retry remains
+bounded to one per report download.
 
 ---
 
@@ -804,10 +807,12 @@ This distinction is the core of the minimum fix.
   caused unnecessary logins.
 
 The report POST ends on `www.amazon.com/ax/claim` when the stored session cannot
-be claimed. With the exact `www.amazon.com` header the claim hop may complete
-server-side and redirect; the client then retries the original report POST once
-before concluding failure. If the retried POST still ends in the claim challenge
-(or another challenge), that is `SessionExpired`, not `UnexpectedPage`.
+be claimed. The HTTP client retries the report POST once, then raises
+`ClaimRequired` rather than `SessionExpired`; the UI refreshes the session
+through the existing WebView jar automatically and resumes the sync. Only if
+that refresh does not produce a usable capture (a real sign-in page, timeout or
+a surviving claim bounce) does the app fall back to `SessionExpired` /
+Reconnect. Any other HTML page remains `UnexpectedPage`.
 
 `UnexpectedPage` is a new exception in 0.0.3. It maps to:
 
@@ -815,15 +820,22 @@ before concluding failure. If the retried POST still ends in the claim challenge
 
 ### 10.3 How the UI reacts
 
-`SyncViewModel.sync()` catches `KdpException`:
+`SyncViewModel.sync()` catches `KdpException`. A `ClaimRequired` error first
+requests one automatic WebView refresh (`autoRefreshRequested`) and resumes the
+sync after the capture validates; a second claim bounce or a real
+`SessionExpired` sets `needsReconnect`:
 
 ```kotlin
-if (error is KdpException.SessionExpired) {
-    SessionTrace.log("session expired: keeping cookies, asking to reconnect")
-    cookieStore.markReconnectNeeded()
+if (error is KdpException.ClaimRequired && !claimRefreshAttempted) {
+    claimRefreshAttempted = true
+    _autoRefreshRequested.value = true
+} else {
+    if (error is KdpException.ClaimRequired || error is KdpException.SessionExpired) {
+        SessionTrace.log("session expired: keeping cookies, asking to reconnect")
+        cookieStore.markReconnectNeeded()
+    }
+    _message.value = SyncMessage.Failed(error)
 }
-_failed.value = true
-_message.value = SyncMessage.Failed(error)
 ```
 
 `SyncScreen` computes:
@@ -1395,10 +1407,29 @@ adb shell am start -n eu.logophilia.embers/.MainActivity
   matches it. During active development it is set back to 1 minute
   (`1L * 60L * 1000L`) per `AGENTS.md`.
 
-### 17.5 Version naming
+### 17.5 Post-0.0.4 claim refresh (2026-12-17)
+
+- The 0.0.4 exact-www-cookie attempt failed live: sending the `www.amazon.com`
+  header to `/ap/signin` produced a 200 sign-in page instead of the claim
+  hand-off, and `/ax/claim` returned 200 HTML with or without that header, so
+  the POST retry could not complete it. Reverted the cookie allow-list to the
+  two API hosts only.
+- `KdpException.ClaimRequired` now distinguishes a report-request claim bounce
+  from a real expiry. `SyncViewModel` requests one automatic `LoginScreen`
+  refresh: a spinner covers a WebView that loads `/reports/orders` with the
+  persistent cookie jar, captures and validates the session, then resumes the
+  original manual sync. A non-reports page reveals the normal login UI; a
+  cancelled refresh or a claim that survives falls back to Reconnect.
+- Live-verified on the Android 10 emulator at 00:24: real claim hop
+  (`/ax/claim`) -> spinner/WebView auto-refresh -> capture validation ok ->
+  report POST 200 -> sync complete, with no Reconnect. Version remains
+  `0.0.4 (4)`; no new release was cut.
+
+### 17.6 Version naming
 
 `versionCode` and `versionName` change only when a release is cut, on direct
-instruction. The 0.0.4 release carries version `0.0.4 (4)`.
+instruction. The 0.0.4 release carries version `0.0.4 (4)`; the post-release
+claim-refresh work keeps the same version until the next release.
 
 ---
 
@@ -1465,12 +1496,11 @@ regresses.
 
 ### 19.4 Redirect scope is host-scoped, with a fixed host list
 
-`AmazonCookieInterceptor` sends `Cookie` only to the two API hosts plus the exact
-`www.amazon.com` header on `www.amazon.com`; it removes `Cookie` for
-`kdp.amazon.com`, S3 and every other host. The residual is that the allowed host
-list is fixed; a future Amazon API host would silently lose its cookie until it
-is added there. That is deliberate: a new host should be a reviewed change, not
-an automatic `*.amazon.com` wildcard.
+`AmazonCookieInterceptor` removes `Cookie` for every non-API host, including
+`www.amazon.com`, `kdp.amazon.com` and S3. The residual is that `isApiHost`
+recognizes exactly two host names; a future Amazon API host would silently lose
+its cookie until it is added there. That is deliberate: a new host should be a
+reviewed change, not an automatic `*.amazon.com` wildcard.
 
 ### 19.5 Decrypt failure is indistinguishable from logout
 
@@ -1596,10 +1626,10 @@ covers:
 - sign-in/challenge URL recognition;
 - Amazon-host matching, including rejecting `amazon.com.evil.example` and
   `s3.amazonaws.com`;
-- the cookie allow-list (`kdpreports.amazon.com`, `author.amazon.com` and exact
-  `www.amazon.com` yes; `kdp.amazon.com` header to www, S3 and third parties no);
-- redirect cookie scoping (an API host keeps its header, `www.amazon.com` gets
-  only its exact header, any other host loses it);
+- the API-host allow-list (`kdpreports.amazon.com` and `author.amazon.com` yes;
+  `www.amazon.com`, `kdp.amazon.com`, S3 and third parties no);
+- redirect cookie scoping (an API host keeps its header, any other host loses
+  it);
 - `/ax/claim` detection anywhere in a response's redirect chain;
 - sign-in body recognition when the URL alone is not enough.
 
@@ -1637,14 +1667,17 @@ All lines use tag `EmbersSession` and level `I`.
 | `probe host=… path=… code=…` | The post-capture validation GET result |
 | `royalties page host=… path=… code=…` | The royalties page request result |
 | `royalties page has no csrf token signIn=…` | Page was HTML but not the expected shell; `signIn` says whether it looked like Amazon's sign-in page |
-| `cookies host=… names=…` | A response changed that host's cookie names |
+| `cookies host=… changed=… names=…` | A response changed that host's cookie values/names; names only |
+| `jar diff host=… changed=…` | Stored headers differ from the WebView jar on those cookie names; values never logged |
+| `request error host=… path=… type=… message=…` | An OkHttp request failed before a response |
 | `skip cookies from challenge host=… path=…` | A challenge page's `Set-Cookie` was ignored |
 | `author skip cookies host=… path=…` | Same, from Author Central |
 | `report request grain=… start=… end=…` | A report workbook request began |
-| `hop method=… host=… path=… code=… location=… cookie=… setCookies=…` | Debug trace of a report POST, sign-in or claim redirect hop; cookie names only |
+| `hop method=… host=… path=… code=… location=… cookie=… setCookies=…` | Debug trace of a report POST, sign-in or claim redirect hop; cookie names and Set-Cookie Domain attributes only |
 | `claim hop detected grain=… retrying report POST` | `/ax/claim` appeared in the redirect chain; the original POST is retried once |
 | `claim bounce host=… path=… kdp=… www=…` | A `/ax/claim` bounce survived the retry; cookie names only |
-| `download html host=… path=… code=… type=… signIn=… prefix=…` | The report POST returned HTML; shows how it was classified |
+| `claim hop detected; refreshing session in WebView` | `ClaimRequired`: opening the automatic WebView refresh and resuming the sync after capture |
+| `download html host=… path=… code=… type=… signIn=… claimHop=… prefix=…` | The report POST returned HTML; shows how it was classified |
 | `json html host=… path=… code=… type=… signIn=…` | A JSON endpoint returned HTML |
 | `author html host=… path=… code=… signIn=…` | Author Central returned HTML; `signIn` classifies it |
 | `author sign-in host=… path=… code=…` | The Author Central page itself looked like sign-in |

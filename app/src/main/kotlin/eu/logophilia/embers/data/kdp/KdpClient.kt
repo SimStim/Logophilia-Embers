@@ -28,6 +28,13 @@ sealed class KdpException(message: String) : Exception(message) {
     data object NotConnected : KdpException("Connect your KDP account first")
     data object NotUnmetered : KdpException("Sync is only available over unmetered connections")
     data object SessionExpired : KdpException("The Amazon session has expired")
+
+    /**
+     * Amazon bounced a report request through `/ax/claim`. The stored session
+     * may still be good in the WebView cookie jar, so the UI can refresh it
+     * there before falling back to Reconnect.
+     */
+    data object ClaimRequired : KdpException("Amazon needs to refresh the KDP session claim")
     data object NotAuthorized : KdpException("KDP Reports refused this Amazon account")
     data class Http(val code: Int) : KdpException("KDP responded with HTTP $code")
     data object ReportFailed : KdpException("Amazon could not build the report")
@@ -319,17 +326,19 @@ class KdpClient(
 
                 val json = runCatching { JSONObject(text) }.getOrNull()
                 if (json == null) {
+                    val claimHop = it.hasClaimHop()
                     val signIn = isSignInOrChallenge(it.request.url) ||
                         looksLikeSignInPage(text)
                     SessionTrace.log(
                         "download html host=${it.request.url.host} " +
                             "path=${it.request.url.encodedPath} code=${it.code} " +
                             "type=${it.header("Content-Type")} signIn=$signIn " +
+                            "claimHop=$claimHop " +
                             "prefix=${text.take(120).replace('\n', ' ')}",
                     )
                     throw if (signIn) {
                         traceClaimBounce(it.request.url)
-                        KdpException.SessionExpired
+                        if (claimHop) KdpException.ClaimRequired else KdpException.SessionExpired
                     } else {
                         KdpException.UnexpectedPage
                     }
@@ -449,7 +458,11 @@ class KdpClient(
     private fun executeAmazon(request: Request): Response {
         val response = try {
             client.newCall(request).execute()
-        } catch (_: IOException) {
+        } catch (error: IOException) {
+            SessionTrace.log(
+                "request error host=${request.url.host} path=${request.url.encodedPath} " +
+                    "type=${error.javaClass.simpleName} message=${error.message?.take(160)}",
+            )
             throw KdpException.Http(0)
         }
         rememberCookies(response)
@@ -498,12 +511,7 @@ class KdpClient(
             val builder = OkHttpClient.Builder()
                 // Replace the Cookie header on every redirect hop with the one for
                 // the target host, and never send it to S3 or any other domain.
-                .addNetworkInterceptor(
-                    AmazonCookieInterceptor(
-                        headerFor = cookieStore::headerFor,
-                        exactHeaderFor = cookieStore::exactHeaderFor,
-                    ),
-                )
+                .addNetworkInterceptor(AmazonCookieInterceptor(cookieStore::headerFor))
                 .connectTimeout(30, TimeUnit.SECONDS)
                 .readTimeout(60, TimeUnit.SECONDS)
                 .writeTimeout(30, TimeUnit.SECONDS)

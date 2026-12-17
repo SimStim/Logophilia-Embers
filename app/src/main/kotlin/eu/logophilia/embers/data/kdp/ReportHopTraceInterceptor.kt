@@ -23,7 +23,7 @@ internal class ReportHopTraceInterceptor : Interceptor {
                     "path=${request.url.encodedPath} code=${response.code} " +
                     "location=$location " +
                     "cookie=${SessionTrace.names(request.header("Cookie"))} " +
-                    "setCookies=${SessionTrace.setCookieNames(response.headers("Set-Cookie"))}",
+                    "setCookies=${SessionTrace.setCookieDomains(response.headers("Set-Cookie"))}",
             )
         }
         return response

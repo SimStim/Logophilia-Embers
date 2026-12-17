@@ -344,7 +344,8 @@ private fun errorText(error: KdpException?): String = when (error) {
     null -> stringResource(R.string.sync_err_unknown)
     KdpException.NotConnected -> stringResource(R.string.sync_err_not_connected)
     KdpException.NotUnmetered -> stringResource(R.string.sync_unmetered_only)
-    KdpException.SessionExpired -> stringResource(R.string.sync_err_session)
+    KdpException.SessionExpired, KdpException.ClaimRequired ->
+        stringResource(R.string.sync_err_session)
     KdpException.NotAuthorized -> stringResource(R.string.sync_err_access)
     KdpException.ReportFailed -> stringResource(R.string.sync_err_report)
     KdpException.Timeout -> stringResource(R.string.sync_err_timeout)

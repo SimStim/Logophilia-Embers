@@ -98,9 +98,10 @@ class CookieStore(context: Context) {
         persist()
         _connected.value = hasSession()
 
-        if (SessionTrace.names(current) != SessionTrace.names(merged)) {
-            SessionTrace.log("cookies host=$key names=${SessionTrace.names(merged)}")
-        }
+        SessionTrace.log(
+            "cookies host=$key changed=${changedCookieNames(current, merged)} " +
+                "names=${SessionTrace.names(merged)}",
+        )
     }
 
     /** Amazon accepted the stored session. */

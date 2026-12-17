@@ -30,17 +30,18 @@
   login plus a 24-hour persistence test. Roll back if the login layout, the
   redirect chain or the session lifetime regresses. See `LOGIN.md` §19.3.
 
-- [ ] **KDP claim hop (`/ax/claim`).** Observed on the emulator 2026-12-16:
-  report POST -> `302 www.amazon.com/ap/signin` -> `GET www.amazon.com/ax/claim`
-  (Cookie stripped), while both the KDP and `www.amazon.com` headers were
-  stored; the `/royalties` probe also bounced there. The candidate fix is now
-  implemented: `www.amazon.com` gets only its exact stored header on
-  `www.amazon.com` hops, and a report POST whose redirect chain passed through
-  `/ax/claim` is retried once. Pending: overnight physical-device verification
-  and a full-cycle debug log on the Android 10 emulator (`medium_phone_29`)
-  after the 0.0.4 release (does Sync succeed without Reconnect, and what do the
-  hop logs show if not?). Evidence is recorded under "Recorded findings"
-  below; do not re-derive it.
+- [ ] **KDP claim hop (`/ax/claim`).** Observed on the emulator 2026-12-16/17:
+  the 0.0.4 exact-`www.amazon.com`-header attempt failed (sending it to
+  `/ap/signin` produced a 200 sign-in page; `/ax/claim` returned 200 HTML with
+  or without it, so the POST retry could not complete it) and was reverted.
+  Current development code raises `ClaimRequired` for a report chain through
+  `/ax/claim` and automatically refreshes the session once through the existing
+  WebView jar inside the manual sync, then resumes. Live-verified on the
+  Android 10 emulator at 00:24 (claim hop -> WebView refresh -> capture
+  validation ok -> sync complete without Reconnect). Pending: physical-device
+  confirmation over an overnight gap and a full-cycle debug capture on
+  `medium_phone_29`. Evidence is recorded under "Recorded findings" below; do
+  not re-derive it.
 
 - [ ] **Low priority: daily native per-title royalty storage.** The daily
   converted per-title data from `chart/tooltip/titles` is already stored in
@@ -113,15 +114,22 @@ sent. The diagnostic `/royalties` probe also ended at `/ax/claim`, and Reconnect
 then loaded `/reports/orders` directly (~0.37 s, no password), after which the
 probe and report POST succeeded.
 
-Candidate fix (implemented 2026-12-16, awaiting overnight physical-device
-verification): let each redirect hop send the exact header stored for that host.
-`www.amazon.com` gets only its own exact header (no parent fallback, never the
-KDP header); S3/kdp/other hosts still get none. OkHttp does turn a `302` after
-`POST` into a `GET`, so `KdpClient.download` closes a response chain that passed
-through `/ax/claim` and retries the original report POST once. A second claim
-bounce is still `SessionExpired`. Open question from the live test: does
-`/ax/claim` return a redirect once it receives its own cookies? Keep the rule
-under review until the overnight test confirms it.
+0.0.4 attempt (failed, reverted 2026-12-17): exact `www.amazon.com` header on
+www hops. With that header `/ap/signin` rendered a 200 sign-in page instead of
+redirecting to `/ax/claim`; with the header scoped to `/ax/claim`, the claim
+page still returned 200 HTML and the one-time report POST retry did not resolve
+it. Reverted to API-host-only cookies.
+
+Working behaviour (2026-12-17): `KdpClient.download` retries the report POST once
+when the chain passed through `/ax/claim`, then throws `KdpException.ClaimRequired`
+instead of `SessionExpired` when the claim remains. `SyncViewModel` opens
+`LoginScreen(autoRefresh = true)` once per manual Sync tap: a progress overlay
+covers a WebView loading `/reports/orders` with the persistent jar; capture,
+probe validation and the resumed sync complete automatically. A real sign-in
+page reveals the normal login UI; a timeout/cancel or a surviving claim falls
+back to Reconnect. Live-verified on the Android 10 emulator (real claim hop at
+00:24 -> WebView refresh -> sync complete). Physical-device overnight test still
+pending.
 
 ### Settlement window size
 

@@ -124,6 +124,7 @@ fun EmbersApp(
     val context = LocalContext.current
 
     var showLogin by rememberSaveable { mutableStateOf(false) }
+    var autoRefreshLogin by rememberSaveable { mutableStateOf(false) }
     var showAbout by rememberSaveable { mutableStateOf(false) }
     var showExitSyncDialog by rememberSaveable { mutableStateOf(false) }
     var showResetDialog by rememberSaveable { mutableStateOf(false) }
@@ -185,6 +186,8 @@ fun EmbersApp(
 
     val syncing by syncViewModel.syncing.collectAsStateWithLifecycle()
     val needsReconnect by syncViewModel.needsReconnect.collectAsStateWithLifecycle()
+    val autoRefreshRequested by syncViewModel.autoRefreshRequested
+        .collectAsStateWithLifecycle()
     val nextSync = nextSyncAt(syncState)
     val coolingDown = cooldownActive(nextSync)
     val syncIndicator = syncIndicatorState(
@@ -196,12 +199,22 @@ fun EmbersApp(
         unmetered = networkStatus == NetworkStatus.UNMETERED,
     )
 
+    LaunchedEffect(autoRefreshRequested) {
+        if (autoRefreshRequested) {
+            syncViewModel.consumeAutoRefreshRequest()
+            autoRefreshLogin = true
+            showLogin = true
+        }
+    }
+
     if (showLogin) {
         LoginScreen(
+            autoRefresh = autoRefreshLogin,
             onValidate = { headers ->
                 when (val error = syncViewModel.saveSession(headers)) {
                     null -> LoginCheck.Valid
-                    KdpException.SessionExpired, KdpException.NotConnected ->
+                    KdpException.SessionExpired, KdpException.ClaimRequired,
+                    KdpException.NotConnected ->
                         LoginCheck.Expired
                     KdpException.NotAuthorized -> LoginCheck.Refused
                     else -> LoginCheck.Unavailable
@@ -209,10 +222,21 @@ fun EmbersApp(
             },
             onCaptured = {
                 // The capture was already validated. Nothing syncs on its own:
-                // the first run starts when the user asks for it.
+                // the first run starts when the user asks for it. An automatic
+                // refresh resumes the manual sync that hit the claim hop.
                 showLogin = false
+                if (autoRefreshLogin) {
+                    autoRefreshLogin = false
+                    syncViewModel.resumeAfterAutoRefresh()
+                }
             },
-            onClose = { showLogin = false },
+            onClose = {
+                showLogin = false
+                if (autoRefreshLogin) {
+                    autoRefreshLogin = false
+                    syncViewModel.cancelAutoRefresh()
+                }
+            },
         )
     } else {
         // While a sync is running, the system back gesture opens an explanation

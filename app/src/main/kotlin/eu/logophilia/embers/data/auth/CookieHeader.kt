@@ -1,5 +1,30 @@
 package eu.logophilia.embers.data.auth
 
+/** Parses a `Cookie` header into cookie name -> value pairs. */
+internal fun parseCookieHeader(header: String?): Map<String, String> {
+    if (header.isNullOrBlank()) return emptyMap()
+    val jar = LinkedHashMap<String, String>()
+    for (part in header.split(';')) {
+        val cookie = part.trim()
+        val equals = cookie.indexOf('=')
+        if (equals <= 0) continue
+        jar[cookie.substring(0, equals).trim()] = cookie.substring(equals + 1).trim()
+    }
+    return jar
+}
+
+/** Sorted names whose values differ between two Cookie headers (debug only). */
+internal fun changedCookieNames(before: String?, after: String?): String {
+    val old = parseCookieHeader(before)
+    val new = parseCookieHeader(after)
+    return (old.keys + new.keys)
+        .filter { old[it] != new[it] }
+        .distinct()
+        .sorted()
+        .joinToString(",")
+        .ifEmpty { "none" }
+}
+
 /**
  * Merges `Set-Cookie` lines into a single `Cookie` header. Amazon rotates
  * `session-token` during a run, so the old value must be replaced rather than

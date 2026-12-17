@@ -109,26 +109,12 @@ class KdpClientParsingTest {
     }
 
     @Test
-    fun `only the api hosts and exact www host receive a cookie`() {
-        val api = { host: String ->
-            when (host) {
-                "kdpreports.amazon.com" -> "a=1"
-                "author.amazon.com" -> "b=2"
-                else -> null
-            }
-        }
-        val exact = { host: String ->
-            if (host == "www.amazon.com") "w=3" else null
-        }
-
-        assertEquals("a=1", scopedCookie("kdpreports.amazon.com", api, exact))
-        assertEquals("b=2", scopedCookie("author.amazon.com", api, exact))
-        assertEquals("w=3", scopedCookie("www.amazon.com", api, exact))
-        // The KDP header must never be sent to www.amazon.com, even when it is
-        // the only header available.
-        assertNull(scopedCookie("www.amazon.com", { "a=1" }, { null }))
-        assertNull(scopedCookie("s3.amazonaws.com", api, exact))
-        assertNull(scopedCookie("example.com", api, exact))
+    fun `a redirect away from an api host loses the cookie`() {
+        assertEquals("a=1", scopedCookie("kdpreports.amazon.com") { "a=1" })
+        assertEquals("b=2", scopedCookie("author.amazon.com") { "b=2" })
+        assertNull(scopedCookie("www.amazon.com") { "a=1" })
+        assertNull(scopedCookie("s3.amazonaws.com") { "a=1" })
+        assertNull(scopedCookie("example.com") { "a=1" })
     }
 
     @Test

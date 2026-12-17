@@ -4,8 +4,10 @@ import android.webkit.CookieManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import eu.logophilia.embers.BuildConfig
 import eu.logophilia.embers.data.auth.CookieStore
 import eu.logophilia.embers.data.auth.SessionTrace
+import eu.logophilia.embers.data.auth.changedCookieNames
 import eu.logophilia.embers.data.db.EmbersDatabase
 import eu.logophilia.embers.data.db.SyncStateEntity
 import eu.logophilia.embers.data.kdp.KdpException
@@ -59,6 +61,10 @@ class SyncViewModel(
     private val _syncing = MutableStateFlow(false)
     val syncing: StateFlow<Boolean> = _syncing.asStateFlow()
 
+    /** One-shot request for the UI to refresh the session through the WebView. */
+    private val _autoRefreshRequested = MutableStateFlow(false)
+    val autoRefreshRequested: StateFlow<Boolean> = _autoRefreshRequested.asStateFlow()
+
     /**
      * Amazon asked for a fresh sign-in. The stored cookies are deliberately
      * kept: the WebView may still hold a trusted-device session, and clearing
@@ -69,6 +75,7 @@ class SyncViewModel(
 
     private var syncJob: Job? = null
     private var archiveImportJob: Job? = null
+    private var claimRefreshAttempted = false
 
     init {
         // Replay any archived estimates the database is missing even when the
@@ -118,7 +125,8 @@ class SyncViewModel(
             )
             when (error) {
                 null -> cookieStore.markValidated()
-                is KdpException.SessionExpired, is KdpException.NotConnected ->
+                is KdpException.SessionExpired, is KdpException.ClaimRequired,
+                is KdpException.NotConnected ->
                     cookieStore.markReconnectNeeded()
                 // A signed-in account that KDP refuses is not a session expiry;
                 // the sync screen explains it separately.
@@ -131,6 +139,30 @@ class SyncViewModel(
         if (syncJob?.isActive == true) return
         // The Sync screen shows why the button is disabled; nothing to report.
         if (!networkGate.isUnmetered()) return
+        if (BuildConfig.DEBUG) traceWebViewJarDiff()
+        claimRefreshAttempted = false
+        launchSync()
+    }
+
+    /** Continues the interrupted manual sync after the automatic WebView refresh. */
+    fun resumeAfterAutoRefresh() {
+        if (syncJob?.isActive == true) return
+        if (!networkGate.isUnmetered()) return
+        launchSync()
+    }
+
+    /** The user closed the automatic refresh screen before it captured a session. */
+    fun cancelAutoRefresh() {
+        _autoRefreshRequested.value = false
+        cookieStore.markReconnectNeeded()
+        _message.value = SyncMessage.Failed(KdpException.SessionExpired)
+    }
+
+    fun consumeAutoRefreshRequest() {
+        _autoRefreshRequested.value = false
+    }
+
+    private fun launchSync() {
         _syncing.value = true
         _message.value = null
         syncJob = viewModelScope.launch {
@@ -151,14 +183,30 @@ class SyncViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: KdpException) {
-                if (error is KdpException.SessionExpired) {
-                    // Keep the cookie and the WebView jar. Reconnecting may
-                    // need no password at all if Amazon still trusts the
-                    // WebView's device cookies.
-                    SessionTrace.log("session expired: keeping cookies, asking to reconnect")
-                    cookieStore.markReconnectNeeded()
+                when (error) {
+                    is KdpException.ClaimRequired -> {
+                        if (!claimRefreshAttempted) {
+                            // The WebView jar can complete the claim without a
+                            // password; let the UI open it and auto-capture.
+                            claimRefreshAttempted = true
+                            SessionTrace.log("claim hop detected; refreshing session in WebView")
+                            _autoRefreshRequested.value = true
+                        } else {
+                            SessionTrace.log("claim hop survived refresh; asking to reconnect")
+                            cookieStore.markReconnectNeeded()
+                            _message.value = SyncMessage.Failed(KdpException.SessionExpired)
+                        }
+                    }
+                    is KdpException.SessionExpired -> {
+                        // Keep the cookie and the WebView jar. Reconnecting may
+                        // need no password at all if Amazon still trusts the
+                        // WebView's device cookies.
+                        SessionTrace.log("session expired: keeping cookies, asking to reconnect")
+                        cookieStore.markReconnectNeeded()
+                        _message.value = SyncMessage.Failed(error)
+                    }
+                    else -> _message.value = SyncMessage.Failed(error)
                 }
-                _message.value = SyncMessage.Failed(error)
             } catch (error: Exception) {
                 _message.value = SyncMessage.Failed(null)
             } finally {
@@ -170,6 +218,8 @@ class SyncViewModel(
     fun signOut() {
         syncJob?.cancel()
         syncJob = null
+        _autoRefreshRequested.value = false
+        claimRefreshAttempted = false
         clearSession()
         _message.value = null
         _syncing.value = false
@@ -185,6 +235,21 @@ class SyncViewModel(
 
     fun dismissMessage() {
         _message.value = null
+    }
+
+    /**
+     * Debug-only comparison of the stored per-host headers with the WebView's
+     * persistent cookie jar. Logs changed cookie names only, never values.
+     */
+    private fun traceWebViewJarDiff() {
+        val manager = CookieManager.getInstance()
+        for (host in CookieStore.LOGIN_HOSTS) {
+            val jar = manager.getCookie("https://$host/")
+            val stored = cookieStore.exactHeaderFor(host)
+            SessionTrace.log(
+                "jar diff host=$host changed=${changedCookieNames(stored, jar)}",
+            )
+        }
     }
 
     companion object {
