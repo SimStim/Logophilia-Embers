@@ -23,7 +23,7 @@ android {
 
     defaultConfig {
         applicationId = "eu.logophilia.embers"
-        minSdk = 33
+        minSdk = 29
         targetSdk = 37
         versionCode = 4
         versionName = "0.0.4"

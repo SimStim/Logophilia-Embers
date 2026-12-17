@@ -2106,7 +2106,7 @@ Stack:
   there is no settings network or cloud. `ACCESS_NETWORK_STATE`
   is used only by the unmetered gate.
 - Cookie blob encrypted with AES-GCM using a device-bound Android Keystore key.
-- `minSdk 33` (the older backup phone is Android 13), `targetSdk` current.
+- `minSdk 29` (Android 10), `targetSdk` current.
 - Version catalog (`gradle/libs.versions.toml`); Gradle wrapper pinned.
 - Package `eu.logophilia.embers`.
 
@@ -3537,3 +3537,25 @@ context does not have to rediscover them.
   `b16ee7fd98bddb721ebd5165abd937f30021e816ead19e9db4aa89642cb42ce9`). The
   emulator was not touched while cutting the release; it keeps the debug
   instrumentation build for the planned overnight claim-hop cycle.
+
+**Android 10 development floor (2026-12-16)**
+
+- Lowered `minSdk` from 33 to 29 (Android 10) for post-0.0.4 development,
+  aligned with Hermes. No code or API changes were needed: `java.time` is API
+  26+, Android Keystore AES-GCM is API 23+, the WebView cookie/storage calls
+  are older, and the only API 30+ reference
+  (`NET_CAPABILITY_TEMPORARILY_NOT_METERED`) is already guarded by
+  `Build.VERSION_CODES.R`. `android:enableOnBackInvokedCallback="true"` stays:
+  Android 10–12 ignore it and use the legacy back path, while Android 13+ keeps
+  the newer routing.
+- `versionCode`/`versionName` remain `0.0.4 (4)`; the published 0.0.4 APK is
+  still minSdk 33. Active-development cooldown was restored to 1 minute in
+  `SyncEngine.MIN_INTERVAL_MS` and `sync_exit_timeout` per `AGENTS.md`.
+- Installed `system-images;android-29;google_apis;x86_64` and created AVD
+  `medium_phone_29` (Medium Phone, API 29). The old `medium_phone_36` AVD and
+  its data were stopped without wiping and remain available. README updated
+  for the Android 10 development setup.
+- Verification: unit tests, `lintDebug` and `assembleDebug` pass; the debug APK
+  reports minSdk 29 / version 0.0.4 (4), installs and launches on the Android
+  10 emulator, and renders the initial Month screen. KDP sign-in and sync on
+  Android 10 remain to be tested next session.

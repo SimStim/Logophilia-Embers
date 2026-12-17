@@ -150,14 +150,17 @@ All user-facing copy lives in
 
 ## Local emulator
 
-Use the **Android 36** system image. The Android 37 image crashes on this machine.
+Use the **Android 10** system image for development: Embers has `minSdk 29`
+(Android 10), aligned with Hermes. The Android 36 AVD remains available for
+extra compatibility checks; the Android 37 image crashes on this machine.
 
-- AVD: `medium_phone_36` (API 36, `google_apis`, x86_64)
+- AVD: `medium_phone_29` (API 29, `google_apis`, x86_64)
+  - System image: `system-images;android-29;google_apis;x86_64`
 - Start it **in GUI mode** (do not add `-no-window`) and leave it running between
   sessions so the app and its database stay in place:
 
   ```sh
-  ~/Android/Sdk/emulator/emulator -avd medium_phone_36 -gpu auto
+  ~/Android/Sdk/emulator/emulator -avd medium_phone_29 -gpu auto
   ```
 
 - `adb` is at `~/Android/Sdk/platform-tools/adb`; the emulator is usually

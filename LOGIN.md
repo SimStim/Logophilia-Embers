@@ -119,7 +119,7 @@ full new-device login with password **and** OTP every launch.
 
 ### Runtime shape
 
-- Android only, `minSdk 33`, `targetSdk 37`.
+- Android only, `minSdk 29`, `targetSdk 37`.
 - Kotlin + Jetpack Compose + Room.
 - One `WebView` for sign-in; OkHttp for API calls.
 - Sync is manual and only over an unmetered
