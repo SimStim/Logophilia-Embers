@@ -10,7 +10,7 @@ KDP session; the app ships no personal or sales data.
 
 Status: **milestones 1–6 and the added Month and unmetered-sync milestones are
 complete; 7 is code-complete but the Play/business account is external.** Version is
-`0.0.4 (4)`. The full history was live-verified on
+`0.0.5 (5)`. The full history was live-verified on
 2026-12-14; the first sync walks backwards for general distribution. Month carries
 the two monthly-stat tables (current and projected), Day compares the last three
 days, and the log is the daily document.
@@ -3649,3 +3649,21 @@ context does not have to rediscover them.
   at 0.7 s into the refresh, the screenshot shows Sync now and Disconnect greyed
   out while the top-bar sync icon spins, and the resumed sync continues. No
   temp test hooks remain; unit tests, `lintDebug` and `assembleDebug` pass.
+
+**Release 0.0.5 (2026-12-17)**
+
+- Cut `versionCode` 5 / `versionName` 0.0.5, minSdk 29 (Android 10), targetSdk
+  37. Includes everything since 0.0.4: Android 10 minimum, the hidden-WebView
+  automatic claim refresh with Sync now/Disconnect disabled through the hidden
+  phase, Month/Ever Detail royalties total highlighting, the Rhodamine launch
+  window with the centred Logophilia wordmark on Android 10/11 and Android 12+,
+  and debug-only hop/cookie/jar tracing.
+- Restored the production 10-minute sync cooldown
+  (`SyncEngine.MIN_INTERVAL_MS`, `sync_exit_timeout`) for the release.
+- Static gate: 177 unit tests, `lintDebug` and `assembleRelease` pass.
+  `apksigner` verifies V2 with `CN=Embers Release, OU=Mobile, O=Logophilia,
+  C=DE`.
+- Staged as `Apps/LogophiliaEmbers-0.0.5.apk` (3,780,641 bytes, sha256
+  `11c6dea54336520209361fa0117e4a1b8f3fbe237bdc687a509a116d371d5d55`). The
+  emulator was left running on Android 10 with the debug instrumentation build
+  (active-development 1-minute cooldown) for subsequent verification.

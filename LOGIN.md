@@ -1426,13 +1426,13 @@ adb shell am start -n eu.logophilia.embers/.MainActivity
   report POST 200 -> sync complete, with no Reconnect. The hidden 1 dp variant
   was verified with a forced claim path at 00:31: UI stayed on the Sync screen
   at 0.6 s and 2.6 s while the WebView captured/validated in the background and
-  the sync completed. Version remains `0.0.4 (4)`; no new release was cut.
+  the sync completed. This work shipped in 0.0.5.
 
 ### 17.6 Version naming
 
 `versionCode` and `versionName` change only when a release is cut, on direct
-instruction. The 0.0.4 release carries version `0.0.4 (4)`; the post-release
-claim-refresh work keeps the same version until the next release.
+instruction. The 0.0.5 release carries version `0.0.5 (5)` and restores the
+production 10-minute sync cooldown after active development.
 
 ---
 
