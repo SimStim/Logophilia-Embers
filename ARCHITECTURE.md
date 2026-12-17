@@ -2389,14 +2389,14 @@ during daily use.
     `AGENTS.md`), matching the interval offered by comparable sales apps. The
     run is manual, so the cooldown only limits Amazon requests; it never
     schedules work or background traffic.
-28. **Refresh an `/ax/claim` bounce through the WebView jar** — the claim hand-off
-    is an HTML page that OkHttp cannot complete with cookies alone. During a
-    manual sync, `ClaimRequired` opens the existing login `WebView` in an
-    automatic-refresh mode (progress overlay), lets the device jar complete the
-    claim, captures/validates the session, and resumes the sync. This keeps the
-    user out of a no-input Reconnect cycle without turning the WebView into a
-    general API client; a real sign-in page, timeout or surviving claim falls
-    back to the normal Login/Reconnect UI.
+28. **Refresh an `/ax/claim` bounce through a hidden WebView** — the claim
+    hand-off is an HTML page that OkHttp cannot complete with cookies alone.
+    During a manual sync, `ClaimRequired` runs the existing login WebView hidden
+    at 1 dp so the device jar can complete the claim, captures/validates the
+    session, and resumes the sync without showing a separate screen. This keeps
+    the user out of a no-input Reconnect cycle without turning the WebView into a
+    general API client; a real sign-in page, timeout, validation failure or
+    surviving claim shows the normal Login/Reconnect UI.
 
 ---
 
@@ -3586,16 +3586,17 @@ context does not have to rediscover them.
   `SessionExpired`. Reverted the cookie allow-list to the two API hosts only.
 - `KdpException.ClaimRequired` now marks a report chain that passed through
   `/ax/claim` after the bounded POST retry. `SyncViewModel` requests one
-  automatic WebView refresh per manual Sync tap; `LoginScreen(autoRefresh =
-  true)` shows a "Refreshing Amazon session…" progress overlay over a WebView
-  loading `/reports/orders` with the persistent jar, captures and validates the
-  session, then resumes the manual sync. A non-reports page reveals the normal
-  login UI; a timeout or user cancel falls back to Reconnect; a claim that
-  survives the refresh also falls back to Reconnect.
+  automatic WebView refresh per manual Sync tap; `LoginScreen(hidden = true)`
+  runs a 1 dp invisible WebView loading `/reports/orders` with the persistent
+  jar while the Sync screen stays visible, captures and validates the session,
+  then resumes the manual sync. A non-reports page, timeout or validation
+  failure shows the normal login UI; a user cancel or a claim that survives
+  the refresh falls back to Reconnect.
 - Debug tracing now also logs request failures, cookie-name value changes,
   Set-Cookie Domain attributes, and stored-vs-WebView jar diffs (names only; no
-  values). Forced-path testing and a real claim hop on the Android 10 emulator
-  at 00:24 both showed: claim hop detected -> WebView direct
-  `/reports/orders` -> capture validation ok -> report POST 200 -> sync complete
-  without Reconnect. Unit tests, `lintDebug` and `assembleDebug` pass; version
-  remains `0.0.4 (4)` and no new release was cut.
+  values). A real claim hop on the Android 10 emulator at 00:24 showed: claim
+  hop detected -> WebView direct `/reports/orders` -> capture validation ok ->
+  report POST 200 -> sync complete without Reconnect. A forced claim path with
+  the final hidden WebView at 00:31 kept the UI on the Sync screen at 0.6 s and
+  2.6 s and then completed sync. Unit tests, `lintDebug` and `assembleDebug`
+  pass; version remains `0.0.4 (4)` and no new release was cut.

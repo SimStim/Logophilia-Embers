@@ -90,7 +90,6 @@
     <string name="login_privacy">Sign in on Amazon. Logophilia Embers never sees your password and keeps only the session cookie.</string>
     <string name="login_waiting">Not signed in yet — finish Amazon\'s sign-in, then tap the tick.</string>
     <string name="login_checking">Checking the Amazon session…</string>
-    <string name="login_refreshing">Refreshing Amazon session…</string>
     <string name="login_check_expired">Amazon did not accept that session yet. Finish signing in, then tap the tick again.</string>
     <string name="login_check_refused">Amazon is signed in, but KDP Reports refused this account. Sign in with the account you publish under.</string>
     <string name="login_check_unavailable">The session was saved, but it could not be checked now. It will be checked on the next unmetered sync.</string>

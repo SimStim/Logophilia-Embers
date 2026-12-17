@@ -122,14 +122,15 @@ it. Reverted to API-host-only cookies.
 
 Working behaviour (2026-12-17): `KdpClient.download` retries the report POST once
 when the chain passed through `/ax/claim`, then throws `KdpException.ClaimRequired`
-instead of `SessionExpired` when the claim remains. `SyncViewModel` opens
-`LoginScreen(autoRefresh = true)` once per manual Sync tap: a progress overlay
-covers a WebView loading `/reports/orders` with the persistent jar; capture,
-probe validation and the resumed sync complete automatically. A real sign-in
-page reveals the normal login UI; a timeout/cancel or a surviving claim falls
-back to Reconnect. Live-verified on the Android 10 emulator (real claim hop at
-00:24 -> WebView refresh -> sync complete). Physical-device overnight test still
-pending.
+instead of `SessionExpired` when the claim remains. `SyncViewModel` runs
+`LoginScreen(hidden = true)` once per manual Sync tap: a 1 dp invisible WebView
+loads `/reports/orders` with the persistent jar while the Sync screen stays
+visible; capture, probe validation and the resumed sync complete automatically.
+A real sign-in page, timeout or validation failure shows the normal login UI; a
+cancel or a surviving claim falls back to Reconnect. Live-verified on the
+Android 10 emulator (real claim hop at 00:24; forced hidden-WebView path at
+00:31 -> Sync screen stayed visible -> sync complete). Physical-device overnight
+test still pending.
 
 ### Settlement window size
 

@@ -125,6 +125,7 @@ fun EmbersApp(
 
     var showLogin by rememberSaveable { mutableStateOf(false) }
     var autoRefreshLogin by rememberSaveable { mutableStateOf(false) }
+    var hiddenRefresh by rememberSaveable { mutableStateOf(false) }
     var showAbout by rememberSaveable { mutableStateOf(false) }
     var showExitSyncDialog by rememberSaveable { mutableStateOf(false) }
     var showResetDialog by rememberSaveable { mutableStateOf(false) }
@@ -199,27 +200,27 @@ fun EmbersApp(
         unmetered = networkStatus == NetworkStatus.UNMETERED,
     )
 
+    val validateSession: suspend (Map<String, String>) -> LoginCheck = { headers ->
+        when (val error = syncViewModel.saveSession(headers)) {
+            null -> LoginCheck.Valid
+            KdpException.SessionExpired, KdpException.ClaimRequired,
+            KdpException.NotConnected ->
+                LoginCheck.Expired
+            KdpException.NotAuthorized -> LoginCheck.Refused
+            else -> LoginCheck.Unavailable
+        }
+    }
+
     LaunchedEffect(autoRefreshRequested) {
         if (autoRefreshRequested) {
             syncViewModel.consumeAutoRefreshRequest()
-            autoRefreshLogin = true
-            showLogin = true
+            hiddenRefresh = true
         }
     }
 
     if (showLogin) {
         LoginScreen(
-            autoRefresh = autoRefreshLogin,
-            onValidate = { headers ->
-                when (val error = syncViewModel.saveSession(headers)) {
-                    null -> LoginCheck.Valid
-                    KdpException.SessionExpired, KdpException.ClaimRequired,
-                    KdpException.NotConnected ->
-                        LoginCheck.Expired
-                    KdpException.NotAuthorized -> LoginCheck.Refused
-                    else -> LoginCheck.Unavailable
-                }
-            },
+            onValidate = validateSession,
             onCaptured = {
                 // The capture was already validated. Nothing syncs on its own:
                 // the first run starts when the user asks for it. An automatic
@@ -362,6 +363,25 @@ fun EmbersApp(
                         )
                     }
                 }
+            }
+            if (hiddenRefresh) {
+                LoginScreen(
+                    hidden = true,
+                    onValidate = validateSession,
+                    onCaptured = {
+                        hiddenRefresh = false
+                        syncViewModel.resumeAfterAutoRefresh()
+                    },
+                    onNeedsUserInput = {
+                        hiddenRefresh = false
+                        autoRefreshLogin = true
+                        showLogin = true
+                    },
+                    onClose = {
+                        hiddenRefresh = false
+                        syncViewModel.cancelAutoRefresh()
+                    },
+                )
             }
         }
 

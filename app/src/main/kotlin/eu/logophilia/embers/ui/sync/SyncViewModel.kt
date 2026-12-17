@@ -76,6 +76,7 @@ class SyncViewModel(
     private var syncJob: Job? = null
     private var archiveImportJob: Job? = null
     private var claimRefreshAttempted = false
+    private var autoRefreshPending = false
 
     init {
         // Replay any archived estimates the database is missing even when the
@@ -136,7 +137,7 @@ class SyncViewModel(
         }
 
     fun sync() {
-        if (syncJob?.isActive == true) return
+        if (syncJob?.isActive == true || autoRefreshPending) return
         // The Sync screen shows why the button is disabled; nothing to report.
         if (!networkGate.isUnmetered()) return
         if (BuildConfig.DEBUG) traceWebViewJarDiff()
@@ -146,14 +147,20 @@ class SyncViewModel(
 
     /** Continues the interrupted manual sync after the automatic WebView refresh. */
     fun resumeAfterAutoRefresh() {
+        autoRefreshPending = false
         if (syncJob?.isActive == true) return
-        if (!networkGate.isUnmetered()) return
+        if (!networkGate.isUnmetered()) {
+            _syncing.value = false
+            return
+        }
         launchSync()
     }
 
     /** The user closed the automatic refresh screen before it captured a session. */
     fun cancelAutoRefresh() {
+        autoRefreshPending = false
         _autoRefreshRequested.value = false
+        _syncing.value = false
         cookieStore.markReconnectNeeded()
         _message.value = SyncMessage.Failed(KdpException.SessionExpired)
     }
@@ -189,6 +196,7 @@ class SyncViewModel(
                             // The WebView jar can complete the claim without a
                             // password; let the UI open it and auto-capture.
                             claimRefreshAttempted = true
+                            autoRefreshPending = true
                             SessionTrace.log("claim hop detected; refreshing session in WebView")
                             _autoRefreshRequested.value = true
                         } else {
@@ -210,7 +218,7 @@ class SyncViewModel(
             } catch (error: Exception) {
                 _message.value = SyncMessage.Failed(null)
             } finally {
-                _syncing.value = false
+                if (!autoRefreshPending) _syncing.value = false
             }
         }
     }
@@ -220,6 +228,7 @@ class SyncViewModel(
         syncJob = null
         _autoRefreshRequested.value = false
         claimRefreshAttempted = false
+        autoRefreshPending = false
         clearSession()
         _message.value = null
         _syncing.value = false

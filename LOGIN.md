@@ -684,13 +684,13 @@ turned the original POST into a GET on the claim hop, and the HTML claim page
 cannot be completed by the HTTP client (even with `www.amazon.com` cookies).
 `KdpClient` closes that response and retries the original report POST once; if
 the second attempt still ends in the claim challenge, it throws
-`KdpException.ClaimRequired`. `SyncViewModel` then opens `LoginScreen` in
-automatic-refresh mode once: a progress overlay covers a WebView loading
-`/reports/orders` with the persistent cookie jar; when the reports page loads,
-the session is captured, validated and the original manual sync resumes. If the
-WebView lands on a real sign-in page (or the refresh times out), the normal
-login UI is revealed for user input; if the claim survives the refresh or the
-user cancels, the session falls back to **Reconnect**. The POST retry remains
+`KdpException.ClaimRequired`. `SyncViewModel` then runs one hidden 1 dp WebView
+(`LoginScreen(hidden = true)`) loading `/reports/orders` with the persistent
+cookie jar while the normal Sync screen stays visible. When the reports page
+loads, the session is captured, validated and the original manual sync resumes.
+If the WebView lands on a real sign-in page, times out, or validation fails, the
+normal login UI is shown for user input; if the claim survives the refresh or
+the user cancels, the session falls back to **Reconnect**. The POST retry remains
 bounded to one per report download.
 
 ---
@@ -808,11 +808,11 @@ This distinction is the core of the minimum fix.
 
 The report POST ends on `www.amazon.com/ax/claim` when the stored session cannot
 be claimed. The HTTP client retries the report POST once, then raises
-`ClaimRequired` rather than `SessionExpired`; the UI refreshes the session
-through the existing WebView jar automatically and resumes the sync. Only if
-that refresh does not produce a usable capture (a real sign-in page, timeout or
-a surviving claim bounce) does the app fall back to `SessionExpired` /
-Reconnect. Any other HTML page remains `UnexpectedPage`.
+`ClaimRequired` rather than `SessionExpired`; the UI runs a hidden 1 dp WebView
+with the existing jar to refresh the session automatically and resumes the
+sync. Only if that WebView lands on a real sign-in page, times out, fails to
+validate, or the claim survives does the normal Login/Reconnect UI appear. Any
+other HTML page remains `UnexpectedPage`.
 
 `UnexpectedPage` is a new exception in 0.0.3. It maps to:
 
@@ -821,8 +821,8 @@ Reconnect. Any other HTML page remains `UnexpectedPage`.
 ### 10.3 How the UI reacts
 
 `SyncViewModel.sync()` catches `KdpException`. A `ClaimRequired` error first
-requests one automatic WebView refresh (`autoRefreshRequested`) and resumes the
-sync after the capture validates; a second claim bounce or a real
+requests one hidden automatic WebView refresh (`autoRefreshRequested`) and
+resumes the sync after the capture validates; a second claim bounce or a real
 `SessionExpired` sets `needsReconnect`:
 
 ```kotlin
@@ -1415,15 +1415,18 @@ adb shell am start -n eu.logophilia.embers/.MainActivity
   the POST retry could not complete it. Reverted the cookie allow-list to the
   two API hosts only.
 - `KdpException.ClaimRequired` now distinguishes a report-request claim bounce
-  from a real expiry. `SyncViewModel` requests one automatic `LoginScreen`
-  refresh: a spinner covers a WebView that loads `/reports/orders` with the
-  persistent cookie jar, captures and validates the session, then resumes the
-  original manual sync. A non-reports page reveals the normal login UI; a
-  cancelled refresh or a claim that survives falls back to Reconnect.
+  from a real expiry. `SyncViewModel` requests one automatic refresh; the
+  WebView runs hidden at 1 dp while the Sync screen stays visible, loads
+  `/reports/orders` with the persistent cookie jar, captures and validates the
+  session, then resumes the original manual sync. A non-reports page, timeout or
+  validation failure reveals the normal login UI; a cancelled refresh or a
+  claim that survives falls back to Reconnect.
 - Live-verified on the Android 10 emulator at 00:24: real claim hop
-  (`/ax/claim`) -> spinner/WebView auto-refresh -> capture validation ok ->
-  report POST 200 -> sync complete, with no Reconnect. Version remains
-  `0.0.4 (4)`; no new release was cut.
+  (`/ax/claim`) -> automatic WebView refresh -> capture validation ok ->
+  report POST 200 -> sync complete, with no Reconnect. The hidden 1 dp variant
+  was verified with a forced claim path at 00:31: UI stayed on the Sync screen
+  at 0.6 s and 2.6 s while the WebView captured/validated in the background and
+  the sync completed. Version remains `0.0.4 (4)`; no new release was cut.
 
 ### 17.6 Version naming
 
