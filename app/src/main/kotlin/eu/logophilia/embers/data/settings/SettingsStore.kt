@@ -104,6 +104,12 @@ class SettingsStore(context: Context) {
         update { it.copy(everOrder = normaliseEverOrder(order)) }
     }
 
+    /** Restores the first-install settings and removes the stored preferences. */
+    fun reset() {
+        prefs.edit().clear().commit()
+        _settings.value = AppSettings()
+    }
+
     private fun update(transform: (AppSettings) -> AppSettings) {
         val next = transform(_settings.value)
         if (next == _settings.value) return

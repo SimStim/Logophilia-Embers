@@ -42,7 +42,11 @@ complete history.
 - The only credential is Amazon's post-login **session cookie**, encrypted with a
   device-bound Android Keystore key. The password is only ever typed into
   Amazon's own page inside the app's WebView. The full sign-in and session
-  lifecycle is documented in `LOGIN.md`.
+  lifecycle is documented in `LOGIN.md`. Holding the top-bar wordmark/short name
+  for five seconds opens a hidden **Reset app** confirmation: after confirmation
+  it waits for any running sync to finish, then clears the database, archived
+  downloads, covers, settings, session, WebView cookies/storage and the Keystore
+  key, and opens a fresh app task. A normal tap on the wordmark still opens About.
 - Manual sync only; the control is rate-limited after a successful run (1 minute
   during active development; 10 minutes in production), and nothing syncs on
   its own when the app opens or after
@@ -207,10 +211,11 @@ royalty estimate yet, the pies stay hidden and a line under the view toggle says
 so; the next sync asks again rather than showing an invented zero. A grabber at
 the top-right of every
 card lets you drag it into a new order, which is remembered across launches.
-Log shows the daily document; tap an orders or KENP badge to
-expand it into paid orders, free orders and KENP reads, and tap anywhere else to
-put the card away. The gear opens Settings, where the theme and the startup view
-can be changed.
+Log shows the daily document; the compact "How entries read" line above it opens
+a popover explaining the badges, and tapping an orders or KENP badge expands it
+into paid orders, free orders and KENP reads; tapping anywhere else or the
+popover itself puts it away. The gear opens Settings, where the theme and the
+startup view can be changed.
 
 The first tap on the tick before Amazon finishes signing in shows a short hint;
 the capture also happens automatically when the reports page loads.

@@ -68,15 +68,13 @@
     <string name="home_royalty_total_note">Royalty totals are in the account\'s base currency (%1$s).</string>
 
     <!-- ==================================================== Empty log ===== -->
-    <string name="empty_title">Your log starts here</string>
-    <string name="empty_body">Connect your KDP account to pull daily orders and KENP pages. Everything stays on this device.</string>
+    <string name="empty_title">No log entries yet</string>
+    <string name="empty_body">Tap the sync icon at the top of the screen to open the Sync page and connect your Amazon KDP account.</string>
     <string name="empty_action">Connect KDP</string>
-    <string name="empty_note">Your Amazon password is never stored — only the session cookie.</string>
 
     <string name="empty_title_connected">No KDP activity yet</string>
-    <string name="empty_body_connected">This Amazon account has no KDP activity in the synced range. If you expected books, check that you signed in with the account you publish under.</string>
+    <string name="empty_body_connected">Tap the sync icon at the top of the screen to open the Sync page and import your KDP reports.</string>
     <string name="empty_action_sync">Open Sync</string>
-    <string name="empty_note_connected">Only the session cookie is stored. Sales data stays on this device.</string>
 
     <!-- ========================================================= Legend ===== -->
     <string name="legend_title">How entries read</string>
@@ -154,6 +152,16 @@
     <string name="sync_exit_finished_detail">Sync has finished. You can exit the app or return to it.</string>
     <string name="sync_exit_confirm">Exit app</string>
     <string name="sync_exit_return">Return to app</string>
+
+    <!-- Hidden reset (5-second hold on the top-bar wordmark). -->
+    <string name="reset_title">Reset app?</string>
+    <string name="reset_detail">This permanently deletes all sales data, archived downloads, covers, settings and the Amazon sign-in from this device. The next Connect KDP will start with a fresh sign-in and full sync.</string>
+    <string name="reset_wait_note">If a sync is running, it will be allowed to finish before anything is cleared.</string>
+    <string name="reset_confirm">Reset app</string>
+    <string name="reset_progress_title">Resetting app</string>
+    <string name="reset_progress_detail">Waiting for any running sync to finish, then clearing local data and signing out…</string>
+    <string name="reset_failed_title">Reset did not finish</string>
+    <string name="reset_failed_detail">Something interrupted the reset. Your data may be partially cleared; try the reset again.</string>
 
     <string name="sync_connected">Connected</string>
     <string name="sync_connected_detail">Session saved on this device</string>

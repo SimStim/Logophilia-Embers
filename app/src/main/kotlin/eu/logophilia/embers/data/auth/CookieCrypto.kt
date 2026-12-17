@@ -41,6 +41,14 @@ internal object CookieCrypto {
         String(cipher.doFinal(ciphertext), Charsets.UTF_8)
     }.getOrNull()
 
+    /** Removes the device-bound key as part of a full app reset. */
+    fun deleteKey() {
+        runCatching {
+            val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            if (keyStore.containsAlias(KEY_ALIAS)) keyStore.deleteEntry(KEY_ALIAS)
+        }
+    }
+
     private fun key(): SecretKey {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)

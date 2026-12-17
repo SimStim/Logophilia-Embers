@@ -121,9 +121,9 @@ class CookieStore(context: Context) {
     @Synchronized
     fun clear() {
         headers.clear()
-        prefs.edit().remove(KEY).commit()
+        prefs.edit().clear().commit()
         _connected.value = false
-        setNeedsReconnect(false)
+        _needsReconnect.value = false
         SessionTrace.log("cookies cleared")
     }
 

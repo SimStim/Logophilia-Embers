@@ -10,7 +10,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,20 +32,33 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import eu.logophilia.embers.EmbersApplication
 import eu.logophilia.embers.R
 import eu.logophilia.embers.data.EmbersRepository
 import eu.logophilia.embers.data.auth.CookieStore
@@ -76,6 +90,9 @@ import eu.logophilia.embers.ui.sync.SyncViewModel
 import eu.logophilia.embers.ui.sync.cooldownActive
 import eu.logophilia.embers.ui.sync.syncIndicatorState
 import eu.logophilia.embers.ui.theme.LocalEmbersDarkTheme
+import kotlinx.coroutines.withTimeoutOrNull
+
+private const val RESET_HOLD_MS = 5_000L
 
 private enum class EmbersSection(val labelRes: Int, val iconRes: Int) {
     Day(R.string.tab_day, R.drawable.ic_tab_day),
@@ -109,8 +126,19 @@ fun EmbersApp(
     var showLogin by rememberSaveable { mutableStateOf(false) }
     var showAbout by rememberSaveable { mutableStateOf(false) }
     var showExitSyncDialog by rememberSaveable { mutableStateOf(false) }
+    var showResetDialog by rememberSaveable { mutableStateOf(false) }
+    var resetInProgress by rememberSaveable { mutableStateOf(false) }
+    var resetFailed by rememberSaveable { mutableStateOf(false) }
     var section by rememberSaveable {
         mutableStateOf(settings.defaultView.section())
+    }
+    // The Log legend popover is hoisted here so a press on any app chrome (top
+    // bar, bottom bar) dismisses it while still reaching the control tapped.
+    var logLegendOpen by remember { mutableStateOf(false) }
+    var logLegendAnchorBounds by remember { mutableStateOf<IntRect?>(null) }
+    val appCoordinates = remember { AppWindowCoordinates() }
+    LaunchedEffect(section) {
+        if (section != EmbersSection.Logs) logLegendOpen = false
     }
     // Hoisted out of HomeScreen so switching tabs does not reset the view.
     var homeVisual by rememberSaveable {
@@ -193,90 +221,151 @@ fun EmbersApp(
         BackHandler(enabled = syncing && !showExitSyncDialog) {
             showExitSyncDialog = true
         }
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            topBar = {
-                EmbersTopBar(
-                    darkTheme = darkTheme,
-                    syncIndicator = syncIndicator,
-                    onSync = {
-                        // The control replaces the bottom-bar Sync destination:
-                        // every tap only opens the Sync page. Starting a run is
-                        // the explicit Sync now button on that page.
-                        section = EmbersSection.Sync
-                    },
-                    onToggleTheme = {
-                        settingsStore.setTheme(
-                            if (darkTheme) ThemeMode.LIGHT else ThemeMode.DARK,
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { appCoordinates.value = it }
+                // Observe every press before children handle it, but never
+                // consume: tapping any app chrome or content outside the
+                // legend line closes its popover and still performs the tap's
+                // own action. Taps on the popover itself are handled by the
+                // popup's own surface.
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (event.type != PointerEventType.Press) continue
+                            if (!logLegendOpen) continue
+                            val position = event.changes.firstOrNull()?.position ?: continue
+                            val windowPosition =
+                                appCoordinates.value?.localToWindow(position) ?: continue
+                            val bounds = logLegendAnchorBounds
+                            val onAnchor = bounds != null &&
+                                windowPosition.x >= bounds.left &&
+                                windowPosition.x <= bounds.right &&
+                                windowPosition.y >= bounds.top &&
+                                windowPosition.y <= bounds.bottom
+                            if (!onAnchor) logLegendOpen = false
+                        }
+                    }
+                },
+        ) {
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
+                topBar = {
+                    EmbersTopBar(
+                        darkTheme = darkTheme,
+                        syncIndicator = syncIndicator,
+                        onSync = {
+                            // The control replaces the bottom-bar Sync destination:
+                            // every tap only opens the Sync page. Starting a run is
+                            // the explicit Sync now button on that page.
+                            section = EmbersSection.Sync
+                        },
+                        onToggleTheme = {
+                            settingsStore.setTheme(
+                                if (darkTheme) ThemeMode.LIGHT else ThemeMode.DARK,
+                            )
+                        },
+                        onOpenAbout = { showAbout = true },
+                        onOpenSettings = { section = EmbersSection.Settings },
+                        onResetRequest = {
+                            if (!resetInProgress) {
+                                resetFailed = false
+                                showResetDialog = true
+                            }
+                        },
+                    )
+                },
+                bottomBar = {
+                    EmbersNavigationBar(
+                        selected = section,
+                        onSelect = { section = it },
+                    )
+                },
+            ) { innerPadding ->
+                Box(modifier = Modifier.padding(innerPadding)) {
+                    when (section) {
+                        EmbersSection.Day -> DayScreen(state = dayState)
+
+                        EmbersSection.Ever -> EverScreen(
+                            state = everState,
+                            visualSelected = everVisual,
+                            onVisualSelectedChange = { everVisual = it },
+                            order = settings.everOrder,
+                            onOrderChange = settingsStore::setEverOrder,
                         )
-                    },
-                    onOpenAbout = { showAbout = true },
-                    onOpenSettings = { section = EmbersSection.Settings },
-                )
-            },
-            bottomBar = {
-                EmbersNavigationBar(
-                    selected = section,
-                    onSelect = { section = it },
-                )
-            },
-        ) { innerPadding ->
-            Box(modifier = Modifier.padding(innerPadding)) {
-                when (section) {
-                    EmbersSection.Day -> DayScreen(state = dayState)
 
-                    EmbersSection.Ever -> EverScreen(
-                        state = everState,
-                        visualSelected = everVisual,
-                        onVisualSelectedChange = { everVisual = it },
-                        order = settings.everOrder,
-                        onOrderChange = settingsStore::setEverOrder,
-                    )
+                        EmbersSection.Month -> HomeScreen(
+                            state = homeState,
+                            connected = connected,
+                            visualSelected = homeVisual,
+                            onVisualSelectedChange = { homeVisual = it },
+                            projectedSelected = homeProjected,
+                            onProjectedSelectedChange = { homeProjected = it },
+                            visualOrder = settings.visualOrder,
+                            onVisualOrderChange = settingsStore::setVisualOrder,
+                        )
 
-                    EmbersSection.Month -> HomeScreen(
-                        state = homeState,
-                        connected = connected,
-                        visualSelected = homeVisual,
-                        onVisualSelectedChange = { homeVisual = it },
-                        projectedSelected = homeProjected,
-                        onProjectedSelectedChange = { homeProjected = it },
-                        visualOrder = settings.visualOrder,
-                        onVisualOrderChange = settingsStore::setVisualOrder,
-                    )
+                        EmbersSection.Logs -> LogScreen(
+                            state = logState,
+                            connected = connected,
+                            legendOpen = logLegendOpen,
+                            onLegendOpenChange = { logLegendOpen = it },
+                            onLegendBounds = { logLegendAnchorBounds = it },
+                            onOpenSync = { section = EmbersSection.Sync },
+                            onSelectMonth = logViewModel::selectMonth,
+                            onLoadOlder = logViewModel::loadOlder,
+                        )
 
-                    EmbersSection.Logs -> LogScreen(
-                        state = logState,
-                        connected = connected,
-                        onConnect = { showLogin = true },
-                        onOpenSync = { section = EmbersSection.Sync },
-                        onSelectMonth = logViewModel::selectMonth,
-                        onLoadOlder = logViewModel::loadOlder,
-                    )
+                        EmbersSection.Sync -> SyncScreen(
+                            state = syncScreenState,
+                            progress = progress,
+                            message = message,
+                            networkStatus = networkStatus,
+                            lastSyncAt = syncState?.lastSyncAt,
+                            nextSyncAt = nextSync,
+                            sessionExpired = needsReconnect,
+                            onConnect = { showLogin = true },
+                            onSync = syncViewModel::sync,
+                            onSignOut = syncViewModel::signOut,
+                        )
 
-                    EmbersSection.Sync -> SyncScreen(
-                        state = syncScreenState,
-                        progress = progress,
-                        message = message,
-                        networkStatus = networkStatus,
-                        lastSyncAt = syncState?.lastSyncAt,
-                        nextSyncAt = nextSync,
-                        sessionExpired = needsReconnect,
-                        onConnect = { showLogin = true },
-                        onSync = syncViewModel::sync,
-                        onSignOut = syncViewModel::signOut,
-                    )
-
-                    EmbersSection.Settings -> SettingsScreen(
-                        settings = settings,
-                        onThemeChange = settingsStore::setTheme,
-                        onDefaultViewChange = settingsStore::setDefaultView,
-                    )
+                        EmbersSection.Settings -> SettingsScreen(
+                            settings = settings,
+                            onThemeChange = settingsStore::setTheme,
+                            onDefaultViewChange = settingsStore::setDefaultView,
+                        )
+                    }
                 }
             }
         }
 
         if (showAbout) {
             AboutDialog(onDismiss = { showAbout = false })
+        }
+        if (showResetDialog) {
+            ResetDialog(
+                inProgress = resetInProgress,
+                failed = resetFailed,
+                onDismiss = {
+                    if (!resetInProgress) {
+                        showResetDialog = false
+                        resetFailed = false
+                    }
+                },
+                onConfirm = {
+                    resetInProgress = true
+                    resetFailed = false
+                    (context.applicationContext as EmbersApplication).requestFactoryReset(
+                        waitForIdle = { syncViewModel.awaitIdleForReset() },
+                        onFailure = {
+                            resetInProgress = false
+                            resetFailed = true
+                        },
+                    )
+                },
+            )
         }
         if (showExitSyncDialog) {
             SyncExitDialog(
@@ -297,6 +386,11 @@ private fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
+/** Plain holder so the root's layout coordinates never trigger recomposition. */
+private class AppWindowCoordinates {
+    var value: LayoutCoordinates? = null
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EmbersTopBar(
@@ -306,17 +400,67 @@ private fun EmbersTopBar(
     onToggleTheme: () -> Unit,
     onOpenAbout: () -> Unit,
     onOpenSettings: () -> Unit,
+    onResetRequest: () -> Unit,
 ) {
     val tagline = stringResource(R.string.app_tagline)
+    val aboutLabel = stringResource(R.string.settings_about)
     TopAppBar(
         title = {
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable(
-                        onClickLabel = stringResource(R.string.settings_about),
-                        onClick = onOpenAbout,
-                    )
+                    .semantics {
+                        role = Role.Button
+                        onClick(label = aboutLabel) {
+                            onOpenAbout()
+                            true
+                        }
+                    }
+                    .pointerInput(onOpenAbout, onResetRequest) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown()
+                            down.consume()
+                            var released = false
+                            var cancelled = false
+                            val finished = withTimeoutOrNull(RESET_HOLD_MS) {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id }
+                                    if (change == null) {
+                                        cancelled = true
+                                        break
+                                    }
+                                    val moved = (change.position - down.position)
+                                        .getDistance() > viewConfiguration.touchSlop
+                                    if (moved) {
+                                        cancelled = true
+                                        break
+                                    }
+                                    if (!change.pressed) {
+                                        released = true
+                                        change.consume()
+                                        break
+                                    }
+                                }
+                            }
+                            if (finished == null) {
+                                // Held for five seconds: open the modal while
+                                // the finger is still down, then drain the
+                                // remaining pointer events so releasing does not
+                                // open About or fall through to the dialog.
+                                onResetRequest()
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes
+                                        .firstOrNull { it.id == down.id } ?: break
+                                    change.consume()
+                                    if (!change.pressed) break
+                                }
+                            } else if (released && !cancelled) {
+                                onOpenAbout()
+                            }
+                        }
+                    }
                     .padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),

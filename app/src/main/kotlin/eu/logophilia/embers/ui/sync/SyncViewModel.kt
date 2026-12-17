@@ -68,13 +68,14 @@ class SyncViewModel(
     val needsReconnect: StateFlow<Boolean> = cookieStore.needsReconnect
 
     private var syncJob: Job? = null
+    private var archiveImportJob: Job? = null
 
     init {
         // Replay any archived estimates the database is missing even when the
         // account is logged out: this is local, and it is how a test install or
         // a rebuilt database is seeded. Nothing else runs on open: syncs only
         // start when the user asks for one.
-        viewModelScope.launch {
+        archiveImportJob = viewModelScope.launch {
             try {
                 engine.importArchivedEstimates()
             } catch (cancelled: CancellationException) {
@@ -83,6 +84,15 @@ class SyncViewModel(
                 // An unreadable archive must not stop the screens from opening.
             }
         }
+    }
+
+    /**
+     * Waits for any in-flight archive replay or sync to finish before the
+     * hidden reset clears the stores, without cancelling the run.
+     */
+    suspend fun awaitIdleForReset() {
+        archiveImportJob?.join()
+        syncJob?.join()
     }
 
     /**

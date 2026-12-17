@@ -1401,7 +1401,7 @@ in `LOGIN.md`. This section is the short version and must not contradict it.
 
 ### 6.1 WebView
 
-- Compose `LoginScreen` hosting a `WebView`, opened from the Sync page or the empty log.
+- Compose `LoginScreen` hosting a `WebView`, opened from the Sync page.
 - `javaScriptEnabled`, `domStorageEnabled` on; file and content access off; mixed
   content never allowed; popups disabled.
 - No password/form autofill touching: the app never reads the fields.
@@ -1510,6 +1510,15 @@ summary) is not a bottom-bar destination: the top-bar sync control only opens
 it; the Sync now button starts a run.
 
 About lives in a modal opened by tapping the wordmark/name in the top bar.
+Holding that wordmark/name for five seconds opens the hidden reset confirmation
+instead; a short tap still opens About. The reset modal explains that all sales
+data, archives, covers, settings and the Amazon sign-in are permanently deleted,
+and that a running sync is allowed to finish first. On confirmation the app
+waits for any running sync and archive replay, clears the Room tables, all
+private files and cache, resets settings, clears the cookie store and Keystore
+key, clears WebView cookies/storage, drops the in-memory cover cache, and opens
+a fresh `MainActivity` task; cancel or tapping outside closes the modal without
+changing anything.
 
 ### 7.2 The Log screen (milestone deliverable)
 
@@ -1556,10 +1565,20 @@ About lives in a modal opened by tapping the wordmark/name in the top bar.
     another row's badge replaces it.
   - Rows are ordered by combined units, then KENP pages, descending.
 - Days with no activity are simply absent (never a "no data" error row).
-- Empty state: the wordmark card ("Your log starts here"), a "How entries read" legend
-  card, and the privacy note.
-- The list ends with the privacy note. Sync timing lives on the Sync page; there is no
-  "updated at" footer.
+- Empty state: a simple card saying there are no log entries yet, telling the user
+  to tap the top-bar Sync icon to open the Sync page and connect KDP (or import
+  reports when connected), with an **Open Sync** navigation button, plus the
+  privacy note. There is no wordmark, no Connect KDP button and no legend here.
+- Non-empty list: starts with a single compact **How entries read** line (an
+  information glyph followed by the label, no card) above the day cards. Tapping
+  it opens a non-focusable popover with the legend content: sample title, the
+  orders/KENP badges, and the explanation. Only one popover is open at a time.
+  Tapping the line toggles it; any other tap anywhere in the app window (top bar,
+  bottom bar, list or the popover itself), scrolling or a month change closes it.
+  The app-root press observer closes it without consuming the tap, so a control
+  tapped while it was open still performs its action. The list ends with the
+  privacy note. Sync timing lives on the Sync page; there is no "updated at"
+  footer.
 - Pull-to-refresh is not planned; the Sync page is the only way to refresh.
 - No charts and no totals clutter in the log; the Month tab carries the monthly tables.
 
@@ -3393,3 +3412,78 @@ context does not have to rediscover them.
   Science Fiction 2024` (February 7, 2025 / August 16, 2025), switching to the
   2025 card, and closing by tapping the switch padding. Unit tests, lint and
   debug build pass.
+
+**Hidden app reset (2026-12-16)**
+
+- Replaced the top-bar wordmark/name clickable with a small pointer gesture +
+  accessibility `onClick`: a short tap still opens About, while holding for five
+  seconds opens `ResetDialog` immediately while the finger is still down (the
+  remaining pointer events are drained/consumed so the release does not open
+  About or dismiss the modal). The modal explains the permanent
+  deletion of sales data, archives, covers, settings and the Amazon session,
+  notes that a running sync will be allowed to finish, and offers Reset app /
+  Cancel; confirmation switches to a non-dismissible progress state.
+- `EmbersApplication.requestFactoryReset` runs in an application coroutine: it
+  joins `SyncViewModel`'s startup archive replay and active sync job (without
+  cancelling), calls `EmbersDatabase.clearAllTables()`, deletes all children of
+  `filesDir`/`cacheDir` (including `kdp/` archives and `covers/`), resets
+  `SettingsStore` and `CookieStore`, deletes the `embers.session.v1` Keystore
+  key, clears WebView cookies/storage (awaiting `removeAllCookies` + flush) and
+  evicts the cover memory cache, then starts a fresh `MainActivity` with
+  `NEW_TASK | CLEAR_TASK`.
+- Unit tests, lint and debug build pass. Emulator check: short tap opened About;
+  a 5.5 s hold opened the reset modal with the full copy; Cancel closed it and
+  left the data/session untouched. The confirmed reset itself was not fired on
+  the shared emulator because it would delete the preserved test session/data.
+
+**Log empty state and filled legend (2026-12-16)**
+
+- Removed the old wordmark card (large logo with no app name), its duplicate
+  **Connect KDP** button, and the badge legend from the empty Log. The empty
+  state is now one small card: "No log entries yet", a sentence pointing to the
+  top-bar Sync icon to open the Sync page and connect KDP, an **Open Sync**
+  navigation button, and the privacy note. Authentication/connection stays only
+  on the Sync page (`LoginScreen` is no longer opened from Log).
+- Moved the **How entries read** legend card to the top of a filled Log's lazy
+  list (above the day cards), so it is available whenever entries exist.
+  `LogScreen` no longer takes `onConnect`; the `connected` flag remains only to
+  choose the connected-empty copy, and previews were updated.
+- Verified on the reset emulator: empty Log showed the new card/Open Sync button
+  and no legend or Connect KDP button; Open Sync navigated to the Sync page.
+  After restoring the pre-reset backup, the filled Log opened with the legend
+  card above the day cards and all data intact. Unit tests, lint and debug build
+  pass.
+
+**Log legend as a compact popover (2026-12-16)**
+
+- Replaced the full **How entries read** card at the top of the filled Log with
+  a single 48 dp tap line: an outlined information (`i`) icon followed by the
+  label in the primary colour, without a card. Tapping it opens a compact
+  non-focusable popover (same surface, shadow and border as the other Log
+  popovers) containing the old card's content: heading, sample title, `0+5` /
+  `327` badges, and explanation.
+- Added `ic_info.xml` (Material Symbols outlined `info`). The legend popover is
+  part of the Log's single-open-popover state: opening a chip or BSR popover
+  closes it; tapping the line toggles it; scrolling or a month change closes it.
+  Its position provider opens below the line and falls back above, clamped inside
+  the window.
+- Verified on the emulator (light theme): the line replaced the card, tapping
+  opened the popover with all four content pieces, tapping the line again closed
+  it, an outside tap in the Log content closed it, and scrolling closed it. Unit
+  tests, lint and debug build pass.
+
+**Log legend dismisses on any tap (2026-12-16)**
+
+- Hoisted `legendOpen` and the line's window bounds to `EmbersApp` and added an
+  app-root `PointerEventPass.Initial` observer around the `Scaffold`. When the
+  legend is open, any press except one on the line itself sets `legendOpen =
+  false` without consuming the event: top-bar and bottom-bar controls still
+  perform their action (theme toggle, Settings, About, tab navigation) on the
+  same tap. The popup surface also observes taps (`detectTapGestures`) to close
+  when the popover itself is tapped. The popup stays non-focusable.
+- Verified on the emulator with screenshot comparisons: tap inside popover, top
+  bar blank, top-bar theme toggle, Settings, wordmark/About, bottom-bar Day,
+  and the line itself all close the popover; theme toggle, Settings, About and
+  Day navigation still completed on that same tap. The chip/BSR popover switch
+  and scroll dismissal still work. Unit tests, lint and debug build pass; light
+  theme and Log top state restored afterward.

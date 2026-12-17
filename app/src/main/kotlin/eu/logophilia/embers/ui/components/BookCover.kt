@@ -209,6 +209,10 @@ private object CoverCache {
 
     fun get(asin: String): ImageBitmap? = cache.get(asin)
 
+    fun clear() {
+        cache.evictAll()
+    }
+
     suspend fun load(context: Context, asin: String): ImageBitmap? = withContext(Dispatchers.IO) {
         cache.get(asin)?.let { return@withContext it }
 
@@ -217,4 +221,8 @@ private object CoverCache {
 
         BitmapFactory.decodeFile(file.path)?.asImageBitmap()?.also { cache.put(asin, it) }
     }
+}
+
+internal fun clearCoverCache() {
+    CoverCache.clear()
 }

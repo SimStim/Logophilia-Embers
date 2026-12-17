@@ -1,7 +1,9 @@
 package eu.logophilia.embers.ui.log
 
 import android.text.format.DateFormat
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,20 +12,25 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -38,14 +45,22 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import eu.logophilia.embers.R
 import eu.logophilia.embers.ui.components.KenpChip
 import eu.logophilia.embers.ui.components.OrdersChip
@@ -53,7 +68,6 @@ import eu.logophilia.embers.ui.components.RowDivider
 import eu.logophilia.embers.ui.components.TitleActivity
 import eu.logophilia.embers.ui.components.TitleActivityRow
 import eu.logophilia.embers.ui.theme.EmbersTheme
-import eu.logophilia.embers.ui.theme.LocalEmbersDarkTheme
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -62,10 +76,12 @@ import java.time.format.DateTimeFormatter
 fun LogScreen(
     state: LogUiState,
     connected: Boolean,
-    onConnect: () -> Unit,
     onOpenSync: () -> Unit,
     onSelectMonth: (YearMonth) -> Unit,
     onLoadOlder: () -> Unit,
+    legendOpen: Boolean = false,
+    onLegendOpenChange: (Boolean) -> Unit = {},
+    onLegendBounds: (IntRect) -> Unit = {},
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val monthFormatter = remember(locale) {
@@ -122,6 +138,10 @@ fun LogScreen(
         openBsrAnchorBounds = null
     }
 
+    fun closeLegend() {
+        onLegendOpenChange(false)
+    }
+
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress }
             .collect { scrolling ->
@@ -129,12 +149,14 @@ fun LogScreen(
                     userScrolled = true
                     closeDetails()
                     closeBsr()
+                    closeLegend()
                 }
             }
     }
     LaunchedEffect(state.selectedMonth) {
         closeDetails()
         closeBsr()
+        closeLegend()
     }
 
     // The "older month" footer sits just above the privacy note; when it comes
@@ -207,7 +229,6 @@ fun LogScreen(
                 state.isEmpty -> EmptyLog(
                     modifier = Modifier.fillMaxSize(),
                     connected = connected,
-                    onConnect = onConnect,
                     onOpenSync = onOpenSync,
                 )
 
@@ -222,6 +243,18 @@ fun LogScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
+                    item {
+                        LegendLine(
+                            open = legendOpen,
+                            onToggle = {
+                                closeDetails()
+                                closeBsr()
+                                onLegendOpenChange(!legendOpen)
+                            },
+                            onDismiss = { closeLegend() },
+                            onBounds = onLegendBounds,
+                        )
+                    }
                     items(state.days) { day ->
                         DayCard(
                             day = day,
@@ -229,6 +262,7 @@ fun LogScreen(
                             openBsrKey = openBsrKey,
                             onChipClick = { key ->
                                 closeBsr()
+                                closeLegend()
                                 if (openDetailsKey != key) openAnchorBounds = null
                                 openDetailsKey = key
                             },
@@ -237,6 +271,7 @@ fun LogScreen(
                             },
                             onBsrClick = { key, bounds ->
                                 closeDetails()
+                                closeLegend()
                                 openBsrKey = key
                                 openBsrAnchorBounds = bounds
                             },
@@ -337,7 +372,6 @@ private class WindowCoordinates {
 private fun EmptyLog(
     connected: Boolean,
     modifier: Modifier = Modifier,
-    onConnect: () -> Unit,
     onOpenSync: () -> Unit,
 ) {
     Column(
@@ -348,10 +382,8 @@ private fun EmptyLog(
     ) {
         EmptyStateCard(
             connected = connected,
-            onConnect = onConnect,
             onOpenSync = onOpenSync,
         )
-        LegendCard()
         Text(
             text = stringResource(R.string.privacy_note),
             style = MaterialTheme.typography.labelSmall,
@@ -365,7 +397,6 @@ private fun EmptyLog(
 @Composable
 private fun EmptyStateCard(
     connected: Boolean,
-    onConnect: () -> Unit,
     onOpenSync: () -> Unit,
 ) {
     Card(
@@ -378,19 +409,11 @@ private fun EmptyStateCard(
             modifier = Modifier.padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Image(
-                painter = painterResource(
-                    if (LocalEmbersDarkTheme.current) R.drawable.app_logo_dark else R.drawable.app_logo_light,
-                ),
-                contentDescription = stringResource(R.string.app_name_short),
-                modifier = Modifier.size(112.dp),
-            )
-
             Text(
                 text = stringResource(
                     if (connected) R.string.empty_title_connected else R.string.empty_title,
                 ),
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
@@ -398,65 +421,155 @@ private fun EmptyStateCard(
                     if (connected) R.string.empty_body_connected else R.string.empty_body,
                 ),
                 style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurface,
             )
-
-            Spacer(Modifier.height(4.dp))
-
-            Button(onClick = if (connected) onOpenSync else onConnect) {
-                Text(
-                    stringResource(
-                        if (connected) R.string.empty_action_sync else R.string.empty_action,
-                    ),
-                )
+            TextButton(onClick = onOpenSync) {
+                Text(stringResource(R.string.empty_action_sync))
             }
-
-            Text(
-                text = stringResource(
-                    if (connected) R.string.empty_note_connected else R.string.empty_note,
-                ),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
 
 @Composable
-private fun LegendCard() {
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-        ),
+private fun LegendLine(
+    open: Boolean,
+    onToggle: () -> Unit,
+    onDismiss: () -> Unit,
+    onBounds: (IntRect) -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned {
+                val bounds = it.boundsInWindow()
+                onBounds(
+                    IntRect(
+                        left = bounds.left.toInt(),
+                        top = bounds.top.toInt(),
+                        right = bounds.right.toInt(),
+                        bottom = bounds.bottom.toInt(),
+                    ),
+                )
+            },
     ) {
-        Column(
-            modifier = Modifier.padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clickable(onClick = onToggle),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_info),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(6.dp))
             Text(
                 text = stringResource(R.string.legend_title),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-
-            Text(
-                text = stringResource(R.string.legend_sample_title),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OrdersChip(stringResource(R.string.legend_orders))
-                KenpChip(stringResource(R.string.legend_kenp))
-            }
-
-            Text(
-                text = stringResource(R.string.legend_body),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
             )
         }
+        if (open) LegendPopup(onDismiss = onDismiss)
+    }
+}
+
+/**
+ * The old legend card's contents, shown on demand from the compact line so it
+ * no longer occupies a full card above every filled Log. It stays
+ * non-focusable so an outside tap also reaches the control underneath while the
+ * app-root observer closes this popover; tapping the popup itself closes it.
+ */
+@Composable
+private fun LegendPopup(onDismiss: () -> Unit) {
+    val density = LocalDensity.current
+    val positionProvider = remember(density) {
+        LegendPositionProvider(
+            gap = with(density) { 8.dp.roundToPx() },
+            margin = with(density) { 8.dp.roundToPx() },
+        )
+    }
+    val maxWidth = (LocalConfiguration.current.screenWidthDp.dp - 32.dp)
+        .coerceAtMost(360.dp)
+
+    Popup(
+        popupPositionProvider = positionProvider,
+        onDismissRequest = onDismiss,
+        properties = PopupProperties(focusable = false),
+    ) {
+        Surface(
+            modifier = Modifier
+                .widthIn(max = maxWidth)
+                .pointerInput(Unit) {
+                    detectTapGestures { onDismiss() }
+                },
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shadowElevation = 6.dp,
+            border = BorderStroke(
+                width = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+            ),
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.legend_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.legend_sample_title),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OrdersChip(stringResource(R.string.legend_orders))
+                    KenpChip(stringResource(R.string.legend_kenp))
+                }
+                Text(
+                    text = stringResource(R.string.legend_body),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/** Opens just below the legend line, falling back above when space is tight. */
+private class LegendPositionProvider(
+    private val gap: Int,
+    private val margin: Int,
+) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset {
+        val maxX = (windowSize.width - popupContentSize.width - margin).coerceAtLeast(margin)
+        val aligned = when (layoutDirection) {
+            LayoutDirection.Ltr -> anchorBounds.left
+            LayoutDirection.Rtl -> anchorBounds.right - popupContentSize.width
+        }
+        val x = aligned.coerceIn(margin, maxX)
+
+        val maxY = (windowSize.height - popupContentSize.height - margin).coerceAtLeast(margin)
+        val below = anchorBounds.bottom + gap
+        val above = anchorBounds.top - gap - popupContentSize.height
+        val y = when {
+            below <= maxY -> below
+            above >= margin -> above
+            else -> maxY
+        }
+        return IntOffset(x, y)
     }
 }
 
@@ -492,7 +605,6 @@ private fun LogScreenLightPreview() {
         LogScreen(
             state = previewState(),
             connected = true,
-            onConnect = {},
             onOpenSync = {},
             onSelectMonth = {},
             onLoadOlder = {},
@@ -507,7 +619,6 @@ private fun LogScreenDarkPreview() {
         LogScreen(
             state = previewState(),
             connected = true,
-            onConnect = {},
             onOpenSync = {},
             onSelectMonth = {},
             onLoadOlder = {},
@@ -522,7 +633,6 @@ private fun LogScreenEmptyPreview() {
         LogScreen(
             state = LogUiState(loading = false),
             connected = false,
-            onConnect = {},
             onOpenSync = {},
             onSelectMonth = {},
             onLoadOlder = {},
