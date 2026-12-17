@@ -1622,6 +1622,9 @@ comparison of the previous and current calendar months:
   marketplaces and already converted by KDP), followed by one indented line per
   native currency in alphabetical code order (`EUR`, `GBP`, `USD`, …), each with
   its own two amounts and percentage; a currency absent in a month shows `—`.
+  The base-currency Total row uses the same full-width flat
+  `surfaceContainerHighest` highlight as Day (and Ever Detail), with the row
+  content still inset 20 dp so columns stay aligned.
 - The total and its percentage are set in a semi-bold face so the converted figure
   stands out from the per-currency detail. A footnote names the base currency:
   "Royalty totals are in the account's base currency (EUR)." It is omitted only

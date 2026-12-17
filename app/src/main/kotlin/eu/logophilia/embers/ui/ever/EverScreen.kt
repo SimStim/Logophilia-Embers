@@ -1,6 +1,7 @@
 package eu.logophilia.embers.ui.ever
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
@@ -791,40 +792,48 @@ private fun AllTimeCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
+                .padding(vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                text = stringResource(R.string.ever_title),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.ever_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
 
-            RowDivider()
+                RowDivider()
 
-            StatRow(
-                label = stringResource(R.string.home_row_kenp),
-                value = totals.kenp,
-            )
-            RowDivider()
+                StatRow(
+                    label = stringResource(R.string.home_row_kenp),
+                    value = totals.kenp,
+                )
+                RowDivider()
 
-            StatRow(
-                label = stringResource(R.string.home_row_ebooks_paid),
-                value = totals.paidEbooks,
-            )
-            RowDivider()
+                StatRow(
+                    label = stringResource(R.string.home_row_ebooks_paid),
+                    value = totals.paidEbooks,
+                )
+                RowDivider()
 
-            StatRow(
-                label = stringResource(R.string.home_row_ebooks_free),
-                value = totals.freeEbooks,
-            )
-            RowDivider()
+                StatRow(
+                    label = stringResource(R.string.home_row_ebooks_free),
+                    value = totals.freeEbooks,
+                )
+                RowDivider()
+            }
 
             RoyaltySection(totals)
 
             totals.baseCurrency?.let { currency ->
                 Text(
                     text = stringResource(R.string.home_royalty_total_note, currency),
+                    modifier = Modifier.padding(horizontal = 20.dp),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -865,7 +874,10 @@ private fun StatValue(value: Double, modifier: Modifier) {
 @Composable
 private fun RoyaltySection(totals: AllTimeTotals) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -911,7 +923,9 @@ private fun TotalValue(value: Double?, modifier: Modifier) {
 @Composable
 private fun CurrencyRow(code: String?, value: Double?) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

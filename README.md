@@ -23,7 +23,8 @@ complete history.
   account's base currency on a full-width subtle tonal row shade with bold
   totals, with each native currency listed separately beneath
   it; a day whose report has not arrived reads `—`, and a small note names the
-  base currency like the Month card. The three columns always end on today, not on the
+  base currency like the Month card. Month (Detail) and Ever (Detail) use the
+  same full-width tonal shade behind their base-currency Royalties total rows. The three columns always end on today, not on the
   newest stored day. Tapping anywhere in one of the day columns (not just the
   header) selects that day and highlights its header; the card below then lists
   the books active on that selected day in the Log row layout: cover, title with

@@ -1,5 +1,6 @@
 package eu.logophilia.embers.ui.home
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -250,65 +251,79 @@ private fun OverviewCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
+                .padding(vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                text = monthName,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = monthName,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
 
-            HeaderRow(
-                previous = previousMonth.month
-                    .getDisplayName(TextStyle.SHORT, locale)
-                    .uppercase(locale),
-                current = currentMonth.month
-                    .getDisplayName(TextStyle.SHORT, locale)
-                    .uppercase(locale),
-            )
-            RowDivider()
+                HeaderRow(
+                    previous = previousMonth.month
+                        .getDisplayName(TextStyle.SHORT, locale)
+                        .uppercase(locale),
+                    current = currentMonth.month
+                        .getDisplayName(TextStyle.SHORT, locale)
+                        .uppercase(locale),
+                )
+                RowDivider()
 
-            StatRow(
-                label = stringResource(R.string.home_row_kenp),
-                previous = previous?.kenp,
-                current = current?.kenp,
-            )
-            RowDivider()
+                StatRow(
+                    label = stringResource(R.string.home_row_kenp),
+                    previous = previous?.kenp,
+                    current = current?.kenp,
+                )
+                RowDivider()
 
-            StatRow(
-                label = stringResource(R.string.home_row_ebooks_paid),
-                previous = previous?.paidEbooks,
-                current = current?.paidEbooks,
-            )
-            RowDivider()
+                StatRow(
+                    label = stringResource(R.string.home_row_ebooks_paid),
+                    previous = previous?.paidEbooks,
+                    current = current?.paidEbooks,
+                )
+                RowDivider()
 
-            StatRow(
-                label = stringResource(R.string.home_row_ebooks_free),
-                previous = previous?.freeEbooks,
-                current = current?.freeEbooks,
-            )
-            RowDivider()
+                StatRow(
+                    label = stringResource(R.string.home_row_ebooks_free),
+                    previous = previous?.freeEbooks,
+                    current = current?.freeEbooks,
+                )
+                RowDivider()
+            }
 
             RoyaltySection(previous = previous, current = current)
 
-            BinarySwitch(
-                leftLabel = stringResource(R.string.home_view_current),
-                rightLabel = stringResource(R.string.home_view_projected),
-                rightSelected = projectedSelected,
-                onSelect = onProjectedSelectedChange,
-                compact = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                BinarySwitch(
+                    leftLabel = stringResource(R.string.home_view_current),
+                    rightLabel = stringResource(R.string.home_view_projected),
+                    rightSelected = projectedSelected,
+                    onSelect = onProjectedSelectedChange,
+                    compact = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
 
-            if (notes.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    notes.forEach { note ->
-                        Text(
-                            text = note,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                if (notes.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        notes.forEach { note ->
+                            Text(
+                                text = note,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
@@ -430,7 +445,10 @@ private fun RoyaltySection(previous: MonthlyTotals?, current: MonthlyTotals?) {
 @Composable
 private fun TotalRoyaltyRow(previous: Double?, current: Double?) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -469,7 +487,9 @@ private fun TotalValue(value: Double?, modifier: Modifier) {
 @Composable
 private fun CurrencyRow(code: String?, previous: Double?, current: Double?) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
