@@ -37,8 +37,9 @@
   implemented: `www.amazon.com` gets only its exact stored header on
   `www.amazon.com` hops, and a report POST whose redirect chain passed through
   `/ax/claim` is retried once. Pending: overnight physical-device verification
-  after the fix (does Sync succeed without Reconnect?). Evidence is recorded
-  under "Recorded findings" below; do not re-derive it.
+  and an emulator full-cycle debug log after the 0.0.4 release (does Sync
+  succeed without Reconnect, and what do the hop logs show if not?). Evidence
+  is recorded under "Recorded findings" below; do not re-derive it.
 
 - [ ] **Low priority: daily native per-title royalty storage.** The daily
   converted per-title data from `chart/tooltip/titles` is already stored in

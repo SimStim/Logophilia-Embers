@@ -1317,7 +1317,7 @@ adb shell am start -n eu.logophilia.embers/.MainActivity
 - Result: the same repeated-login problem, plus a new way for Author Central
   responses to corrupt KDP cookies.
 
-### 17.3 0.0.3 — A–F login hardening (current work)
+### 17.3 0.0.3 — A–F login hardening
 
 **A — non-destructive expiry**
 
@@ -1384,18 +1384,21 @@ adb shell am start -n eu.logophilia.embers/.MainActivity
 - The product does not promise "never sign in again"; it promises "rarely, and
   without losing data".
 
-**Test-only settings**
+### 17.4 0.0.4 — claim hop and release
 
-- `SyncEngine.MIN_INTERVAL_MS` was restored to the production 10-minute value
-  (`10L * 60L * 1000L`) for the 0.0.3 release.
-- During subsequent active development it is set back to 1 minute
-  (`1L * 60L * 1000L`) per `AGENTS.md`; restore 10 minutes for a release.
-- The debug build was installed over the existing app with data preserved.
+- `www.amazon.com` gets only its exact stored header on `www.amazon.com` hops,
+  and a report POST whose redirect chain passed through `/ax/claim` is retried
+  once; a surviving claim bounce remains `SessionExpired`.
+- Debug-only hop/claim tracing logs metadata and cookie names, never values.
+- For the 0.0.4 release, `SyncEngine.MIN_INTERVAL_MS` is restored to the
+  production 10-minute value (`10L * 60L * 1000L`) and `sync_exit_timeout`
+  matches it. During active development it is set back to 1 minute
+  (`1L * 60L * 1000L`) per `AGENTS.md`.
 
-### 17.4 Version naming
+### 17.5 Version naming
 
 `versionCode` and `versionName` change only when a release is cut, on direct
-instruction. The 0.0.3 release carries version `0.0.3 (3)`.
+instruction. The 0.0.4 release carries version `0.0.4 (4)`.
 
 ---
 

@@ -10,7 +10,7 @@ KDP session; the app ships no personal or sales data.
 
 Status: **milestones 1–6 and the added Month and unmetered-sync milestones are
 complete; 7 is code-complete but the Play/business account is external.** Version is
-`0.0.3 (3)`. The full history was live-verified on
+`0.0.4 (4)`. The full history was live-verified on
 2026-12-14; the first sync walks backwards for general distribution. Month carries
 the two monthly-stat tables (current and projected), Day compares the last three
 days, and the log is the daily document.
@@ -3520,3 +3520,20 @@ context does not have to rediscover them.
   detection in redirect chains. Unit tests, lint and debug build pass. The
   overnight physical-device observation after the fix was still pending at the
   time of writing; the debug trace instrumentation remains debug-only.
+
+**Release 0.0.4 (2026-12-16)**
+
+- Cut `versionCode` 4 / `versionName` 0.0.4, minSdk 33, targetSdk 37. Includes
+  everything since 0.0.3: expanded Day with selectable columns, Ever KENP
+  carousel and compact captions, BSR link popovers, top-bar sync opening only
+  the Sync page, the compact Log legend popover with app-wide tap dismissal,
+  the hidden factory reset, claim-hop handling, and the restored production
+  10-minute sync cooldown (`SyncEngine.MIN_INTERVAL_MS`,
+  `sync_exit_timeout`).
+- Static gate: 177 unit tests, `lintDebug` and `assembleRelease` pass.
+  `apksigner` verifies V2 with `CN=Embers Release, OU=Mobile, O=Logophilia,
+  C=DE`.
+- Staged as `Apps/LogophiliaEmbers-0.0.4.apk` (3,696,797 bytes, sha256
+  `b16ee7fd98bddb721ebd5165abd937f30021e816ead19e9db4aa89642cb42ce9`). The
+  emulator was not touched while cutting the release; it keeps the debug
+  instrumentation build for the planned overnight claim-hop cycle.
