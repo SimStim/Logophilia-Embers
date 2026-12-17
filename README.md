@@ -165,9 +165,15 @@ extra compatibility checks; the Android 37 image crashes on this machine.
 
 - `adb` is at `~/Android/Sdk/platform-tools/adb`; the emulator is usually
   `emulator-5554`.
-- The app is already installed there with local test data. Do not wipe or
-  uninstall it unless you have backed up what you need; `connectedDebugAndroidTest`
-  uninstalls the app and deletes its database (see Tests).
+- The app is already installed there with local test data: `medium_phone_29` was
+  seeded from the local sales database, archives, covers and settings of the old
+  `medium_phone_36` AVD. The old WebView profile was not copied, and the
+  Keystore-bound Amazon session cannot decrypt on the new AVD, so the first
+  **Connect KDP** there is expected; the sales data is intact. `medium_phone_36`
+  keeps its original data and is stopped.
+- Do not wipe or uninstall the app unless you have backed up what you need;
+  `connectedDebugAndroidTest` uninstalls the app and deletes its database (see
+  Tests).
 - If the emulator is not running, start it before installing a new build. Install
   with `adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-debug.apk`.
 

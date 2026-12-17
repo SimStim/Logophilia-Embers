@@ -3555,6 +3555,13 @@ context does not have to rediscover them.
   `medium_phone_29` (Medium Phone, API 29). The old `medium_phone_36` AVD and
   its data were stopped without wiping and remain available. README updated
   for the Android 10 development setup.
+- Seeded `medium_phone_29` from the `medium_phone_36` local app data:
+  databases, settings, archives and covers were copied; the Android 16 WebView
+  profile was excluded to avoid carrying a newer Chromium profile under
+  Android 10's older WebView. The Keystore-bound Amazon session cannot decrypt
+  on the new AVD, so it shows **Not connected** until a fresh Connect KDP; the
+  Month totals and Sync local-data summary (617 days, 29 titles through
+  2026-12-16) were verified intact on Android 10.
 - Verification: unit tests, `lintDebug` and `assembleDebug` pass; the debug APK
   reports minSdk 29 / version 0.0.4 (4), installs and launches on the Android
   10 emulator, and renders the initial Month screen. KDP sign-in and sync on
