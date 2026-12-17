@@ -3616,3 +3616,16 @@ context does not have to rediscover them.
   the same edge-to-edge warm sand band behind the Royalties total, with native
   currency rows, switches and base-currency notes still aligned to 20 dp. Unit
   tests, `lintDebug` and `assembleDebug` pass; version remains `0.0.4 (4)`.
+
+**Rhodamine launch window (2026-12-17)**
+
+- The solid screen seen when opening the app or returning from the task manager
+  is the activity's starting/launch window from `Theme.Embers`, not a blend of
+  the adaptive icon. It was `@color/embers_ivory` in `values/themes.xml` and
+  `@color/embers_fir` in `values-night/themes.xml` (hence the Douglas Fir green
+  on a dark-theme phone).
+- Changed both the light and night `android:windowBackground` and added
+  `android:windowSplashScreenBackground` (with `tools:targetApi="31"`) to
+  `@color/embers_rhodamine` (`#E44C9A`). Verified with a cold-start screen
+  recording on the Android 10 emulator: the starting frames are rhodamine before
+  the app content appears. Unit tests, `lintDebug` and `assembleDebug` pass.
