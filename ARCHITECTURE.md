@@ -3603,3 +3603,16 @@ context does not have to rediscover them.
   the final hidden WebView at 00:31 kept the UI on the Sync screen at 0.6 s and
   2.6 s and then completed sync. Unit tests, `lintDebug` and `assembleDebug`
   pass; version remains `0.0.4 (4)` and no new release was cut.
+
+**Month and Ever royalty total row highlight (2026-12-17)**
+
+- Extended Day's full-width flat `surfaceContainerHighest` shade behind the
+  base-currency **Royalties** total row to the Month Detail and Ever Detail
+  tables. The card bodies now keep vertical padding on the outer column and use
+  horizontal-padded inner sections around the full-bleed Royalties row and its
+  native-currency lines, preserving the 20 dp content inset, column weights,
+  semi-bold totals and 10 dp row rhythm.
+- Verified on the Android 10 emulator in light theme: Month and Ever Detail show
+  the same edge-to-edge warm sand band behind the Royalties total, with native
+  currency rows, switches and base-currency notes still aligned to 20 dp. Unit
+  tests, `lintDebug` and `assembleDebug` pass; version remains `0.0.4 (4)`.
