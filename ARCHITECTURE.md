@@ -3629,3 +3629,11 @@ context does not have to rediscover them.
   `@color/embers_rhodamine` (`#E44C9A`). Verified with a cold-start screen
   recording on the Android 10 emulator: the starting frames are rhodamine before
   the app content appears. Unit tests, `lintDebug` and `assembleDebug` pass.
+- Added the centred Logophilia wordmark to the launch screen. Android 10/11 use
+  `@drawable/splash_background` (a layer-list of rhodamine plus the black
+  `app_logo_ink` wordmark inset to 160 dp) as `windowBackground`. Android 12+
+  use `windowSplashScreenAnimatedIcon = @drawable/splash_wordmark`, an inset of
+  `app_logo_ink` (22% all sides) so the wordmark fits inside the system's
+  circular splash-icon mask without clipping. Verified by cold-start screen
+  recordings on the Android 10 emulator and the Android 16 AVD: both show the
+  centred black wordmark over rhodamine and transition cleanly to the app.
