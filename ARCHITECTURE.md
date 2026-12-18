@@ -3865,6 +3865,14 @@ context does not have to rediscover them.
   debug `1`, release `10`; 201 unit tests, lint and debug/release builds pass.
   Installed the debug 0.0.6 build on the Android 10 emulator (data preserved).
 
+**Sync page empty-state copy (2026-12-18)**
+
+- The empty-database Sync page reused `legend_body` ("One row per title, per
+  day…"), which belongs to the Log view's legend; it now renders only the
+  `settings_no_data` title. `SettingRow` accepts a nullable detail and omits the
+  second line when absent. Unit tests, lint and debug/release builds pass;
+  0.0.6 APK re-staged and debug build installed on the Android 10 emulator.
+
 **65-day, once-daily Sales Rank checks (2026-12-17)**
 
 - Added `SalesRankPolicy` with `REFRESH_WINDOW_DAYS = 65` and
@@ -3896,7 +3904,7 @@ context does not have to rediscover them.
   `apksigner` verifies V2 with `CN=Embers Release, OU=Mobile, O=Logophilia,
   C=DE`.
 - Staged as `Apps/LogophiliaEmbers-0.0.6.apk` (3,798,141 bytes, sha256
-  `435e4d1ae71accf575348fe540dd3bbc38f0466322b034a9ba515c1410d84b8b`). The
+  `8b01aec4fd00db4887ec0c3d42389b3b872bd30ade990621bd60d077417aab47`). The
   emulator was left running on Android 10 with the 0.0.6 debug build (debug
   1-minute cooldown; database migrated to v18 and data preserved). Verified
   the new Settings toggle and one automatic foreground sync with the setting

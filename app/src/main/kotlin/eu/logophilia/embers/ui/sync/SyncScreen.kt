@@ -190,10 +190,7 @@ fun SyncScreen(
                     ),
                 )
             } else {
-                SettingRow(
-                    title = stringResource(R.string.settings_no_data),
-                    detail = stringResource(R.string.legend_body),
-                )
+                SettingRow(title = stringResource(R.string.settings_no_data))
             }
 
             // Kept apart from Sync now: disconnecting deletes the credential
@@ -450,7 +447,7 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-private fun SettingRow(title: String, detail: String, heading: Boolean = false) {
+private fun SettingRow(title: String, detail: String? = null, heading: Boolean = false) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             text = title,
@@ -461,11 +458,13 @@ private fun SettingRow(title: String, detail: String, heading: Boolean = false) 
             },
             color = MaterialTheme.colorScheme.onSurface,
         )
-        Text(
-            text = detail,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (detail != null) {
+            Text(
+                text = detail,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

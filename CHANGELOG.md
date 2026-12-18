@@ -57,6 +57,9 @@ useful.
   calendar day's report and royalties instead of repeating Pacific-yesterday and
   leaving today blank until the timezone catches up. KDP workbook row dates are
   still stored verbatim.
+- **Sync empty-state copy:** an empty database on the Sync page now shows only
+  "No data stored yet"; the Log legend sentence ("One row per title, per day…")
+  no longer appears there.
 
 ### Database
 
