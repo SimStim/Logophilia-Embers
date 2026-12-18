@@ -10,7 +10,7 @@ KDP session; the app ships no personal or sales data.
 
 Status: **milestones 1–6 and the added Month and unmetered-sync milestones are
 complete; 7 is code-complete but the Play/business account is external.** Version is
-`0.0.6 (6)`. The full history was live-verified on
+`0.0.7 (7)`. The full history was live-verified on
 2026-12-14; the first sync walks backwards for general distribution. Month carries
 the two monthly-stat tables (current and projected), Day compares the last three
 days, and the log is the daily document.
@@ -3910,3 +3910,20 @@ context does not have to rediscover them.
   the new Settings toggle and one automatic foreground sync with the setting
   enabled, then restored the setting to its default off state; Settings card
   spacing now matches the Startup card.
+
+**Release 0.0.7 (2026-12-18)**
+
+- Cut `versionCode` 7 / `versionName` 0.0.7, minSdk 29 (Android 10), targetSdk
+  37. Includes the post-0.0.6 changes: sync "today" following the device system
+  timezone, per-build sync cooldown (`BuildConfig.SYNC_COOLDOWN_MINUTES`), and
+  the Sync page empty-state copy fix.
+- Split `CHANGELOG.md` so 0.0.6 stays the released feature set and the
+  post-release fixes/config live under 0.0.7; recorded in `AGENTS.md` and the
+  changelog header that later changes must go into a new version section.
+- Static gate: 201 unit tests, `lintDebug` and `assembleRelease` pass.
+  `apksigner` verifies V2 with `CN=Embers Release, OU=Mobile, O=Logophilia,
+  C=DE`.
+- Staged as `Apps/LogophiliaEmbers-0.0.7.apk` (3,798,141 bytes, sha256
+  `1aa2950165557a680b6303a9389b1b8e07c3b25c63b1de7525b0fa012e7e1be2`). The
+  emulator was left running on Android 10 with the 0.0.7 debug build (debug
+  1-minute cooldown; database/data preserved).

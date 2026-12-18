@@ -31,6 +31,9 @@ code first. Prose drifts, code does not.
 
 - **Versions:** do not change `versionCode` or `versionName` unless the user
   explicitly asks to cut a release.
+- **Changelog:** once a release has been cut, later changes must go into a new
+  version section in `CHANGELOG.md` with a bumped release; never mix them into
+  an already-cut version's section.
 - **Secrets:** never store, log or commit the Amazon password, session cookies,
   keystores, `keystore.properties` or sales data. Files under
   `app/src/test/resources/seed/` are local fixtures and stay git-ignored.
