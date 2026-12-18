@@ -28,7 +28,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         LogDayStateEntity::class,
         SummarySnapshotEntity::class,
     ],
-    version = 17,
+    version = 18,
     exportSchema = true,
 )
 abstract class EmbersDatabase : RoomDatabase() {
@@ -494,6 +494,19 @@ abstract class EmbersDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Version 18 keeps the last Author Central Sales Rank check timestamp
+         * so rank fetching can be limited to once every 24 hours. Existing
+         * databases start unchecked, so the next sync performs one check.
+         */
+        val MIGRATION_17_18 = object : Migration(17, 18) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `sync_state` ADD COLUMN `lastRankCheckAt` INTEGER",
+                )
+            }
+        }
+
         fun build(context: Context): EmbersDatabase =
             Room.databaseBuilder(context.applicationContext, EmbersDatabase::class.java, NAME)
                 .addMigrations(
@@ -513,6 +526,7 @@ abstract class EmbersDatabase : RoomDatabase() {
                     MIGRATION_14_15,
                     MIGRATION_15_16,
                     MIGRATION_16_17,
+                    MIGRATION_17_18,
                 )
                 .build()
     }

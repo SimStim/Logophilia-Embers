@@ -79,7 +79,9 @@ complete history.
   the full window over the dimmed page; another tap closes it.
 - The sync also reads Author Central's historical Sales Rank for every ASIN in the
   local catalogue, storing both the best paid and best free ranks. New ASINs ask
-  for the full history once; later syncs refresh the past year. The Log view
+  for the full history once; later checks refresh a rolling 65-day window, and
+  the actual rank fetch runs at most once every 24 hours. A full reset clears the
+  local database, so the next sync performs the full-history pass again. The Log view
   appends the best paid rank to the date's title as `#…` and tapping it shows the
   day that rank was reached; when Author Central has no paid history for that
   edition, nothing is appended. Ever Visual shows paid BSR on the first line and

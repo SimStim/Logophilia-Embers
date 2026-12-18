@@ -252,7 +252,10 @@ class SyncEngine(
             // Sales Rank is auxiliary: a missing Author Central session, an
             // unclaimed book, or a page change must never fail the KDP sync.
             try {
-                syncSalesRanks()
+                val checkedAt = syncSalesRanks(state.lastRankCheckAt)
+                if (checkedAt != null) {
+                    state = state.copy(lastRankCheckAt = checkedAt)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -295,24 +298,29 @@ class SyncEngine(
 
     /**
      * Fetches the best paid and free historical Sales Rank for every ASIN the
-     * app knows.
+     * app knows, at most once per 24 hours.
      *
      * New ASINs, and existing rows whose `fetchedAt` is zero after the v15
      * migration, ask for Author Central's full history once. ASINs already in
-     * `title_bsr` with a successful fetch ask only for the past year, because
-     * that is enough to pick up revisions and recent activity without
-     * re-downloading a decade of points. The already-stored best is never lost.
+     * `title_bsr` with a successful fetch ask only for the rolling
+     * [SalesRankPolicy.REFRESH_WINDOW_DAYS]-day window. A full reset clears the
+     * database, so new rows get the full-history pass again when the user wants
+     * to recover gaps beyond that window. The already-stored best is never lost.
+     *
+     * Returns the timestamp to store as the last successful check, or
+     * [lastCheckAt] unchanged when skipped or incomplete.
      */
-    private suspend fun syncSalesRanks() {
-        val author = authorClient ?: return
-        if (!author.hasSession()) return
-        if (!networkGate()) return
+    private suspend fun syncSalesRanks(lastCheckAt: Long?): Long? {
+        val author = authorClient ?: return lastCheckAt
+        if (!author.hasSession()) return lastCheckAt
+        if (!networkGate()) return lastCheckAt
+        if (!SalesRankPolicy.isCheckDue(lastCheckAt, clock.millis())) return lastCheckAt
 
         val asins = repository.rankedAsins()
             .map { it.trim().uppercase(Locale.ROOT) }
             .filter(::looksLikeAsin)
             .distinct()
-        if (asins.isEmpty()) return
+        if (asins.isEmpty()) return lastCheckAt
 
         val previous = repository.bsrByAsin()
         val unchecked = asins.filter { asin ->
@@ -328,8 +336,8 @@ class SyncEngine(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            return
-        } ?: return
+            return lastCheckAt
+        } ?: return lastCheckAt
 
         val today = today()
         val groups = buildList {
@@ -337,18 +345,19 @@ class SyncEngine(
                 add(unchecked to AuthorCentralClient.FULL_HISTORY_START)
             }
             if (checked.isNotEmpty()) {
-                add(checked to today.minusYears(1))
+                add(checked to SalesRankPolicy.windowStart(today))
             }
         }
         val steps = groups.sumOf { (group, _) ->
             (group.size + MAX_ASINS_PER_REQUEST - 1) / MAX_ASINS_PER_REQUEST
         }
         var step = 0
+        var completed = true
 
         for ((group, start) in groups) {
             for (chunk in group.chunked(MAX_ASINS_PER_REQUEST)) {
                 currentCoroutineContext().ensureActive()
-                if (!networkGate()) return
+                if (!networkGate()) return lastCheckAt
                 _progress.value = SyncProgress(SyncPhase.RANKS, step + 1, steps)
                 try {
                     val histories = author.fetchSalesRank(chunk, authorId, start, today)
@@ -362,20 +371,24 @@ class SyncEngine(
                                 mergeBsr(asin, histories[asin], previous[asin], fetchedAt)
                             },
                         )
+                    } else {
+                        completed = false
                     }
                 } catch (expired: AuthorCentralException.SessionExpired) {
                     // The KDP session works, but Author Central rejected it.
                     // Leave the stored ranks alone and let the next sync retry.
-                    return
+                    return lastCheckAt
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
                     // Keep the other chunks; the next sync retries this one.
+                    completed = false
                 }
                 step++
             }
         }
         _progress.value = SyncProgress(SyncPhase.RANKS, step, steps)
+        return if (completed) clock.millis() else lastCheckAt
     }
 
     private fun mergeBsr(

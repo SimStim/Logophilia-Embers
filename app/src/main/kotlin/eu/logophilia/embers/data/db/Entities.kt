@@ -314,6 +314,8 @@ data class SyncStateEntity(
     val monthlySeedDone: Boolean = false,
     val lastMonthlySyncAt: Long? = null,
     val schemaVersion: Int = 1,
+    /** Last completed Author Central Sales Rank check; gates the 24-hour check. */
+    val lastRankCheckAt: Long? = null,
 )
 
 /**

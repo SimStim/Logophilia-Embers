@@ -588,6 +588,11 @@ GET /api/v3/salesRank
   Available".
 - A batch of 28 ASINs worked in one request (528 KB for full history). The app
   chunks at 50. The true maximum was not probed.
+- The app asks full history only for ASINs with no `title_bsr` row or
+  `fetchedAt == 0`. Checked ASINs refresh a rolling
+  `SalesRankPolicy.REFRESH_WINDOW_DAYS` (65-day) window, and the whole rank phase
+  runs at most once per `SalesRankPolicy.CHECK_INTERVAL_MS` (24 hours), gated by
+  `sync_state.lastRankCheckAt`.
 
 Response:
 
@@ -775,7 +780,7 @@ strip a trailing `Book|Vol.|Volume|Episode|Part <n>` marker (capturing the index
 reject a denylist of edition phrases (`Illustrated`, `Annotated`, `German
 Edition`, `Large Print`, `Unabridged`, `Box Set`, `Omnibus`, …), and store the raw
 parenthetical alongside the parsed name and its source. It should be treated as a
-best-effort attribute, refreshed on every sync like Sales Rank, never as
+best-effort attribute, refreshed on the daily check like Sales Rank, never as
 authoritative data. If series ever becomes a first-class feature, first look for
 the KDP series-management API behind the bookshelf's series UI; the bookshelf page
 contains series-management UI and GraphQL configuration, but its internal calls
@@ -1076,6 +1081,7 @@ are the workbook detail, not the page's converted estimate.
 | `monthlySeedDone` | INTEGER | 0/1 |
 | `lastMonthlySyncAt` | INTEGER | |
 | `schemaVersion` | INTEGER | |
+| `lastRankCheckAt` | INTEGER | epoch ms of the last completed Sales Rank check; gates the 24-hour rank fetch (Room v18) |
 
 `estimate_month_state` — per-month marker for the daily title settlement. A
 month with old activity days is fetched through `chart/tooltip/titles` and
@@ -1129,12 +1135,16 @@ settlement.
 | `fetchedAt` | INTEGER | epoch ms of the last successful Author Central response |
 
 New ASINs fetch Author Central's full history (`2009-10-01` onward) once; ASINs
-already present in this table refresh the past year. A title with no paid history
-keeps a null rank and the Log view appends nothing. Tapping a rank shows the date
-on which that best paid rank was reached. Free-promotion days are kept in the
-separate free columns because their rank scale is different. Room v15 adds those
-columns and resets `fetchedAt` to 0 so the next sync refreshes each existing
-title's full history once, filling the free rank without losing the paid rank.
+already present in this table refresh a rolling 65-day window, and the rank
+phase runs at most once every 24 hours (stored in `sync_state.lastRankCheckAt`).
+A full reset clears `title_bsr`, so the next sync fetches full history again. A
+title with no paid history keeps a null rank and the Log view appends nothing.
+Tapping a rank shows the date on which that best paid rank was reached.
+Free-promotion days are kept in the separate free columns because their rank
+scale is different. Room v15 adds those columns and resets `fetchedAt` to 0 so
+the next sync refreshes each existing title's full history once, filling the
+free rank without losing the paid rank. Room v18 adds `lastRankCheckAt` to
+`sync_state` via `MIGRATION_17_18`.
 
 ### 3.7 View snapshots
 
@@ -2197,6 +2207,8 @@ JVM:
   settlement boundary.
 - `DailyConsolidationPolicyTest` — the two-day consolidation boundary (a fetch
   on 17 December consolidates 15 December but not 16 December).
+- `SalesRankPolicyTest` — the 65-day rank refresh window and the once-per-24-hour
+  rank check gate.
 - `EstimatePlannerTest` — only the current month gets per-storefront title
   work; older months and accounts without current activity get none.
 - `DailyRoyaltyPlannerTest` — today always fetched, first-run backfill newest
@@ -3795,3 +3807,17 @@ context does not have to rediscover them.
 - Added once-daily gate tests to `CoverStoreTest`; unit tests, lint,
   `assembleDebug` pass. Installed on the Android 10 emulator with
   `adb install -r` (data preserved).
+
+**65-day, once-daily Sales Rank checks (2026-12-17)**
+
+- Added `SalesRankPolicy` with `REFRESH_WINDOW_DAYS = 65` and
+  `CHECK_INTERVAL_MS = 24h`. Checked ASINs now ask Author Central for
+  `today - 65 days` through today instead of a full year; new/unchecked ASINs
+  still ask for full history from `2009-10-01` once.
+- Room v18 (`MIGRATION_17_18`) adds `sync_state.lastRankCheckAt`. The rank phase
+  skips its author-id page call and requests entirely when that timestamp is
+  under 24 hours old; the timestamp advances only after every planned rank chunk
+  completes successfully. Incomplete/failed checks leave it unchanged so the
+  next sync retries. A full reset clears `sync_state` and `title_bsr`, restoring
+  the full-history pass for all titles.
+- Added `SalesRankPolicyTest`; unit tests, lint and `assembleDebug` pass.
