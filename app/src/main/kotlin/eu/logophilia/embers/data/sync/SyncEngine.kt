@@ -1,5 +1,6 @@
 package eu.logophilia.embers.data.sync
 
+import eu.logophilia.embers.BuildConfig
 import eu.logophilia.embers.data.EmbersRepository
 import eu.logophilia.embers.data.author.AuthorCentralClient
 import eu.logophilia.embers.data.author.AuthorCentralException
@@ -16,7 +17,6 @@ import eu.logophilia.embers.data.kdp.RoyaltySession
 import java.time.Clock
 import java.time.LocalDate
 import java.time.YearMonth
-import java.time.ZoneId
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -972,7 +972,7 @@ class SyncEngine(
         )
     }
 
-    private fun today(): LocalDate = LocalDate.now(clock.withZone(ZONE))
+    private fun today(): LocalDate = currentSyncDate(clock)
 
     private fun earliest(current: String?, candidate: String): String =
         if (current == null || candidate < current) candidate else current
@@ -981,11 +981,17 @@ class SyncEngine(
         if (current == null || candidate > current) candidate else current
 
     companion object {
-        val ZONE: ZoneId = ZoneId.of("America/Los_Angeles")
-        /** Ten minutes between successful syncs. */
-        const val MIN_INTERVAL_MS = 10L * 60L * 1000L
+        /** Cooldown between successful syncs, set per build type (debug 1 min, release 10 min). */
+        val MIN_INTERVAL_MS: Long = BuildConfig.SYNC_COOLDOWN_MINUTES * 60_000L
         private const val DAY_MS = 24L * 60L * 60L * 1000L
         private const val MONTH_CHUNK_MONTHS = 12L
         private const val MAX_ASINS_PER_REQUEST = 50
     }
 }
+
+/**
+ * The calendar date the sync uses as "today". It follows the device's system
+ * timezone (through [Clock.systemDefaultZone] in production), matching the
+ * system date the views use; row dates themselves still come verbatim from KDP.
+ */
+internal fun currentSyncDate(clock: Clock): LocalDate = LocalDate.now(clock)

@@ -37,11 +37,11 @@ code first. Prose drifts, code does not.
 - **Battery:** no background sync, polling, workers, foreground services or
   long-lived connections. Network work happens only during a manual sync, and
   only over an unmetered connection.
-- **Active development:** while working on the app outside a release cut, set
-  the sync cooldown to **1 minute** instead of the production 10 minutes.
-  Update `SyncEngine.MIN_INTERVAL_MS` (and keep the `sync_exit_timeout` string in
-  `strings.xml` consistent); restore the production 10-minute value only when
-  wrapping a release on direct instruction.
+- **Cooldowns by build:** debug builds always use a **1-minute** sync cooldown
+  and release builds a **10-minute** cooldown, configured per build type via
+  `BuildConfig.SYNC_COOLDOWN_MINUTES` in `app/build.gradle.kts`. Do not edit
+  these values when cutting a release; the exit-dialog plural string derives its
+  minutes from the same constant.
 - **Emulator:** the emulator is shared with the user and its data is precious.
   Leave it running between edits. Do not uninstall the app or wipe its data;
   `connectedDebugAndroidTest` uninstalls it, so back up first.

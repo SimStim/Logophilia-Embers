@@ -59,7 +59,9 @@ Sync downloads only over unmetered connections.
 - **Never** show a missing day as an error. KDP sheets are sparse; absent = zero.
 - **Never** sum royalties across currencies.
 - **Never** use local time to decide what "day" a row belongs to. Trust the dates
-  printed in the workbook (KDP uses Pacific time).
+  printed in the workbook (KDP uses Pacific time). The sync query's **today**
+  follows the device system date so it matches the views; workbook row dates are
+  still stored verbatim.
 - **Never** store deltas. Store absolute daily values and upsert when KDP revises them.
 - **Never** commit sales data, session cookies, keystores, or HAR files.
 
@@ -1241,8 +1243,9 @@ While a sync is in flight, the system Back action is captured by `BackHandler`
 in `EmbersApp`, so it opens `SyncExitDialog` instead of finishing the activity.
 The modal explains that the sync will stop before finishing, that the next sync
 waits for the cooldown, and that saved offline data stays intact and will be
-completed by the next sync cycle(s); the cooldown sentence is its own editable
-string (`sync_exit_timeout` in `strings.xml`). "Exit app" finishes the activity,
+completed by the next sync cycle(s); the cooldown sentence is its own plural
+resource (`sync_exit_timeout` in `strings.xml`), formatted from the build's
+`SYNC_COOLDOWN_MINUTES`. "Exit app" finishes the activity,
 while "Return to app", tapping outside the dialog or Back while the dialog is
 open dismisses it. If the sync finishes while the dialog is open, its title and
 main text switch to a short "Sync finished" message (replacing the warning) and
@@ -1267,8 +1270,9 @@ the dialog closes itself after three seconds unless the user reacts first.
 - The cooldown is armed as the **last action of a successful run**, when the
   finish time is written to `lastSyncAt`, and lasts the full minimum interval
   from there: the countdown starts at the full cooldown interval when the run
-  ends (1 minute during active development, 10 minutes in production; see
-  `AGENTS.md`), not at whatever the run's length would have consumed. The run's own duration is
+  ends (1 minute in debug builds, 10 minutes in release builds, via
+  `BuildConfig.SYNC_COOLDOWN_MINUTES`; see `AGENTS.md`), not at whatever the
+  run's length would have consumed. The run's own duration is
   recorded in `lastSyncDurationMs` for diagnostics but does not shorten the
   wait. "Last sync" therefore names the moment the data was complete, not the
   moment the run began.
@@ -2469,8 +2473,8 @@ during daily use.
     "rarely, and without losing data". The reconnect copy points to an
     authenticator app as faster than SMS if Amazon asks for a code.
 27. **Sync cooldown** — a successful run arms a wait before the next one
-    (10 minutes in production, 1 minute during active development; see
-    `AGENTS.md`), matching the interval offered by comparable sales apps. The
+    (release builds 10 minutes, debug builds 1 minute; see `AGENTS.md`),
+    matching the interval offered by comparable sales apps. The
     run is manual, so the cooldown only limits Amazon requests; it never
     schedules work or background traffic.
 28. **Refresh an `/ax/claim` bounce through a hidden WebView** — the claim
@@ -3827,7 +3831,39 @@ context does not have to rediscover them.
 - Added `AutoSyncPolicyTest` and `AppSettingsTest` (default off); verified the
   Settings card and one automatic foreground sync on the Android 10 emulator,
   then restored the option to off. The card's caption/title/body spacing was
-  aligned with the Startup card.
+  aligned with the Startup card. Unit tests, lint and `assembleDebug` pass.
+
+**Sync "today" follows the system timezone (2026-12-18)**
+
+- Diagnosed a missing-today report after local midnight: the sync completed and
+  wrote snapshots, but `SyncEngine.today()` was fixed to
+  `America/Los_Angeles`. At 01:34 EST on 18 December that was still 22:34 PST
+  on 17 December, so the day workbook, daily royalties and snapshots only
+  covered through 17 December while the views used the system date (18 December).
+  Downloads and calculations had both succeeded; the date selection missed.
+- `SyncEngine.today()` now uses `LocalDate.now(clock)` (system timezone by
+  default), matching the views' `LocalDate.now()`. Workbook row dates are still
+  trusted verbatim. Added `SyncDateTest` covering the date boundary difference;
+  200 unit tests, lint and debug/release builds pass. Re-staged the unpublished
+  0.0.6 APK.
+- Live-verified on the Android 10 emulator at 01:44 EST on 18 December: the sync
+  requested the day workbook for 2026-12-16 through 2026-12-18, ingested 24 KENP
+  and EUR 0.13 for 18 December, rebuilt the snapshots and the Day card showed
+  Friday 18 December with that data. (The extra 65-day settlement day and the
+  rank/cover gates were unaffected.)
+
+**Per-build sync cooldown (2026-12-18)**
+
+- Added `buildConfigField("int", "SYNC_COOLDOWN_MINUTES", ...)` to the debug
+  (`1`) and release (`10`) build types in `app/build.gradle.kts`;
+  `SyncEngine.MIN_INTERVAL_MS` reads the build-specific value. The
+  `sync_exit_timeout` string became a plural resource formatted with the same
+  cooldown minutes, so debug always says/formats 1 minute and release 10 minutes.
+- `AGENTS.md`, README and the Architecture current-behaviour passages now record
+  that no manual cooldown edit is needed when cutting a release. Added a debug
+  BuildConfig assertion to `SyncCooldownTest`. Generated BuildConfig verified:
+  debug `1`, release `10`; 201 unit tests, lint and debug/release builds pass.
+  Installed the debug 0.0.6 build on the Android 10 emulator (data preserved).
 
 **65-day, once-daily Sales Rank checks (2026-12-17)**
 
@@ -3849,18 +3885,20 @@ context does not have to rediscover them.
   37. Includes everything since 0.0.5: snapshot-based view refresh with one
   post-sync trigger, system-date snapshot keys, two-day daily consolidation,
   once-daily cover checks, 65-day once-daily Sales Rank checks, the opt-in
-  **Sync on app start** setting (default off), and Room v17/v18 migrations
-  (`summary_snapshot`, `sync_state.lastRankCheckAt`).
-- Restored the production 10-minute sync cooldown
-  (`SyncEngine.MIN_INTERVAL_MS`, `sync_exit_timeout`) for the release.
+  **Sync on app start** setting (default off), sync "today" following the
+  device system timezone, and Room v17/v18 migrations (`summary_snapshot`,
+  `sync_state.lastRankCheckAt`).
+- Sync cooldown is configured per build type (`BuildConfig.SYNC_COOLDOWN_MINUTES`:
+  debug 1 minute, release 10 minutes), with the exit-dialog plural derived from
+  the same value.
 - Added `CHANGELOG.md`, starting after 0.0.5, with the 0.0.6 release section.
-- Static gate: 199 unit tests, `lintDebug` and `assembleRelease` pass.
+- Static gate: 201 unit tests, `lintDebug` and `assembleRelease` pass.
   `apksigner` verifies V2 with `CN=Embers Release, OU=Mobile, O=Logophilia,
   C=DE`.
-- Staged as `Apps/LogophiliaEmbers-0.0.6.apk` (3,798,373 bytes, sha256
-  `68504769bfb02227058d85fd57b97121468725358cdfa0516bf4da0c8d9f11d8`). The
-  emulator was left running on Android 10 with the 0.0.6 debug build (production
-  10-minute cooldown; database migrated to v18 and data preserved). Verified
+- Staged as `Apps/LogophiliaEmbers-0.0.6.apk` (3,798,141 bytes, sha256
+  `435e4d1ae71accf575348fe540dd3bbc38f0466322b034a9ba515c1410d84b8b`). The
+  emulator was left running on Android 10 with the 0.0.6 debug build (debug
+  1-minute cooldown; database migrated to v18 and data preserved). Verified
   the new Settings toggle and one automatic foreground sync with the setting
   enabled, then restored the setting to its default off state; Settings card
   spacing now matches the Startup card.

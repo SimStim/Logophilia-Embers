@@ -9,9 +9,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import eu.logophilia.embers.R
+import eu.logophilia.embers.data.sync.SyncEngine
 import kotlinx.coroutines.delay
 
 /**
@@ -63,8 +65,13 @@ fun SyncExitDialog(
                         text = stringResource(R.string.sync_exit_detail),
                         style = MaterialTheme.typography.bodyLarge,
                     )
+                    val cooldownMinutes = (SyncEngine.MIN_INTERVAL_MS / 60_000L).toInt()
                     Text(
-                        text = stringResource(R.string.sync_exit_timeout),
+                        text = pluralStringResource(
+                            R.plurals.sync_exit_timeout,
+                            cooldownMinutes,
+                            cooldownMinutes,
+                        ),
                         style = MaterialTheme.typography.bodyLarge,
                     )
                     Text(

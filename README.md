@@ -51,7 +51,7 @@ complete history.
   downloads, covers, settings, session, WebView cookies/storage and the Keystore
   key, and opens a fresh app task. A normal tap on the wordmark still opens About.
 - Manual sync only by default; the control is rate-limited after a successful
-  run (1 minute during active development; 10 minutes in production). Nothing
+  run (debug builds: 1 minute; release builds: 10 minutes). Nothing
   syncs on its own when the app opens or after sign-in unless **Sync on app
   start** is enabled in Settings, in which case foreground start/resume starts a
   sync when connected, unmetered and outside the cooldown. Screens no longer

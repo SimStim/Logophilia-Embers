@@ -47,7 +47,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("int", "SYNC_COOLDOWN_MINUTES", "1")
+        }
         release {
+            buildConfigField("int", "SYNC_COOLDOWN_MINUTES", "10")
             if (keystorePropertiesFile.exists()) {
                 signingConfig = signingConfigs.getByName("release")
             }

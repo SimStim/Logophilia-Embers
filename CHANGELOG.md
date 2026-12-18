@@ -16,6 +16,10 @@ useful.
 
 ### Changed
 
+- **Per-build cooldown:** debug builds always use the 1-minute sync cooldown and
+  release builds 10 minutes, via `BuildConfig.SYNC_COOLDOWN_MINUTES`; the exit
+  dialog plural derives its wording from the same value. No cooldown edits are
+  needed when cutting a release.
 - **View refresh / battery:** views no longer observe Room tables or recompute
   live during a sync. Source writes set a data-change flag; after a sync attempt
   that changed data, Month and Ever calculations run once in a single transaction
@@ -44,6 +48,15 @@ useful.
   one-time full-history pass from 2009-10-01; incomplete or failed checks do not
   advance the timestamp. A full app reset clears the data stores and restores the
   full-history pass for every title.
+
+### Fixed
+
+- **Today's data just after local midnight:** sync "today" now follows the
+  device's system timezone, matching the views, instead of being fixed to
+  `America/Los_Angeles`. A sync after local midnight now requests the new
+  calendar day's report and royalties instead of repeating Pacific-yesterday and
+  leaving today blank until the timezone catches up. KDP workbook row dates are
+  still stored verbatim.
 
 ### Database
 

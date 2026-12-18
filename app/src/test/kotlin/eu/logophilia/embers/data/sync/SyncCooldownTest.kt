@@ -10,6 +10,11 @@ class SyncCooldownTest {
     private val last = 1_000_000L
 
     @Test
+    fun `debug unit-test build uses the one-minute cooldown`() {
+        assertEquals(60_000L, SyncEngine.MIN_INTERVAL_MS)
+    }
+
+    @Test
     fun `no state means no cooldown`() {
         assertNull(nextSyncAt(null))
     }
