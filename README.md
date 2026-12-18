@@ -8,10 +8,12 @@ last month's, plus a linear full-month projection, and an Ever view summing the
 complete history.
 
 - No account, no cloud, no telemetry. Everything lives in a local Room database.
-- Settings are local too: the theme can be light, dark, or follow the system, and
-  the app can open on Day, Month (Detail), Month (Visual), Ever (Detail), Ever
-  (Visual), or Log. The theme defaults to the system and the startup view to
-  Month (Detail). A sun/moon
+- Settings are local too: the theme can be light, dark, or follow the system, the
+  app can open on Day, Month (Detail), Month (Visual), Ever (Detail), Ever
+  (Visual), or Log, and **Sync on app start** can optionally start a sync when
+  the app opens or returns to the foreground if connected, unmetered and outside
+  the cooldown (off by default). The theme defaults to the system and the startup
+  view to Month (Detail). A sun/moon
   button in the top bar toggles directly between explicit light and dark (moon in
   light mode, sun in dark mode); System is available only on the Settings page.
 - Dark mode follows the website's cobalt palette: Rich Gold marks active and selected
@@ -48,10 +50,12 @@ complete history.
   it waits for any running sync to finish, then clears the database, archived
   downloads, covers, settings, session, WebView cookies/storage and the Keystore
   key, and opens a fresh app task. A normal tap on the wordmark still opens About.
-- Manual sync only; the control is rate-limited after a successful run (1 minute
-  during active development; 10 minutes in production), and nothing syncs on
-  its own when the app opens or after
-  sign-in. Screens no longer recompute live during a sync: when a sync writes new
+- Manual sync only by default; the control is rate-limited after a successful
+  run (1 minute during active development; 10 minutes in production). Nothing
+  syncs on its own when the app opens or after sign-in unless **Sync on app
+  start** is enabled in Settings, in which case foreground start/resume starts a
+  sync when connected, unmetered and outside the cooldown. Screens no longer
+  recompute live during a sync: when a sync writes new
   data, the Month and Ever summaries are calculated once at the end and the views
   receive one refresh trigger. Month and Ever read precomputed snapshots stored
   in the local database; Day and Log fetch their rows once on the same trigger
@@ -148,7 +152,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 The signed APK is at `app/build/outputs/apk/release/app-release.apk`
-(currently `0.0.5 (5)`); release artifacts are staged in the Nextcloud `Apps/`
+(currently `0.0.6 (6)`); release artifacts are staged in the Nextcloud `Apps/`
 folder as `LogophiliaEmbers-<version>.apk`. Release signing reads `keystore.properties` from the
 repository root. The actual keystore and password file live outside the repo,
 next to Hermes' (in `Documents/keystores/`):
@@ -264,7 +268,7 @@ local database. Back up any emulator data you want to keep before running it.
 - `data/kdp` — report client, workbook/royalty parsers, and the source-file archive
 - `data/cover` — ASIN-derived cover downloads, cached on disk
 - `data/net` — unmetered-connection gate for downloads
-- `data/settings` — local theme and startup-view preferences
+- `data/settings` — local theme, startup-view and automatic-sync preferences
 - `data/sync` — resumable backfill engine and date planner
 - `data/db` — Room entities and DAOs
 - `ui/day`, `ui/ever`, `ui/home`, `ui/log`, `ui/login`, `ui/settings`, `ui/sync` — Compose screens

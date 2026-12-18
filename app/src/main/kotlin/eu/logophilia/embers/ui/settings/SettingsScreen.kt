@@ -10,12 +10,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -36,6 +38,7 @@ fun SettingsScreen(
     settings: AppSettings,
     onThemeChange: (ThemeMode) -> Unit,
     onDefaultViewChange: (DefaultView) -> Unit,
+    onAutoSyncChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -85,6 +88,41 @@ fun SettingsScreen(
                         onClick = { onDefaultViewChange(view) },
                     )
                 }
+            }
+        }
+
+        SettingsCard {
+            SectionLabel(stringResource(R.string.settings_sync))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(
+                        value = settings.autoSyncOnStart,
+                        role = Role.Switch,
+                        onValueChange = onAutoSyncChange,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_auto_sync_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_auto_sync_detail),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = settings.autoSyncOnStart,
+                    onCheckedChange = null,
+                )
             }
         }
     }
@@ -168,6 +206,7 @@ private fun SettingsLightPreview() {
             settings = AppSettings(),
             onThemeChange = {},
             onDefaultViewChange = {},
+            onAutoSyncChange = {},
         )
     }
 }
@@ -180,6 +219,7 @@ private fun SettingsDarkPreview() {
             settings = AppSettings(theme = ThemeMode.DARK, defaultView = DefaultView.LOGS),
             onThemeChange = {},
             onDefaultViewChange = {},
+            onAutoSyncChange = {},
         )
     }
 }

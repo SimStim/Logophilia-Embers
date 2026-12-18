@@ -17,6 +17,7 @@ import eu.logophilia.embers.data.net.NetworkStatus
 import eu.logophilia.embers.data.sync.SyncEngine
 import eu.logophilia.embers.data.sync.SyncOutcome
 import eu.logophilia.embers.data.sync.SyncProgress
+import eu.logophilia.embers.data.sync.nextSyncAt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -171,6 +172,45 @@ class SyncViewModel(
         if (BuildConfig.DEBUG) traceWebViewJarDiff()
         claimRefreshAttempted = false
         launchSync()
+    }
+
+    /**
+     * Called when the app starts or returns to the foreground. Only runs when
+     * the opt-in setting is enabled, the session is connected, the link is
+     * unmetered and the post-sync cooldown has elapsed.
+     */
+    fun autoSyncIfAllowed(enabled: Boolean) {
+        if (!enabled) return
+        if (syncJob?.isActive == true || autoRefreshPending) return
+        if (!cookieStore.connected.value || cookieStore.needsReconnect.value) return
+        if (!networkGate.isUnmetered()) return
+        viewModelScope.launch {
+            // Avoid racing the startup archive replay / snapshot seed.
+            archiveImportJob?.join()
+            if (syncJob?.isActive == true || autoRefreshPending) return@launch
+            val state = try {
+                database.syncStateDao().get()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                return@launch
+            }
+            _syncState.value = state
+            if (!shouldAutoSync(
+                    enabled = enabled,
+                    connected = cookieStore.connected.value,
+                    needsReconnect = cookieStore.needsReconnect.value,
+                    unmetered = networkGate.isUnmetered(),
+                    nextSyncAt = nextSyncAt(state),
+                    now = System.currentTimeMillis(),
+                )
+            ) {
+                return@launch
+            }
+            if (BuildConfig.DEBUG) traceWebViewJarDiff()
+            claimRefreshAttempted = false
+            launchSync()
+        }
     }
 
     /** Continues the interrupted manual sync after the automatic WebView refresh. */

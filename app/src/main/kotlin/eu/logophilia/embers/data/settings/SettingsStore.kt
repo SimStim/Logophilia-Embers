@@ -74,6 +74,8 @@ data class AppSettings(
     val defaultView: DefaultView = DefaultView.MONTH_DETAIL,
     val visualOrder: List<VisualCard> = VisualCard.entries.toList(),
     val everOrder: List<EverCard> = EverCard.entries.toList(),
+    /** When true, a foreground app start/resume may start a sync if allowed. */
+    val autoSyncOnStart: Boolean = false,
 )
 
 /**
@@ -104,6 +106,10 @@ class SettingsStore(context: Context) {
         update { it.copy(everOrder = normaliseEverOrder(order)) }
     }
 
+    fun setAutoSyncOnStart(enabled: Boolean) {
+        update { it.copy(autoSyncOnStart = enabled) }
+    }
+
     /** Restores the first-install settings and removes the stored preferences. */
     fun reset() {
         prefs.edit().clear().commit()
@@ -119,6 +125,7 @@ class SettingsStore(context: Context) {
             .putString(KEY_DEFAULT_VIEW, next.defaultView.name)
             .putString(KEY_VISUAL_ORDER, next.visualOrder.joinToString(",") { it.name })
             .putString(KEY_EVER_ORDER, next.everOrder.joinToString(",") { it.name })
+            .putBoolean(KEY_AUTO_SYNC_ON_START, next.autoSyncOnStart)
             .apply()
     }
 
@@ -137,6 +144,7 @@ class SettingsStore(context: Context) {
             ?.mapNotNull { name -> EverCard.entries.firstOrNull { it.name == name } }
             ?.let(::normaliseEverOrder)
             ?: EverCard.entries.toList(),
+        autoSyncOnStart = prefs.getBoolean(KEY_AUTO_SYNC_ON_START, false),
     )
 
     private companion object {
@@ -145,5 +153,6 @@ class SettingsStore(context: Context) {
         const val KEY_DEFAULT_VIEW = "default_view"
         const val KEY_VISUAL_ORDER = "visual_order"
         const val KEY_EVER_ORDER = "ever_order"
+        const val KEY_AUTO_SYNC_ON_START = "auto_sync_on_start"
     }
 }

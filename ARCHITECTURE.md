@@ -10,7 +10,7 @@ KDP session; the app ships no personal or sales data.
 
 Status: **milestones 1–6 and the added Month and unmetered-sync milestones are
 complete; 7 is code-complete but the Play/business account is external.** Version is
-`0.0.5 (5)`. The full history was live-verified on
+`0.0.6 (6)`. The full history was live-verified on
 2026-12-14; the first sync walks backwards for general distribution. Month carries
 the two monthly-stat tables (current and projected), Day compares the last three
 days, and the log is the daily document.
@@ -29,7 +29,8 @@ Sync downloads only over unmetered connections.
   per-title/marketplace detail, and the monthly summary.
 - Show a newest-first daily log of orders and KENP pages per title, a Month dashboard
   of monthly statistics, a Day card for the last three days, and a Sync screen.
-- Theme (light/dark/system) and startup-view settings, stored on-device.
+- Theme (light/dark/system), startup-view and opt-in foreground automatic-sync
+  settings, stored on-device.
 - Download only over unmetered connections, so a sync never spends the user's data.
 
 ### Explicitly out of scope
@@ -41,7 +42,9 @@ Sync downloads only over unmetered connections.
   control, is the only refresh path, and a
   run is small enough to let finish; the app stays navigable.
 - Publishing data from other retailers. Amazon Ads would be a separate, future plan.
-- Notifications and background sync: nothing syncs in the background.
+- Notifications and background sync: nothing syncs while the app is backgrounded.
+  The opt-in **Sync on app start** setting only starts a foreground run on
+  start/resume when the normal eligibility checks pass.
 - Any server, account, telemetry, or analytics. Privacy is absolute.
 - Play Store distribution **for now**: release signing is ready, but the Play/business
   account is not in place.
@@ -1250,9 +1253,13 @@ the dialog closes itself after three seconds unless the user reacts first.
 - Sync requires a **validated, unmetered** active network.
   On a metered connection "Sync now" is disabled and the screen says why; offline it
   is disabled without extra copy. Nothing is ever downloaded over mobile data.
-- Nothing syncs automatically: not on app open, not after sign-in. A run starts
-  only when the user presses "Sync now" on the Sync page; the top-bar sync
-  control only opens that page.
+- Manual sync is the default: nothing syncs on app open or after sign-in until
+  the user presses "Sync now" on the Sync page; the top-bar sync control only
+  opens that page. The opt-in **Sync on app start** setting (`autoSyncOnStart`,
+  default off) makes a foreground app start or resume start the same run only
+  when a connected session is present, the network is unmetered and the cooldown
+  has elapsed. It never runs in the background and uses the same claim-refresh
+  and snapshot hooks as a manual run.
 - While the cooldown runs, "Sync now" is **disabled** and the screen counts down:
   "Next sync available in MM:SS" (H:MM:SS if ever needed), updated once a second.
   The button re-enables when the countdown reaches zero, without a reload.
@@ -2146,7 +2153,7 @@ app/
     db/            Room entities, DAOs, database
     kdp/           KdpClient (OkHttp), workbook + royalties parsers, ReportArchive
     net/           ConnectivityManagerGate, NetworkStatus
-    settings/      SettingsStore (theme + default view, SharedPreferences)
+    settings/      SettingsStore (theme + default view + auto-sync, SharedPreferences)
     sync/          SyncEngine, SyncPlanner
     xlsx/          XlsxArchive, SheetTable
     EmbersRepository.kt, ReportIngestor.kt, MonthlyOverview.kt, DailyOverview.kt,
@@ -3808,6 +3815,20 @@ context does not have to rediscover them.
   `assembleDebug` pass. Installed on the Android 10 emulator with
   `adb install -r` (data preserved).
 
+**Opt-in foreground sync on app start (2026-12-17, 0.0.6)**
+
+- Added `AppSettings.autoSyncOnStart` (default off, persisted in
+  SharedPreferences) and a **Sync on app start** switch in Settings.
+  `SyncViewModel.autoSyncIfAllowed()` runs on activity `ON_RESUME`, waits for
+  startup archive replay, and starts the normal sync path only when the setting
+  is on, a connected session exists without `needsReconnect`, the network is
+  unmetered and the 10-minute cooldown has elapsed (`AutoSyncPolicy`). No
+  background work or polling is added.
+- Added `AutoSyncPolicyTest` and `AppSettingsTest` (default off); verified the
+  Settings card and one automatic foreground sync on the Android 10 emulator,
+  then restored the option to off. The card's caption/title/body spacing was
+  aligned with the Startup card.
+
 **65-day, once-daily Sales Rank checks (2026-12-17)**
 
 - Added `SalesRankPolicy` with `REFRESH_WINDOW_DAYS = 65` and
@@ -3821,3 +3842,25 @@ context does not have to rediscover them.
   next sync retries. A full reset clears `sync_state` and `title_bsr`, restoring
   the full-history pass for all titles.
 - Added `SalesRankPolicyTest`; unit tests, lint and `assembleDebug` pass.
+
+**Release 0.0.6 (2026-12-17)**
+
+- Cut `versionCode` 6 / `versionName` 0.0.6, minSdk 29 (Android 10), targetSdk
+  37. Includes everything since 0.0.5: snapshot-based view refresh with one
+  post-sync trigger, system-date snapshot keys, two-day daily consolidation,
+  once-daily cover checks, 65-day once-daily Sales Rank checks, the opt-in
+  **Sync on app start** setting (default off), and Room v17/v18 migrations
+  (`summary_snapshot`, `sync_state.lastRankCheckAt`).
+- Restored the production 10-minute sync cooldown
+  (`SyncEngine.MIN_INTERVAL_MS`, `sync_exit_timeout`) for the release.
+- Added `CHANGELOG.md`, starting after 0.0.5, with the 0.0.6 release section.
+- Static gate: 199 unit tests, `lintDebug` and `assembleRelease` pass.
+  `apksigner` verifies V2 with `CN=Embers Release, OU=Mobile, O=Logophilia,
+  C=DE`.
+- Staged as `Apps/LogophiliaEmbers-0.0.6.apk` (3,798,373 bytes, sha256
+  `68504769bfb02227058d85fd57b97121468725358cdfa0516bf4da0c8d9f11d8`). The
+  emulator was left running on Android 10 with the 0.0.6 debug build (production
+  10-minute cooldown; database migrated to v18 and data preserved). Verified
+  the new Settings toggle and one automatic foreground sync with the setting
+  enabled, then restored the setting to its default off state; Settings card
+  spacing now matches the Startup card.

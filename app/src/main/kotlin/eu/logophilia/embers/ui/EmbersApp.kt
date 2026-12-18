@@ -184,6 +184,11 @@ fun EmbersApp(
     val syncViewModel: SyncViewModel = viewModel(
         factory = SyncViewModel.factory(syncEngine, cookieStore, networkGate, database, repository),
     )
+
+    // Opt-in automatic sync when the app starts or returns to the foreground.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        syncViewModel.autoSyncIfAllowed(settingsStore.settings.value.autoSyncOnStart)
+    }
     val connected by syncViewModel.connected.collectAsStateWithLifecycle()
     val progress by syncViewModel.progress.collectAsStateWithLifecycle()
     val message by syncViewModel.message.collectAsStateWithLifecycle()
@@ -371,6 +376,7 @@ fun EmbersApp(
                             settings = settings,
                             onThemeChange = settingsStore::setTheme,
                             onDefaultViewChange = settingsStore::setDefaultView,
+                            onAutoSyncChange = settingsStore::setAutoSyncOnStart,
                         )
                     }
                 }
