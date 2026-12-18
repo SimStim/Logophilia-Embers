@@ -73,4 +73,24 @@ class CoverStoreTest {
         }
         assertFalse(CoverStore.isCoverJpeg(fragment))
     }
+
+    @Test
+    fun `a cover check is due when no check timestamp exists`() {
+        assertTrue(CoverStore.isCoverCheckDue(lastCheckAt = null, now = 1_000L))
+    }
+
+    @Test
+    fun `existing covers are checked at most once per twenty four hours`() {
+        val last = 1_000_000L
+        val interval = CoverStore.COVER_CHECK_INTERVAL_MS
+
+        assertFalse(CoverStore.isCoverCheckDue(last, last + interval - 1))
+        assertTrue(CoverStore.isCoverCheckDue(last, last + interval))
+        assertTrue(CoverStore.isCoverCheckDue(last, last + 2 * interval))
+    }
+
+    @Test
+    fun `a clock moved backwards triggers a fresh cover check`() {
+        assertTrue(CoverStore.isCoverCheckDue(lastCheckAt = 2_000L, now = 1_000L))
+    }
 }

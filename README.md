@@ -71,8 +71,11 @@ complete history.
   the user does nothing.
 - Book covers come from Amazon's image CDN by ASIN. They download during sync and
   are read from disk afterwards, so they work offline and never spend mobile data.
-  Each sync compares the CDN's `Last-Modified` with the cached file's timestamp and
-  downloads only a missing or strictly newer cover. Tapping a cover enlarges it to
+  Existing covers are checked against the CDN at most once every 24 hours (a
+  missing cover is still fetched on sync); a check compares the CDN's
+  `Last-Modified` with the cached file's timestamp and downloads only a strictly
+  newer cover. The last check time is stored separately, because an unchanged
+  cover's local file timestamp is not rewritten. Tapping a cover enlarges it to
   the full window over the dimmed page; another tap closes it.
 - The sync also reads Author Central's historical Sales Rank for every ASIN in the
   local catalogue, storing both the best paid and best free ranks. New ASINs ask

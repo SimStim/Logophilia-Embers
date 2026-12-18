@@ -238,17 +238,23 @@ identical bytes.
 - An ASIN with no cover still answers `200`, but with a 43-byte transparent GIF.
   The HEAD response exposes that size, so it is skipped without downloading a body
   and without needing a marker file.
-- Publishers replace covers, so a cached cover is not final. Every sync sends a HEAD
-  request per ASIN and reads the CDN's `Last-Modified` header (there is no `ETag`).
-  That timestamp is compared with the local file's timestamp:
+- Publishers replace covers, so a cached cover is not final. Existing covers are
+  checked at most once every 24 hours; a missing local cover is still fetched on a
+  sync immediately. The last completed check time is stored in
+  `files/covers/.last-cover-check`, because an unchanged cover's local file
+  timestamp is only updated when the file is written and therefore cannot record
+  a check. When a check is due, it sends a HEAD request per ASIN and reads the
+  CDN's `Last-Modified` header (there is no `ETag`). That timestamp is compared
+  with the local file's timestamp:
   - no local file and a usable JPEG on the CDN → download;
   - CDN timestamp strictly newer than the local file → download;
   - anything else → leave the file alone.
 - The local timestamp is when the cover was written, which is later than the
   `Last-Modified` of the version it holds. An unchanged cover therefore never
   downloads twice; a newly uploaded cover gets a newer CDN timestamp and replaces it.
-- Checking costs one bodyless HEAD per ASIN per sync (a few hundred bytes each);
-  only a missing or genuinely newer cover transfers image data.
+- Checking costs one bodyless HEAD per ASIN per day (a few hundred bytes each);
+  only a missing or genuinely newer cover transfers image data. A metered stop
+  does not advance the check marker so the next unmetered sync can finish it.
 - Covers are checked in the finishing phase of a sync, four at a time. A sync runs
   only unmetered, so covers never spend mobile data and the UI never touches the
   network.
@@ -2205,8 +2211,9 @@ JVM:
 
 - `CoverStoreTest` — the ASIN-derived cover URL, acceptance of a real JPEG,
   rejection of the 43-byte transparent GIF and other non-covers, parsing the CDN
-  `Last-Modified`, and the timestamp comparison (missing, newer, equal, older,
-  absent).
+  `Last-Modified`, the timestamp comparison (missing, newer, equal, older,
+  absent), and the once-daily check gate (missing marker, under/over 24 hours,
+  clock moved backwards).
 
 - `HomeMathTest` — change ratios (zero previous, first month, missing data), the
   100% growth boundary, royalty-currency union in alphabetical order, covered
@@ -2391,9 +2398,11 @@ during daily use.
     search or scrape is involved. Covers are downloaded during the unmetered sync
     and cached on disk; the Log view only ever reads the cache and falls back to a
     monogram. No cover request is made from the UI, so scrolling can never spend
-    mobile data or add a loading state. Each sync compares the CDN's `Last-Modified`
-    with the local file timestamp and re-downloads only when the cover is missing or
-    strictly newer, so a publisher's new art arrives without re-fetching the rest.
+    mobile data or add a loading state. Existing covers are checked against the CDN
+    at most once every 24 hours (the last check time is stored separately from the
+    file timestamp); a check compares the CDN's `Last-Modified` with the local file
+    timestamp and re-downloads only when the cover is missing or strictly newer, so
+    a publisher's new art arrives without re-fetching the rest every sync.
 19. **Keep the source files** — every downloaded workbook and estimate JSON is
     archived verbatim under `files/kdp/`. History is downloaded once; the archive
     lets a future parser or view formula be re-derived and lets a corrupted
@@ -3769,5 +3778,20 @@ context does not have to rediscover them.
   previous one-day rule are left as they are; new consolidations follow the
   two-day boundary.
 - Added `DailyConsolidationPolicyTest` and planner coverage; unit tests, lint,
+  `assembleDebug` pass. Installed on the Android 10 emulator with
+  `adb install -r` (data preserved).
+
+**Daily cover checks (2026-12-17)**
+
+- Confirmed the local cached-cover file timestamp is only updated when a cover is
+  actually written; an unchanged CDN check does not touch the file, so it cannot
+  represent the last check time.
+- `CoverStore` now stores the last completed check timestamp in
+  `files/covers/.last-cover-check` and checks existing covers at most once per
+  `COVER_CHECK_INTERVAL_MS` (24 hours). Missing local covers are still fetched on
+  a sync even when the check is not due; a metered stop does not advance the
+  marker. `SyncEngine` is unchanged and still calls `syncCovers` in the finishing
+  phase.
+- Added once-daily gate tests to `CoverStoreTest`; unit tests, lint,
   `assembleDebug` pass. Installed on the Android 10 emulator with
   `adb install -r` (data preserved).

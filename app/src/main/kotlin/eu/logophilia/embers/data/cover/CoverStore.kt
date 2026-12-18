@@ -6,6 +6,7 @@ import java.io.IOException
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -24,18 +25,22 @@ import okhttp3.Response
  * `.../images/P/<asin>.01.LZZZZZZZ.jpg` without a session or a product-page
  * lookup.
  *
- * Publishers replace covers, so a cached file is not final. Every sync asks the
- * CDN for the cover's `Last-Modified` with a HEAD request and compares it with
- * the local file's timestamp:
+ * Publishers replace covers, so a cached file is not final. The CDN is checked
+ * at most once every 24 hours (a missing local cover is still fetched right
+ * away). When a check is due, the CDN is asked for each cover's `Last-Modified`
+ * with a HEAD request and that is compared with the local file's timestamp:
  *
  * - no local file and the CDN has a usable JPEG → download it;
  * - CDN timestamp strictly newer than the local file → download it;
  * - anything else → leave the cached cover alone.
  *
- * The local file's timestamp is the moment it was written, which is later than
+ * A local file's timestamp is the moment it was written, which is later than
  * the `Last-Modified` of the version it holds, so an unchanged cover never
- * downloads twice. An ASIN with no cover answers with a 43-byte GIF; that is
- * recognised from the HEAD response and skipped without a body download.
+ * downloads twice. Because an unchanged check does not rewrite the local file,
+ * the last check time is stored separately in `covers/.last-cover-check`; that
+ * marker is what gates the once-daily HEAD pass. An ASIN with no cover answers
+ * with a 43-byte GIF; that is recognised from the HEAD response and skipped
+ * without a body download.
  *
  * Fetching only happens inside a sync, and a sync only runs on an unmetered
  * connection, so covers never spend mobile data. The UI never touches the
@@ -45,9 +50,11 @@ class CoverStore(
     context: Context,
     private val client: OkHttpClient = defaultClient(),
     private val networkGate: () -> Boolean = { true },
+    private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
 
     private val dir = File(context.applicationContext.filesDir, COVER_DIR)
+    private val lastCheckFile = File(dir, LAST_CHECK_FILE)
 
     /** The cached cover, or null when it has not been downloaded (yet). */
     fun coverFile(asin: String): File? {
@@ -56,10 +63,10 @@ class CoverStore(
     }
 
     /**
-     * Checks every wanted cover and downloads only the missing or genuinely
-     * newer ones. A network failure leaves the cache untouched, so the next
-     * sync retries; a metered link stops the remainder silently because the
-     * report sync has already succeeded.
+     * Checks existing covers at most once per 24 hours and always fetches a
+     * missing cover, downloading only genuinely newer images. A metered link
+     * stops the remainder silently because the report sync has already
+     * succeeded and does not advance the daily check marker.
      */
     suspend fun syncCovers(
         asins: List<String>,
@@ -75,22 +82,47 @@ class CoverStore(
 
         if (wanted.isEmpty()) return@withContext
 
-        onProgress(0, wanted.size)
+        val checkDue = isCoverCheckDue(readLastCheckAt(), nowMs())
+        val targets = if (checkDue) {
+            wanted
+        } else {
+            wanted.filter { asin ->
+                val local = File(dir, "$asin.jpg")
+                !local.isFile || local.length() <= 0L
+            }
+        }
+        if (targets.isEmpty()) return@withContext
+
+        onProgress(0, targets.size)
         val done = AtomicInteger()
         val permits = Semaphore(PARALLEL)
+        val stoppedForGate = AtomicBoolean(false)
 
         coroutineScope {
-            wanted.forEach { asin ->
+            targets.forEach { asin ->
                 launch {
                     permits.withPermit {
                         currentCoroutineContext().ensureActive()
-                        if (!networkGate()) return@launch
+                        if (!networkGate()) {
+                            stoppedForGate.set(true)
+                            return@launch
+                        }
                         syncOne(asin)
-                        onProgress(done.incrementAndGet(), wanted.size)
+                        onProgress(done.incrementAndGet(), targets.size)
                     }
                 }
             }
         }
+        if (checkDue && !stoppedForGate.get()) {
+            writeLastCheckAt(nowMs())
+        }
+    }
+
+    private fun readLastCheckAt(): Long? =
+        runCatching { lastCheckFile.readText().trim().toLong() }.getOrNull()
+
+    private fun writeLastCheckAt(at: Long) {
+        runCatching { lastCheckFile.writeText(at.toString()) }
     }
 
     private fun syncOne(asin: String) {
@@ -151,6 +183,8 @@ class CoverStore(
 
     companion object {
         internal const val COVER_DIR = "covers"
+        internal const val LAST_CHECK_FILE = ".last-cover-check"
+        internal const val COVER_CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L
         private const val COVER_HOST = "https://m.media-amazon.com/images/P"
         private const val PARALLEL = 4
         private const val MIN_COVER_BYTES = 1024
@@ -161,6 +195,15 @@ class CoverStore(
 
         /** Amazon's canonical cover URL; no session or page lookup involved. */
         fun coverUrl(asin: String): String = "$COVER_HOST/$asin.01.LZZZZZZZ.jpg"
+
+        /**
+         * True when the existing covers should be checked against the CDN.
+         * A missing marker means no check has happened yet; a clock that moved
+         * backwards also triggers a check instead of waiting indefinitely.
+         */
+        fun isCoverCheckDue(lastCheckAt: Long?, now: Long): Boolean =
+            lastCheckAt == null || now < lastCheckAt ||
+                now - lastCheckAt >= COVER_CHECK_INTERVAL_MS
 
         /**
          * True when the CDN copy should replace what is on disk. A missing
