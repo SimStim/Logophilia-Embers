@@ -34,7 +34,7 @@ class DailyRoyaltyPlannerTest {
     }
 
     @Test
-    fun `yesterday is finalized once and then left alone`() {
+    fun `a finalized day is left alone`() {
         val rows = setOf(LocalDate.of(2026, 12, 14), yesterday)
         val finalized = setOf(LocalDate.of(2026, 12, 14))
 
@@ -189,6 +189,42 @@ class DailyRoyaltyPlannerTest {
 
         assertEquals(listOf(today, oldest), plan)
         assertTrue(plan.none { it.isBefore(oldest) })
+    }
+
+    @Test
+    fun `the two-day consolidation window is fetched without an overlap re-fetch`() {
+        val day = LocalDate.of(2026, 12, 17)
+        val twoDaysAgo = LocalDate.of(2026, 12, 15)
+        val threeDaysAgo = LocalDate.of(2026, 12, 14)
+        val yesterday = LocalDate.of(2026, 12, 16)
+
+        val plan = planDailyRoyalties(
+            today = day,
+            activityDays = setOf(threeDaysAgo, twoDaysAgo, yesterday, day),
+            fetchedDays = setOf(threeDaysAgo, twoDaysAgo, yesterday),
+            finalizedDays = setOf(threeDaysAgo),
+            settledDays = emptySet(),
+        )
+
+        assertEquals(listOf(day, yesterday, twoDaysAgo), plan)
+    }
+
+    @Test
+    fun `the day-before-yesterday is finalized after a fetch two days later`() {
+        val day = LocalDate.of(2026, 12, 18)
+        val twoDaysAgo = LocalDate.of(2026, 12, 16)
+        val yesterday = LocalDate.of(2026, 12, 17)
+        val previous = LocalDate.of(2026, 12, 15)
+
+        val plan = planDailyRoyalties(
+            today = day,
+            activityDays = setOf(previous, twoDaysAgo, yesterday, day),
+            fetchedDays = setOf(previous, twoDaysAgo, yesterday),
+            finalizedDays = setOf(previous),
+            settledDays = emptySet(),
+        )
+
+        assertEquals(listOf(day, yesterday, twoDaysAgo), plan)
     }
 
     private fun plan(

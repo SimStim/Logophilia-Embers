@@ -344,9 +344,10 @@ data class EstimateMonthStateEntity(
  * royalties in [ActivityDayEntity] and [RoyaltyDayEntity]).
  *
  * [finalizedAt] is set after the first successful DAY fetch that ran once the
- * day was over; fetching today leaves it null so the next sync fetches the day
- * again. [settledAt] is set after the one fetch at the 65-day cutoff. The
- * workbook rows themselves are kept after both markers.
+ * day was at least two days old; the recent days stay null so the next sync
+ * fetches them again until they are consolidated. [settledAt] is set after the
+ * one fetch at the 65-day cutoff. The workbook rows themselves are kept after
+ * both markers.
  */
 @Entity(tableName = "log_day_state")
 data class LogDayStateEntity(
@@ -360,10 +361,10 @@ data class LogDayStateEntity(
  * Per-day progress for the daily royalty series.
  *
  * [finalizedAt] is set after the first successful request that ran once the day
- * was over; that is the "final daily value" marker, so routine syncs stop
- * asking for the day again. [settledAt] is set after the one request at the
- * 65-day cutoff. The marketplace rows themselves are kept in both cases: the
- * Day table still needs every day after settlement.
+ * was at least two days old; that is the consolidated "final daily value"
+ * marker, so routine syncs stop asking for the day again. [settledAt] is set
+ * after the one request at the 65-day cutoff. The marketplace rows themselves
+ * are kept in both cases: the Day table still needs every day after settlement.
  */
 @Entity(tableName = "royalty_day_state")
 data class RoyaltyDayStateEntity(

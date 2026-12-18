@@ -45,7 +45,7 @@ class LogDayPlannerTest {
     }
 
     @Test
-    fun `a finalized yesterday is left alone`() {
+    fun `a finalized past day is left alone`() {
         val oldest = today.minusDays(30)
         val ranges = plan(
             oldest = oldest,
@@ -121,6 +121,19 @@ class LogDayPlannerTest {
         val ranges = plan(oldest = null)
 
         assertEquals(listOf(today..today), ranges)
+    }
+
+    @Test
+    fun `the unfinalized two-day consolidation window is fetched together`() {
+        val day = LocalDate.of(2026, 12, 17)
+        val oldest = day.minusDays(30)
+        val ranges = planLogDays(
+            today = day,
+            oldest = oldest,
+            finalizedDays = days(oldest, day.minusDays(3)),
+        )
+
+        assertEquals(listOf(day.minusDays(2)..day), ranges)
     }
 
     @Test

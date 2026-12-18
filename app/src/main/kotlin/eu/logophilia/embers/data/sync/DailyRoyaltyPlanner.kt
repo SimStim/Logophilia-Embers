@@ -6,7 +6,8 @@ import java.time.LocalDate
  * Decides which days need a one-day `marketplaceOverviewV2` request.
  *
  * Today is always fetched: a day is still being revised while it is current.
- * A past day is fetched until it has had its post-end fetch ([finalizedDays]);
+ * A past day is fetched until it has had its consolidated fetch ([finalizedDays],
+ * made once it is [DailyConsolidationPolicy.CONSOLIDATE_AFTER_DAYS] days old);
  * after that it is left alone until it reaches the settlement cutoff, when it
  * is fetched once more and [settledDays] records it.
  *
@@ -27,6 +28,7 @@ internal fun planDailyRoyalties(
     settledDays: Set<LocalDate>,
 ): List<LocalDate> {
     val settleThrough = SettlementPolicy.settledThrough(today)
+    val consolidatedThrough = DailyConsolidationPolicy.consolidatedThrough(today)
     val yesterday = today.minusDays(1)
     // The settlement cutoff doubles as the backfill hard cap.
     val history = (activityDays + fetchedDays)
@@ -48,10 +50,12 @@ internal fun planDailyRoyalties(
     // it first.
     if (yesterday !in finalizedDays) needed += yesterday
 
-    // Only missing or not-yet-final days overlap backwards. A day that is
-    // merely due for settlement is already known and has a complete value.
+    // Only missing or not-yet-final days older than the consolidation window
+    // overlap backwards. The yesterday/two-days-ago entries are the routine
+    // unfinalized fetch, not a gap; a day merely due for settlement is already
+    // known and has a complete value.
     val overlap = needed.filter { date ->
-        date != yesterday && date !in settledDays &&
+        date.isBefore(consolidatedThrough) && date !in settledDays &&
             (date !in fetchedDays || date !in finalizedDays)
     }
     for (run in contiguousRuns(overlap)) {

@@ -227,9 +227,9 @@ class EmbersRepository(val database: EmbersDatabase) {
 
     /**
      * Records a successful Log workbook request for every day in the fetched
-     * range. Finalisation and settlement are monotonic: a later routine fetch
-     * of a day must not clear an earlier marker. The activity and order-royalty
-     * rows themselves are never deleted here.
+     * range. Consolidation (finalizedAt) and settlement are monotonic: a later
+     * routine fetch of a day must not clear an earlier marker. The activity and
+     * order-royalty rows themselves are never deleted here.
      */
     suspend fun markLogDaysFetched(
         start: LocalDate,
@@ -263,9 +263,9 @@ class EmbersRepository(val database: EmbersDatabase) {
         database.royaltyDayStateDao().all()
 
     /**
-     * Records a successful daily request. Finalisation and settlement are
-     * monotonic: a later routine fetch of a day must not clear an earlier
-     * marker. The marketplace rows themselves are never deleted here.
+     * Records a successful daily request. Consolidation (finalizedAt) and
+     * settlement are monotonic: a later routine fetch of a day must not clear
+     * an earlier marker. The marketplace rows themselves are never deleted here.
      */
     suspend fun markRoyaltyDayFetched(
         date: LocalDate,

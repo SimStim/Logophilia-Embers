@@ -7,9 +7,11 @@ import java.time.LocalDate
  *
  * Today is always requested, even when a marker exists: its orders, KENP and
  * order royalties keep arriving until the day is over. A past day in the
- * recent window is requested only while it has no finalized marker (a fetch
- * made after that day ended). Days at or before [SettlementPolicy.settledThrough]
- * are owned by the 65-day settlement pass and are never requested here.
+ * recent window is requested only while it has no finalized marker (a
+ * successful fetch made once the day is at least
+ * [DailyConsolidationPolicy.CONSOLIDATE_AFTER_DAYS] days old). Days at or
+ * before [SettlementPolicy.settledThrough] are owned by the 65-day settlement
+ * pass and are never requested here.
  *
  * Missing markers are checked across the whole recent window, not only the day
  * after the newest stored day, so a user who skipped several syncs catches up

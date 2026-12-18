@@ -398,10 +398,12 @@ Daily snapshots:
   `nativeAmount`, `nativeOrderAmount`, `nativePagesReadAmount`, `updatedAt`).
   A one-day request returns that day's KENP-inclusive total in both the account
   base currency and each storefront's native currency. Today is requested by
-  every sync; the previous day is refreshed by the current-day fetch until it has
-  had its one post-end fetch and is marked finalized. Missing or unfinalized days
-  are backfilled newest-first, and each contiguous missing run also requests one
-  day before its start. Backfilling is hard-capped at
+  every sync; the recent open days are refreshed until a successful fetch made
+  when a day is at least two days old
+  (`DailyConsolidationPolicy.CONSOLIDATE_AFTER_DAYS = 2`) marks it finalized.
+  Missing or unfinalized days are backfilled newest-first, and each contiguous
+  missing run older than the consolidation window also requests one day before
+  its start. Backfilling is hard-capped at
   `SettlementPolicy.settledThrough(today)` (`today - SETTLE_AFTER_DAYS`, 65 days):
   no request is ever planned before that date, and the overlap guard cannot cross
   it. A day at the cap is fetched once more and marked settled in
@@ -1086,7 +1088,7 @@ settled.
 |---|---|---|
 | `date` | TEXT PK | `YYYY-MM-DD` |
 | `fetchedAt` | INTEGER | epoch ms of the last successful request |
-| `finalizedAt` | INTEGER | epoch ms of the post-end fetch; null until the day is over and fetched once |
+| `finalizedAt` | INTEGER | epoch ms of the consolidated fetch; null until fetched once the day is at least two days old |
 | `settledAt` | INTEGER | epoch ms of the 65-day settlement fetch; null until settled |
 
 The state row records progress only. The marketplace rows are kept after both
@@ -1100,7 +1102,7 @@ empty so the next sync checks the recent unfinalized window once.
 |---|---|---|
 | `date` | TEXT PK | `YYYY-MM-DD` |
 | `fetchedAt` | INTEGER | epoch ms of the last successful DAY request covering the day |
-| `finalizedAt` | INTEGER | epoch ms of the post-end fetch; null until fetched once after the day ended |
+| `finalizedAt` | INTEGER | epoch ms of the consolidated fetch; null until fetched once the day is at least two days old |
 | `settledAt` | INTEGER | epoch ms of the 65-day settlement fetch; null until settled |
 
 The workbook rows in `activity_day` and `royalty_day` are kept after both
@@ -1277,11 +1279,13 @@ already stored, because its orders, KENP and order royalties keep arriving until
 the day is over. Every day in the recent window after the settlement cutoff
 (`SettlementPolicy.settledThrough(today) + 1` through yesterday) that has no
 finalized marker is also requested, grouped into contiguous ranges. A day gets
-its finalized marker only after a successful fetch that ran once the day was
-over, so a fetch made during the day leaves it unmarked; a marked day is not
-requested again until settlement. A gap of several unsynced days is therefore
-filled over the whole unmarked window, not only from the newest stored day.
-Today's fetch leaves today unmarked so the next sync checks it again. Both
+its consolidated marker only after a successful fetch made once the day is at
+least `DailyConsolidationPolicy.CONSOLIDATE_AFTER_DAYS` (2) days old, so a fetch
+made while the day is current or one day old leaves it unmarked; on 17 December
+the fetch consolidates 15 December and leaves 16 December unfinalized. A marked
+day is not requested again until settlement. A gap of several unsynced days is
+therefore filled over the whole unmarked window, not only from the newest stored
+day. Today's fetch leaves today unmarked so the next sync checks it again. Both
 directions split at **90 days inclusive**, the API limit.
 
 A day gets one final fetch when it is **65 days old**. The engine stores
@@ -1289,8 +1293,8 @@ A day gets one final fetch when it is **65 days old**. The engine stores
 first run, fetches the settled range in 90-day DAY windows, and advances the
 watermark after each window, so a killed run resumes at the next window. The
 same fetch sets the day's `settledAt` marker in `log_day_state`. Days newer than
-the cutoff keep the value they had while current until their post-end fetch; that
-is the accepted temporary inaccuracy.
+the cutoff keep the value they had while current until their consolidated fetch;
+that is the accepted temporary inaccuracy.
 
 **Step B — monthly seed (once, then refreshed when older than a day).**
 
@@ -1307,11 +1311,13 @@ After the seed, `syncRoyalties` runs the two remaining request families on one
 royalty session, daily first:
 
 1. `planDailyRoyalties` fetches one-day `marketplaceOverviewV2` requests for
-   `marketplace_estimate_day`, newest first. Today is requested every sync;
-   yesterday is requested by the current-day fetch until its one post-end fetch
-   marks it finalized; missing or unfinalized days with workbook activity are
-   backfilled, and each contiguous missing run adds one day before its start as
-   an overlap guard. Backfilling is hard-capped at
+   `marketplace_estimate_day`, newest first. Today is requested every sync; the
+   recent open days are refreshed until a successful fetch made when a day is at
+   least two days old marks it finalized (so a day is normally requested today,
+   tomorrow and on its second day after); missing or unfinalized days with
+   workbook activity are backfilled, and each contiguous missing run older than
+   the consolidation window adds one day before its start as an overlap guard.
+   Backfilling is hard-capped at
    `SettlementPolicy.settledThrough(today)` — the same `SETTLE_AFTER_DAYS`
    variable as the 65-day settlement functions — so a first-install sync never
    requests days older than the cap. A day at the cap gets one final fetch and a
@@ -2178,18 +2184,20 @@ JVM:
   backwards windows clamped at the 2007 safety stop, settlement windows and
   long-gap resume.
 - `LogDayPlannerTest` — today always fetched, finalized days skipped,
-  unfinalized and missing recent days grouped into ranges across skipped syncs,
-  settlement-cutoff boundary, oldest-day bound, settled-day skip, empty account
-  and the 90-day request cap.
+  unfinalized and missing recent days (including the two-day consolidation
+  window) grouped into ranges across skipped syncs, settlement-cutoff boundary,
+  oldest-day bound, settled-day skip, empty account and the 90-day request cap.
 - `SettlementPolicyTest` — the 65-day day cutoff and the month-end + 65-day
   settlement boundary.
+- `DailyConsolidationPolicyTest` — the two-day consolidation boundary (a fetch
+  on 17 December consolidates 15 December but not 16 December).
 - `EstimatePlannerTest` — only the current month gets per-storefront title
   work; older months and accounts without current activity get none.
 - `DailyRoyaltyPlannerTest` — today always fetched, first-run backfill newest
-  first within the hard cap, one-time finalization of yesterday, one-day overlap
-  before a missing run without crossing the cap, settlement at 65 days, daily
-  settlement of old unsettled activity days newest-first, and skipping settled,
-  capped-out or zero-activity days.
+  first within the hard cap, the two-day consolidation window without a spurious
+  overlap fetch, one-day overlap before a missing run without crossing the cap,
+  settlement at 65 days, daily settlement of old unsettled activity days
+  newest-first, and skipping settled, capped-out or zero-activity days.
 - `MarketplaceMonthAggregationTest` — daily rows summed per marketplace into
   the monthly snapshot, nullable native fields preserved, and empty months.
 - `MarketplaceRoyaltyTest` — marketplace grouping, country names, zero/negative
@@ -3746,3 +3754,20 @@ context does not have to rediscover them.
   (Month/Day/Ever/Log rendered), then one live manual sync rebuilt the snapshots
   (computedAt advanced after the run) and showed Sync complete. Unit tests
   (including new snapshot codec/date-selection tests), `assembleDebug` pass.
+
+**Two-day daily consolidation (2026-12-17)**
+
+- Added `DailyConsolidationPolicy` with `CONSOLIDATE_AFTER_DAYS = 2` and
+  `consolidatedThrough(today)`; a successful fetch on 17 December now marks
+  15 December consolidated (`finalizedAt`) and leaves 16 December open for late
+  updates/time-zone differences. Both the Log workbook markers and daily
+  royalty markers use this same policy (`SyncEngine` archive replay, live
+  daily fetch, and Log day markers).
+- `planDailyRoyalties` treats the two-day window as routine open days rather
+  than a missing gap, so it no longer re-fetches the already-finalized day
+  before the window as an overlap guard. Existing markers written under the
+  previous one-day rule are left as they are; new consolidations follow the
+  two-day boundary.
+- Added `DailyConsolidationPolicyTest` and planner coverage; unit tests, lint,
+  `assembleDebug` pass. Installed on the Android 10 emulator with
+  `adb install -r` (data preserved).

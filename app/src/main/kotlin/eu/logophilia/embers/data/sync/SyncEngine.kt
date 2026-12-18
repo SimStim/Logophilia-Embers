@@ -141,7 +141,7 @@ class SyncEngine(
                     repository.markRoyaltyDayFetched(
                         date = day,
                         at = clock.millis(),
-                        finalized = day.isBefore(today),
+                        finalized = DailyConsolidationPolicy.canConsolidate(day, today),
                         settled = !day.isAfter(settleThrough),
                     )
                 }
@@ -721,7 +721,7 @@ class SyncEngine(
                 repository.markRoyaltyDayFetched(
                     date = date,
                     at = clock.millis(),
-                    finalized = date.isBefore(today),
+                    finalized = DailyConsolidationPolicy.canConsolidate(date, today),
                     settled = !date.isAfter(settleThrough),
                 )
             } catch (_: KdpException.SessionExpired) {
@@ -938,9 +938,10 @@ class SyncEngine(
 
     /**
      * Records the Log workbook fetch markers for a successfully ingested DAY
-     * range. A past day is finalized because the request ran after that day
-     * ended; today stays unfinalized so the next sync checks it again. Days at
-     * or before the settlement cutoff are also marked settled.
+     * range. A day becomes consolidated only after a successful fetch once it
+     * is at least two days old; the most recent days stay unfinalized so the
+     * next sync checks them again. Days at or before the settlement cutoff are
+     * also marked settled.
      */
     private suspend fun markLogDaysFetched(
         start: LocalDate,
@@ -953,7 +954,7 @@ class SyncEngine(
             start = start,
             end = end,
             at = at,
-            finalized = { date -> date.isBefore(today) },
+            finalized = { date -> DailyConsolidationPolicy.canConsolidate(date, today) },
             settled = { date -> !date.isAfter(settleThrough) },
         )
     }
