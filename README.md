@@ -51,7 +51,13 @@ complete history.
 - Manual sync only; the control is rate-limited after a successful run (1 minute
   during active development; 10 minutes in production), and nothing syncs on
   its own when the app opens or after
-  sign-in. Downloads happen only over an unmetered connection, so a sync never
+  sign-in. Screens no longer recompute live during a sync: when a sync writes new
+  data, the Month and Ever summaries are calculated once at the end and the views
+  receive one refresh trigger. Month and Ever read precomputed snapshots stored
+  in the local database; Day and Log fetch their rows once on the same trigger
+  (Month and Day also reload on screen resume for the date window). Dates are
+  stored as real dates, so opening the app on a new day before syncing shows the
+  system's "today" with missing values as zero or dashes. Downloads happen only over an unmetered connection, so a sync never
   spends mobile data. The top bar's sync control replaces the Sync tab: it only
   opens the Sync page on every tap, regardless of sync status or availability;
   starting a sync is the explicit Sync now button on that page. The icon is

@@ -1128,6 +1128,44 @@ separate free columns because their rank scale is different. Room v15 adds those
 columns and resets `fetchedAt` to 0 so the next sync refreshes each existing
 title's full history once, filling the free rank without losing the paid rank.
 
+### 3.7 View snapshots
+
+`summary_snapshot` — precomputed, screen-ready view data, added by Room v17
+(`MIGRATION_16_17`):
+
+| column | type | notes |
+|---|---|---|
+| `kind` | TEXT PK | `month` or `ever` |
+| `computedAt` | INTEGER | epoch ms when the snapshot calculation finished |
+| `payload` | TEXT | JSON-encoded `MonthSnapshotPayload` or `EverSnapshotPayload` |
+
+The Month payload holds one `MonthSnapshot` per stored `YYYY-MM` (totals, title
+royalties, marketplace pie rows and royalty split), plus the last fetched
+`coverageEnd`, base currency and every dated daily activity total for the trend
+window. The Ever payload holds the all-time totals, BSR/KENP/royalty carousel
+lists, marketplace pie rows and royalty split. Keys are real dates/months, never
+"today"; the views call `LocalDate.now()` when loading and select the current and
+previous system month and last 31 days. Opening the app on a new day/month before
+syncing therefore shows missing values as zero/dash instead of freezing yesterday
+as "today".
+
+No Room observer flows remain in the screens. Source writes (report ingests and
+BSR updates) set a data-change flag; after a manual sync attempt the hook in
+`SyncViewModel` calls `EmbersRepository.rebuildSnapshotsIfNeeded()` only when
+that flag is set. The builder runs all Month/Ever queries once inside a single
+Room transaction and replaces both snapshot rows atomically; it then advances one
+in-memory `snapshotVersion` trigger. The ViewModels reload once from that trigger
+(Home/Day also reload on resume for the date window). A sync that writes no data
+does not run the builder or trigger; a partial sync that wrote some data does,
+leaving the views as reliable as the stored data until the next completed sync.
+On first launch after migration (or when the snapshot table is missing) the
+startup archive replay is followed by one seed build from the existing source
+tables, which is the one-time migration path. `DayViewModel` and `LogViewModel`
+do not snapshot aggregates: Day still reads its three daily windows and title
+rows, and Log still reads its raw daily rows and groups them, but both are
+one-shot loads triggered by the same snapshot version (initial load and post-sync
+only), not live observers.
+
 ---
 
 ## 4. Parsing rules
@@ -1588,6 +1626,9 @@ changing anything.
   privacy note. Sync timing lives on the Sync page; there is no "updated at"
   footer.
 - Pull-to-refresh is not planned; the Sync page is the only way to refresh.
+- Log loads its raw rows once on initial open and after the post-sync snapshot
+  trigger; it has no Room observer flows, so it does not change while a sync runs
+  or after a cycle that wrote no data.
 - No charts and no totals clutter in the log; the Month tab carries the monthly tables.
 
 Typography is deliberately large: day header 18 sp, body (book titles, status lines,
@@ -1599,7 +1640,9 @@ A left/right **Detail / Visual** switch sits centred above the content. Detail i
 the two tables described below; Visual is the monthly carousel described at the end
 of this section. The switch is a reusable control (§8.4), not a one-off.
 
-The first overview is headed with the current month's full name (e.g.
+Month reads its precomputed monthly snapshot once after a data-changing sync
+(or on resume for the system's current/previous month) instead of observing the
+source tables; see §3.7. The first overview is headed with the current month's full name (e.g.
 **December**), followed by the **Current** switch, and is a four-column
 comparison of the previous and current calendar months:
 
@@ -1815,12 +1858,13 @@ projection has no meaning at this grain, so only the "current" table exists.
   today." line for today or "No book activity on this day." for a past day. The
   rows come from `activity_day` for the selected date, joined with `title_bsr`
   for the round's rank and date.
-- `DayViewModel` recomputes the window and all three days' title lists whenever
-  the daily activity table, daily marketplace table or BSR table changes. Unit
-  tests cover the three-day assembly and marketplace-currency grouping
-  (`DailyOverviewTest`), the currency union/order and day-column hit testing
-  (`DayMathTest`), the title row ordering/BSR mapping (`TitleActivityTest`) and
-  the daily fetch planner (`DailyRoyaltyPlannerTest`).
+- `DayViewModel` loads the three-day window and all three days' title lists
+  once from the post-sync snapshot trigger (and on resume, so "today" follows the
+  system date); it has no Room observer flows. Unit tests cover the three-day
+  assembly and marketplace-currency grouping (`DailyOverviewTest`), the currency
+  union/order and day-column hit testing (`DayMathTest`), the title row
+  ordering/BSR mapping (`TitleActivityTest`) and the daily fetch planner
+  (`DailyRoyaltyPlannerTest`).
 
 ### 7.5 Ever dashboard
 
@@ -1902,12 +1946,12 @@ summed across every stored day:
   alphabetical code order. Both come directly from `marketplace_estimate_day`:
   the converted total sums `amount`, and native lines group `nativeAmount` by
   currency. A footnote names the base currency when known.
-- `EverViewModel` recomputes the totals, BSR-ranked titles, all-time
-  KENP-ranked titles, all-time royalty-ranked titles and both all-time pies
-  whenever daily activity, daily marketplace snapshots, the Sales Rank table or
-  the per-title estimate tables change. Unit tests cover the native-currency
-  ordering, BSR/KENP/royalty sorting (`EverMathTest`) and Ever card order
-  (`VisualOrderTest`).
+- `EverViewModel` loads the precomputed `ever` snapshot once from the post-sync
+  trigger instead of observing or recalculating source tables; the totals,
+  BSR/KENP/royalty carousels and both pies are all built once by the snapshot
+  builder after a data-changing sync (and once on migration seed). Unit tests
+  cover the native-currency ordering, BSR/KENP/royalty sorting (`EverMathTest`)
+  and Ever card order (`VisualOrderTest`).
 
 ### 7.6 Sync screen
 
@@ -2083,7 +2127,8 @@ app/
     settings/      SettingsStore (theme + default view, SharedPreferences)
     sync/          SyncEngine, SyncPlanner
     xlsx/          XlsxArchive, SheetTable
-    EmbersRepository.kt, ReportIngestor.kt, MonthlyOverview.kt, DailyOverview.kt
+    EmbersRepository.kt, ReportIngestor.kt, MonthlyOverview.kt, DailyOverview.kt,
+    SummarySnapshot.kt (precomputed view snapshots + JSON codec)
   ui/
     theme/         Color, Type, Theme (light/dark)
     day/           DayScreen, DayViewModel, DayMath
@@ -3667,3 +3712,37 @@ context does not have to rediscover them.
   `11c6dea54336520209361fa0117e4a1b8f3fbe237bdc687a509a116d371d5d55`). The
   emulator was left running on Android 10 with the debug instrumentation build
   (active-development 1-minute cooldown) for subsequent verification.
+
+**Active-development cooldown (2026-12-17)**
+
+- Set `SyncEngine.MIN_INTERVAL_MS` back to 1 minute (`1L * 60L * 1000L`) and
+  updated `sync_exit_timeout` to say 1 minute, per `AGENTS.md` active-development
+  rules. Unit tests and `assembleDebug` pass; reinstalled on the Android 10
+  emulator with `adb install -r` (data preserved).
+
+**Snapshot-based view refresh (2026-12-17)**
+
+- Replaced all Room observer flows in the ViewModels (`observeLastUpdate`,
+  `observeDayTitles`, `observeMonths`, `observeBsr`, `sync_state.observe`) with
+  one-shot loads driven by a single `EmbersRepository.snapshotVersion` trigger.
+  Month and Ever calculations move into `EmbersRepository.rebuildSnapshotsIfNeeded()`,
+  which runs after a manual sync attempt for the post-sync hook; `ReportIngestor`
+  and `upsertBsr` set a data-change flag on source writes, so a cycle with no data
+  writes (or a failure before any write) runs no calculations and emits no trigger.
+  Failed cycles that already committed partial rows do rebuild, per the agreed
+  definition that any data point updated counts as a successful cycle for this
+  purpose.
+- Added `summary_snapshot` (Room v17, `MIGRATION_16_17`) with JSON-encoded `month`
+  and `ever` payloads. Month is keyed by `YYYY-MM` and stores all dated daily
+  totals; views select the system's current/previous month and last 31 days at load
+  time, and Day uses the system's today for its three-day window. Exact snapshot
+  reads and writes happen in one Room transaction; the trigger advances only after
+  commit. Startup archive replay is followed by a one-time seed build when the
+  snapshot table is missing, carrying existing data across the migration.
+- Day and Log still fetch raw daily rows on load, but only once per trigger (or
+  resume for Day's date window) rather than live; Sync state and the Sync screen's
+  library summary are loaded once too. Verified on the Android 10 emulator:
+  `adb install -r` migrated v16 → v17 and seeded snapshots from the existing data
+  (Month/Day/Ever/Log rendered), then one live manual sync rebuilt the snapshots
+  (computedAt advanced after the run) and showed Sync complete. Unit tests
+  (including new snapshot codec/date-selection tests), `assembleDebug` pass.

@@ -10,12 +10,12 @@ import eu.logophilia.embers.data.EverRoyaltyTitle
 import eu.logophilia.embers.data.EverTitle
 import eu.logophilia.embers.data.MarketplaceRoyalty
 import eu.logophilia.embers.data.RoyaltySplit
-import eu.logophilia.embers.data.db.EmbersDatabase
-import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 
 data class EverUiState(
     val loading: Boolean = true,
@@ -29,46 +29,42 @@ data class EverUiState(
 
 class EverViewModel(
     private val repository: EmbersRepository,
-    database: EmbersDatabase,
 ) : ViewModel() {
 
-    /**
-     * Recomputes the all-time totals and BSR-ranked titles whenever the daily
-     * activity, daily marketplace snapshots or Sales Rank table change, so an
-     * import or finished sync refreshes Ever without reopening the app.
-     */
-    val state: StateFlow<EverUiState> = combine(
-        database.activityDao().observeLastUpdate(),
-        database.marketplaceEstimateDayDao().observeLastUpdate(),
-        database.titleBsrDao().observeAll(),
-        database.titleEstimateDayDao().observeLastUpdate(),
-        database.titleMarketplaceEstimateDao().observeLastUpdate(),
-    ) { _, _, _, _, _ -> Unit }
-        .map {
-            EverUiState(
+    private val _state = MutableStateFlow(EverUiState())
+    val state: StateFlow<EverUiState> = _state.asStateFlow()
+
+    private var refreshJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            repository.snapshotVersion.collect { refresh() }
+        }
+    }
+
+    /** One-shot load of the calculated Ever snapshot. */
+    fun refresh() {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
+            val payload = repository.everSnapshot() ?: return@launch
+            _state.value = EverUiState(
                 loading = false,
-                totals = repository.allTimeTotals(),
-                titles = repository.everTitles(),
-                royaltyTitles = repository.everRoyaltyTitles(),
-                kenpTitles = repository.everKenpTitles(),
-                marketplaceRoyalties = repository.allTimeMarketplaceRoyalties(),
-                royaltySplit = repository.allTimeRoyaltySplit(),
+                totals = payload.totals,
+                titles = payload.titles,
+                royaltyTitles = payload.royaltyTitles,
+                kenpTitles = payload.kenpTitles,
+                marketplaceRoyalties = payload.marketplaceRoyalties,
+                royaltySplit = payload.royaltySplit,
             )
         }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = EverUiState(),
-        )
+    }
 
     companion object {
-        fun factory(
-            repository: EmbersRepository,
-            database: EmbersDatabase,
-        ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
-            @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                EverViewModel(repository, database) as T
-        }
+        fun factory(repository: EmbersRepository): ViewModelProvider.Factory =
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    EverViewModel(repository) as T
+            }
     }
 }

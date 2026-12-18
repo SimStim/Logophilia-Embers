@@ -317,6 +317,18 @@ data class SyncStateEntity(
 )
 
 /**
+ * Precomputed, screen-ready view data. [kind] is `month` or `ever`; [payload]
+ * is the encoded snapshot for that screen, replaced atomically after a sync
+ * that changed source data. [computedAt] is the time the calculation finished.
+ */
+@Entity(tableName = "summary_snapshot")
+data class SummarySnapshotEntity(
+    @PrimaryKey val kind: String,
+    val computedAt: Long,
+    val payload: String,
+)
+
+/**
  * Per-month settlement state for royalty estimates. A month is settled once
  * KDP's values are final and its marketplace overview has been fetched one
  * last time. Months absent from this table are unsettled.

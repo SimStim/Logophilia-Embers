@@ -146,7 +146,7 @@
          its own string so it can be adjusted separately. -->
     <string name="sync_exit_title">Sync in progress</string>
     <string name="sync_exit_detail">If you exit the app now, the sync will stop before it finishes.</string>
-    <string name="sync_exit_timeout">The next sync will not be available for 10 minutes after the app closes.</string>
+    <string name="sync_exit_timeout">The next sync will not be available for 1 minute after the app closes.</string>
     <string name="sync_exit_data_safe">Do not worry: your saved offline data is safe and will not be corrupted. The next sync cycle will pick up where this one stopped and fill in the missing data. If more work remains, later syncs will continue until everything is complete.</string>
     <string name="sync_exit_finished_title">Sync finished</string>
     <string name="sync_exit_finished_detail">Sync has finished. You can exit the app or return to it.</string>

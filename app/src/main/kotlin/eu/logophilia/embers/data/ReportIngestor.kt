@@ -36,7 +36,10 @@ import kotlinx.coroutines.withContext
  * before upsert. Absolute values only: a re-sync replaces the same rows rather
  * than adding deltas, which makes the whole import idempotent.
  */
-class ReportIngestor(private val db: EmbersDatabase) {
+class ReportIngestor(
+    private val db: EmbersDatabase,
+    private val onDataChanged: () -> Unit = {},
+) {
 
     private val parser = KdpWorkbookParser()
     private val estimateParser = RoyaltyEstimateParser()
@@ -80,6 +83,7 @@ class ReportIngestor(private val db: EmbersDatabase) {
             db.royaltyEstimateDao().deleteMonth(month)
             if (rows.isNotEmpty()) db.royaltyEstimateDao().upsert(rows)
         }
+        onDataChanged()
         report
     }
 
@@ -118,6 +122,7 @@ class ReportIngestor(private val db: EmbersDatabase) {
             db.marketplaceEstimateDao().deleteMonth(month)
             if (rows.isNotEmpty()) db.marketplaceEstimateDao().upsert(rows)
         }
+        onDataChanged()
         report
     }
 
@@ -166,6 +171,7 @@ class ReportIngestor(private val db: EmbersDatabase) {
             db.marketplaceEstimateDao().deleteMonth(month)
             if (monthRows.isNotEmpty()) db.marketplaceEstimateDao().upsert(monthRows)
         }
+        onDataChanged()
         report
     }
 
@@ -200,6 +206,7 @@ class ReportIngestor(private val db: EmbersDatabase) {
             db.titleEstimateDayDao().deleteMonth(month)
             if (rows.isNotEmpty()) db.titleEstimateDayDao().upsert(rows)
         }
+        onDataChanged()
         report
     }
 
@@ -241,6 +248,7 @@ class ReportIngestor(private val db: EmbersDatabase) {
             db.titleMarketplaceEstimateDao().deleteMarketplace(month, marketplace)
             if (rows.isNotEmpty()) db.titleMarketplaceEstimateDao().upsert(rows)
         }
+        onDataChanged()
         report
     }
 
@@ -264,28 +272,34 @@ class ReportIngestor(private val db: EmbersDatabase) {
         // authoritative monthly totals with, say, a two-week October. Only the
         // MONTH report carries whole-month summaries.
         if (report.grain == Grain.MONTH) {
-            db.summaryDao().upsertMonths(
-                report.summary.map { summary ->
-                    SummaryMonthEntity(
-                        month = summary.month,
-                        paidUnitsEbook = summary.paidUnitsEbook,
-                        freeUnitsEbook = summary.freeUnitsEbook,
-                        netUnitsPaperback = summary.netUnitsPaperback,
-                        netUnitsHardcover = summary.netUnitsHardcover,
-                        netUnitsAudiobook = summary.netUnitsAudiobook,
-                        kollBorrows = summary.kollBorrows,
-                        kenp = summary.kenp,
-                        updatedAt = now,
-                    )
-                },
-            )
+            if (report.summary.isNotEmpty()) {
+                db.summaryDao().upsertMonths(
+                    report.summary.map { summary ->
+                        SummaryMonthEntity(
+                            month = summary.month,
+                            paidUnitsEbook = summary.paidUnitsEbook,
+                            freeUnitsEbook = summary.freeUnitsEbook,
+                            netUnitsPaperback = summary.netUnitsPaperback,
+                            netUnitsHardcover = summary.netUnitsHardcover,
+                            netUnitsAudiobook = summary.netUnitsAudiobook,
+                            kollBorrows = summary.kollBorrows,
+                            kenp = summary.kenp,
+                            updatedAt = now,
+                        )
+                    },
+                )
+                onDataChanged()
+            }
 
             val currencies = report.summary.flatMap { summary ->
                 summary.royalties.map { (currency, value) ->
                     SummaryCurrencyEntity(month = summary.month, currency = currency, royalty = value)
                 }
             }
-            if (currencies.isNotEmpty()) db.summaryDao().upsertCurrencies(currencies)
+            if (currencies.isNotEmpty()) {
+                db.summaryDao().upsertCurrencies(currencies)
+                onDataChanged()
+            }
         }
 
         val titleRows = buildList {
@@ -305,7 +319,10 @@ class ReportIngestor(private val db: EmbersDatabase) {
                     updatedAt = now,
                 )
             }
-        if (titles.isNotEmpty()) db.titleDao().upsert(titles)
+        if (titles.isNotEmpty()) {
+            db.titleDao().upsert(titles)
+            onDataChanged()
+        }
     }
 
     private suspend fun ingestDays(report: ParsedReport, now: Long) {
@@ -369,7 +386,10 @@ class ReportIngestor(private val db: EmbersDatabase) {
             )
         }
 
-        if (activity.isNotEmpty()) db.activityDao().upsertDays(activity.values.toList())
+        if (activity.isNotEmpty()) {
+            db.activityDao().upsertDays(activity.values.toList())
+            onDataChanged()
+        }
 
         val royalties = report.royalties.map { row ->
             RoyaltyDayEntity(
@@ -388,7 +408,10 @@ class ReportIngestor(private val db: EmbersDatabase) {
                 updatedAt = now,
             )
         }
-        if (royalties.isNotEmpty()) db.royaltyDao().upsertDays(royalties)
+        if (royalties.isNotEmpty()) {
+            db.royaltyDao().upsertDays(royalties)
+            onDataChanged()
+        }
     }
 
     private suspend fun ingestMonths(report: ParsedReport, now: Long) {
@@ -452,7 +475,10 @@ class ReportIngestor(private val db: EmbersDatabase) {
             )
         }
 
-        if (activity.isNotEmpty()) db.activityDao().upsertMonths(activity.values.toList())
+        if (activity.isNotEmpty()) {
+            db.activityDao().upsertMonths(activity.values.toList())
+            onDataChanged()
+        }
 
         val royalties = report.royalties.map { row ->
             RoyaltyMonthEntity(
@@ -471,6 +497,9 @@ class ReportIngestor(private val db: EmbersDatabase) {
                 updatedAt = now,
             )
         }
-        if (royalties.isNotEmpty()) db.royaltyDao().upsertMonths(royalties)
+        if (royalties.isNotEmpty()) {
+            db.royaltyDao().upsertMonths(royalties)
+            onDataChanged()
+        }
     }
 }

@@ -9,13 +9,15 @@ import eu.logophilia.embers.data.MarketplaceRoyalty
 import eu.logophilia.embers.data.MonthlyOverview
 import eu.logophilia.embers.data.RoyaltySplit
 import eu.logophilia.embers.data.TitleRoyalty
-import eu.logophilia.embers.data.db.EmbersDatabase
-import java.time.YearMonth
-import kotlinx.coroutines.flow.SharingStarted
+import eu.logophilia.embers.data.bookTrend
+import eu.logophilia.embers.data.monthlyOverview
+import java.time.LocalDate
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 
 data class HomeUiState(
     val loading: Boolean = true,
@@ -36,57 +38,50 @@ data class HomeUiState(
 
 class HomeViewModel(
     private val repository: EmbersRepository,
-    database: EmbersDatabase,
 ) : ViewModel() {
 
-    /**
-     * Recomputes the monthly totals whenever sync state or any estimate table
-     * changes, so a finished sync and an archive import both refresh the
-     * dashboard without reopening the app. The native title-marketplace table
-     * drives the carousel, and the daily activity table drives Book trends, so
-     * both are observed alongside the converted estimates.
-     */
-    private val estimatesChanged = combine(
-        database.royaltyEstimateDao().observeLastUpdate(),
-        database.marketplaceEstimateDao().observeLastUpdate(),
-        database.marketplaceEstimateDayDao().observeLastUpdate(),
-        database.titleEstimateDayDao().observeLastUpdate(),
-        database.titleMarketplaceEstimateDao().observeLastUpdate(),
-    ) { _, _, _, _, _ -> Unit }
+    private val _state = MutableStateFlow(HomeUiState())
+    val state: StateFlow<HomeUiState> = _state.asStateFlow()
 
-    val state: StateFlow<HomeUiState> = combine(
-        database.syncStateDao().observe(),
-        database.activityDao().observeLastUpdate(),
-        estimatesChanged,
-    ) { _, _, _ -> Unit }
-        .map {
-            val current = YearMonth.now()
-            val overview = repository.monthlyOverview(current)
-            val marketplaces = repository.monthlyMarketplaceRoyalties(current)
-            HomeUiState(
+    private var refreshJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            repository.snapshotVersion.collect { refresh() }
+        }
+    }
+
+    /**
+     * One-shot load of the post-sync snapshot. No Room observer is active; the
+     * single snapshot version trigger and screen resumes call this. The system
+     * date selects the current/previous month and trend window at read time.
+     */
+    fun refresh() {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
+            val payload = repository.monthSnapshot() ?: return@launch
+            val today = LocalDate.now()
+            val overview = payload.monthlyOverview(today)
+            val currentSnapshot = payload.months[overview.currentMonth.toString()]
+            val marketplaces = currentSnapshot?.marketplaceRoyalties ?: emptyList()
+            _state.value = HomeUiState(
                 loading = false,
                 overview = overview,
-                titleRoyalties = repository.monthlyTitleRoyalties(current),
+                titleRoyalties = currentSnapshot?.titleRoyalties ?: emptyList(),
                 marketplaceRoyalties = marketplaces,
-                royaltySplit = repository.monthlyRoyaltySplit(current),
-                bookTrend = repository.bookTrend(),
+                royaltySplit = currentSnapshot?.royaltySplit ?: RoyaltySplit(0.0, 0.0),
+                bookTrend = payload.bookTrend(today),
                 estimatesMissing = !overview.current.isEmpty && marketplaces.isEmpty(),
             )
         }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = HomeUiState(),
-        )
+    }
 
     companion object {
-        fun factory(
-            repository: EmbersRepository,
-            database: EmbersDatabase,
-        ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
-            @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                HomeViewModel(repository, database) as T
-        }
+        fun factory(repository: EmbersRepository): ViewModelProvider.Factory =
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    HomeViewModel(repository) as T
+            }
     }
 }

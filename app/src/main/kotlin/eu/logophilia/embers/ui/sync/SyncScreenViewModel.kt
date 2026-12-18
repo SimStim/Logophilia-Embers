@@ -4,17 +4,19 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import eu.logophilia.embers.data.EmbersRepository
+import eu.logophilia.embers.data.LibrarySummary
 import eu.logophilia.embers.data.auth.CookieStore
-import eu.logophilia.embers.data.db.EmbersDatabase
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 data class SyncScreenState(
     val connected: Boolean = false,
@@ -27,33 +29,36 @@ data class SyncScreenState(
 }
 
 class SyncScreenViewModel(
-    repository: EmbersRepository,
+    private val repository: EmbersRepository,
     cookieStore: CookieStore,
-    database: EmbersDatabase,
 ) : ViewModel() {
 
-    /**
-     * Recomputes the library summary whenever sync state changes, so counts
-     * and the date range stay current after a backfill window.
-     */
-    private val library = database.syncStateDao().observe().map {
-        repository.librarySummary()
-    }
+    private val summary = MutableStateFlow(LibrarySummary(0, null, null, 0))
 
     val state: StateFlow<SyncScreenState> =
-        combine(cookieStore.connected, library) { connected, summary ->
+        combine(cookieStore.connected, summary) { connected, library ->
             SyncScreenState(
                 connected = connected,
-                days = summary.days,
-                titles = summary.titles,
-                oldestDay = summary.oldestDay?.let(::formatDay),
-                newestDay = summary.newestDay?.let(::formatDay),
+                days = library.days,
+                titles = library.titles,
+                oldestDay = library.oldestDay?.let(::formatDay),
+                newestDay = library.newestDay?.let(::formatDay),
             )
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = SyncScreenState(),
         )
+
+    init {
+        viewModelScope.launch {
+            repository.snapshotVersion.collect { loadSummary() }
+        }
+    }
+
+    private suspend fun loadSummary() {
+        summary.value = repository.librarySummary()
+    }
 
     private fun formatDay(raw: String): String? =
         runCatching {
@@ -67,11 +72,10 @@ class SyncScreenViewModel(
         fun factory(
             repository: EmbersRepository,
             cookieStore: CookieStore,
-            database: EmbersDatabase,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                SyncScreenViewModel(repository, cookieStore, database) as T
+                SyncScreenViewModel(repository, cookieStore) as T
         }
     }
 }

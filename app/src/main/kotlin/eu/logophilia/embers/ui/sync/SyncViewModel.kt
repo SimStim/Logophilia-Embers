@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import eu.logophilia.embers.BuildConfig
+import eu.logophilia.embers.data.EmbersRepository
 import eu.logophilia.embers.data.auth.CookieStore
 import eu.logophilia.embers.data.auth.SessionTrace
 import eu.logophilia.embers.data.auth.changedCookieNames
@@ -36,7 +37,8 @@ class SyncViewModel(
     private val engine: SyncEngine,
     private val cookieStore: CookieStore,
     private val networkGate: ConnectivityManagerGate,
-    database: EmbersDatabase,
+    private val database: EmbersDatabase,
+    private val repository: EmbersRepository,
 ) : ViewModel() {
 
     val connected: StateFlow<Boolean> = cookieStore.connected
@@ -50,9 +52,8 @@ class SyncViewModel(
 
     val progress: StateFlow<SyncProgress?> = engine.progress
 
-    val syncState: StateFlow<SyncStateEntity?> = database.syncStateDao()
-        .observe()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    private val _syncState = MutableStateFlow<SyncStateEntity?>(null)
+    val syncState: StateFlow<SyncStateEntity?> = _syncState.asStateFlow()
 
     private val _message = MutableStateFlow<SyncMessage?>(null)
     val message: StateFlow<SyncMessage?> = _message.asStateFlow()
@@ -79,6 +80,17 @@ class SyncViewModel(
     private var autoRefreshPending = false
 
     init {
+        // Load the last sync state once for the Sync page without observing
+        // sync_state live.
+        viewModelScope.launch {
+            try {
+                _syncState.value = database.syncStateDao().get()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Keep the initial null state.
+            }
+        }
         // Replay any archived estimates the database is missing even when the
         // account is logged out: this is local, and it is how a test install or
         // a rebuilt database is seeded. Nothing else runs on open: syncs only
@@ -90,6 +102,22 @@ class SyncViewModel(
                 throw cancelled
             } catch (_: Exception) {
                 // An unreadable archive must not stop the screens from opening.
+            }
+            try {
+                // Seed snapshots on first launch/migration, or rebuild if the
+                // archive replay above wrote missing source data.
+                repository.rebuildSnapshotsIfNeeded()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Views stay on the previous snapshot; the next hook retries.
+            }
+            try {
+                _syncState.value = database.syncStateDao().get()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Keep the last loaded state.
             }
         }
     }
@@ -173,15 +201,10 @@ class SyncViewModel(
         _syncing.value = true
         _message.value = null
         syncJob = viewModelScope.launch {
+            var success: SyncOutcome.Success? = null
             try {
                 when (val outcome = engine.sync()) {
-                    is SyncOutcome.Success -> {
-                        cookieStore.markValidated()
-                        // The window count stays a diagnostic; the screen
-                        // reports the outcome, not the number of requests.
-                        SessionTrace.log("sync complete windows=${outcome.windows}")
-                        _message.value = SyncMessage.Complete
-                    }
+                    is SyncOutcome.Success -> success = outcome
                     // The countdown on the Sync screen already explains the wait.
                     is SyncOutcome.TooSoon -> Unit
                     // The disabled button and its note explain the network gate.
@@ -218,6 +241,30 @@ class SyncViewModel(
             } catch (error: Exception) {
                 _message.value = SyncMessage.Failed(null)
             } finally {
+                // Post-sync hook: run the view calculations once if this cycle
+                // wrote any source data (even a partial cycle that later
+                // failed). The flag is cleared only after the commit.
+                try {
+                    repository.rebuildSnapshotsIfNeeded()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Keep the sync outcome; the flag stays set for a retry.
+                }
+                try {
+                    _syncState.value = database.syncStateDao().get()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Keep the last loaded state.
+                }
+                success?.let { outcome ->
+                    cookieStore.markValidated()
+                    // The window count stays a diagnostic; the screen
+                    // reports the outcome, not the number of requests.
+                    SessionTrace.log("sync complete windows=${outcome.windows}")
+                    _message.value = SyncMessage.Complete
+                }
                 if (!autoRefreshPending) _syncing.value = false
             }
         }
@@ -267,10 +314,11 @@ class SyncViewModel(
             cookieStore: CookieStore,
             networkGate: ConnectivityManagerGate,
             database: EmbersDatabase,
+            repository: EmbersRepository,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                SyncViewModel(engine, cookieStore, networkGate, database) as T
+                SyncViewModel(engine, cookieStore, networkGate, database, repository) as T
         }
     }
 }

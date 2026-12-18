@@ -56,6 +56,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import eu.logophilia.embers.EmbersApplication
@@ -157,22 +159,30 @@ fun EmbersApp(
     val logState by logViewModel.state.collectAsStateWithLifecycle()
 
     val homeViewModel: HomeViewModel = viewModel(
-        factory = HomeViewModel.factory(repository, database),
+        factory = HomeViewModel.factory(repository),
     )
     val homeState by homeViewModel.state.collectAsStateWithLifecycle()
 
     val dayViewModel: DayViewModel = viewModel(
-        factory = DayViewModel.factory(repository, database),
+        factory = DayViewModel.factory(repository),
     )
     val dayState by dayViewModel.state.collectAsStateWithLifecycle()
 
     val everViewModel: EverViewModel = viewModel(
-        factory = EverViewModel.factory(repository, database),
+        factory = EverViewModel.factory(repository),
     )
     val everState by everViewModel.state.collectAsStateWithLifecycle()
 
+    // Reload the date-windowed views once on resume so the system date selects
+    // the current day/month even when the app is opened on a later calendar day
+    // before syncing. Ever and Log have no relative date window.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        homeViewModel.refresh()
+        dayViewModel.refresh()
+    }
+
     val syncViewModel: SyncViewModel = viewModel(
-        factory = SyncViewModel.factory(syncEngine, cookieStore, networkGate, database),
+        factory = SyncViewModel.factory(syncEngine, cookieStore, networkGate, database, repository),
     )
     val connected by syncViewModel.connected.collectAsStateWithLifecycle()
     val progress by syncViewModel.progress.collectAsStateWithLifecycle()
@@ -181,7 +191,7 @@ fun EmbersApp(
     val networkStatus by syncViewModel.networkStatus.collectAsStateWithLifecycle()
 
     val syncScreenViewModel: SyncScreenViewModel = viewModel(
-        factory = SyncScreenViewModel.factory(repository, cookieStore, database),
+        factory = SyncScreenViewModel.factory(repository, cookieStore),
     )
     val syncScreenState by syncScreenViewModel.state.collectAsStateWithLifecycle()
 

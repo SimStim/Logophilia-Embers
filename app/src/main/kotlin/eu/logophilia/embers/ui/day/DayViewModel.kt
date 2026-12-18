@@ -5,15 +5,15 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import eu.logophilia.embers.data.DailyOverview
 import eu.logophilia.embers.data.EmbersRepository
-import eu.logophilia.embers.data.db.EmbersDatabase
 import eu.logophilia.embers.ui.components.TitleActivity
 import eu.logophilia.embers.ui.components.toTitleActivities
 import java.time.LocalDate
-import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 
 data class DayUiState(
     val loading: Boolean = true,
@@ -23,47 +23,47 @@ data class DayUiState(
 
 class DayViewModel(
     private val repository: EmbersRepository,
-    database: EmbersDatabase,
 ) : ViewModel() {
 
+    private val _state = MutableStateFlow(DayUiState())
+    val state: StateFlow<DayUiState> = _state.asStateFlow()
+
+    private var refreshJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            repository.snapshotVersion.collect { refresh() }
+        }
+    }
+
     /**
-     * Recomputes the three-day window whenever either daily source changes:
-     * workbook activity for counts and the one-day marketplace snapshots for
-     * royalties. Every day in the window gets its title list and BSR join so
-     * the Day screen can switch the activity card without another query, and
-     * the window always ends today so a delayed report leaves the newest
-     * column at zero instead of moving the window backwards.
+     * One-shot read of the three-day window around the system's today. Day has
+     * no persistent sums to snapshot; it fetches the daily values and title
+     * rows once on trigger/resume instead of observing the source tables live.
      */
-    val state: StateFlow<DayUiState> = combine(
-        database.activityDao().observeLastUpdate(),
-        database.marketplaceEstimateDayDao().observeLastUpdate(),
-        repository.observeBsr(),
-    ) { _, _, bsr -> bsr.associateBy { it.asin } }
-        .map { bsrByAsin ->
+    fun refresh() {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
             val today = LocalDate.now()
             val overview = repository.dailyOverview(today)
-            DayUiState(
+            val bsrByAsin = repository.bsrMap()
+            val titlesByDate = overview.days.associate { day ->
+                day.date to repository.dayTitleRows(day.date).toTitleActivities(bsrByAsin)
+            }
+            _state.value = DayUiState(
                 loading = false,
                 overview = overview,
-                titlesByDate = overview.days.associate { day ->
-                    day.date to repository.dayTitleRows(day.date).toTitleActivities(bsrByAsin)
-                },
+                titlesByDate = titlesByDate,
             )
         }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = DayUiState(),
-        )
+    }
 
     companion object {
-        fun factory(
-            repository: EmbersRepository,
-            database: EmbersDatabase,
-        ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
-            @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                DayViewModel(repository, database) as T
-        }
+        fun factory(repository: EmbersRepository): ViewModelProvider.Factory =
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    DayViewModel(repository) as T
+            }
     }
 }

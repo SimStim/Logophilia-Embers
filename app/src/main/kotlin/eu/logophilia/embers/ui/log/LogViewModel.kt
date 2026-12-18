@@ -13,11 +13,12 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 
 class LogViewModel(
     private val repository: EmbersRepository,
@@ -27,31 +28,63 @@ class LogViewModel(
     private val labelFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG)
         .withLocale(Locale.getDefault())
 
+    private val _state = MutableStateFlow(LogUiState())
+    val state: StateFlow<LogUiState> = _state.asStateFlow()
+
+    private var rawMonths: List<YearMonth> = emptyList()
+    private var rawRows: List<DayTitleRow> = emptyList()
+    private var rawBsr: Map<String, TitleBsr> = emptyMap()
+    private var loaded = false
+
     /** Null means "follow the newest month"; a tap pins a month. */
-    private val selectedMonth = MutableStateFlow<YearMonth?>(null)
+    private var selectedMonth: YearMonth? = null
 
-    /**
-     * How many older months, beyond the selected one, have been appended by
-     * scrolling to the bottom. Reset whenever the pager picks another month.
-     */
-    private val olderMonthsLoaded = MutableStateFlow(0)
+    /** Older months appended by scrolling to the bottom, beyond the selected one. */
+    private var olderMonthsLoaded = 0
+    private var refreshJob: Job? = null
 
-    val state: StateFlow<LogUiState> = combine(
-        repository.observeDayTitles(),
-        repository.observeMonths(),
-        selectedMonth,
-        olderMonthsLoaded,
-        repository.observeBsr(),
-    ) { rows, rawMonths, pinned, extra, bsr ->
-        val months = rawMonths.mapNotNull { raw ->
-            runCatching { YearMonth.parse(raw) }.getOrNull()
+    init {
+        viewModelScope.launch {
+            repository.snapshotVersion.collect { refresh() }
         }
-        val active = pinned?.takeIf { it in months } ?: months.firstOrNull()
+    }
+
+    /** One-shot read of the raw Log rows; the trigger/resume calls this. */
+    fun refresh() {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
+            val months = repository.dayMonths()
+                .mapNotNull { raw -> runCatching { YearMonth.parse(raw) }.getOrNull() }
+            rawMonths = months
+            rawRows = repository.allDayTitleRows()
+            rawBsr = repository.bsrMap()
+            loaded = true
+            publish()
+        }
+    }
+
+    fun selectMonth(month: YearMonth) {
+        selectedMonth = month
+        olderMonthsLoaded = 0
+        publish()
+    }
+
+    /** Appends the next older month; no-op when history is exhausted. */
+    fun loadOlder() {
+        if (!_state.value.hasMoreOlder) return
+        olderMonthsLoaded += 1
+        publish()
+    }
+
+    private fun publish() {
+        if (!loaded) return
+        val months = rawMonths
+        val active = selectedMonth?.takeIf { it in months } ?: months.firstOrNull()
         val anchorIndex = active?.let { months.indexOf(it) }?.coerceAtLeast(0) ?: 0
         val loadedCount = if (active == null) {
             0
         } else {
-            (extra + 1).coerceAtMost(months.size - anchorIndex)
+            (olderMonthsLoaded + 1).coerceAtMost(months.size - anchorIndex)
         }
         val loadedMonths = if (active == null) {
             emptyList()
@@ -60,12 +93,12 @@ class LogViewModel(
         }
         val prefixes = loadedMonths.map { it.toString() }
         val visible = if (active == null) {
-            rows
+            rawRows
         } else {
-            rows.filter { row -> prefixes.any { row.date.startsWith(it) } }
+            rawRows.filter { row -> prefixes.any { row.date.startsWith(it) } }
         }
-        val bsrByAsin = bsr.associateBy { it.asin }
-        LogUiState(
+        val bsrByAsin = rawBsr
+        _state.value = LogUiState(
             loading = false,
             months = months,
             selectedMonth = active,
@@ -73,21 +106,6 @@ class LogViewModel(
             hasMoreOlder = active != null && anchorIndex + loadedCount < months.size,
             loadedMonthCount = loadedCount,
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = LogUiState(),
-    )
-
-    fun selectMonth(month: YearMonth) {
-        selectedMonth.value = month
-        olderMonthsLoaded.value = 0
-    }
-
-    /** Appends the next older month; no-op when history is exhausted. */
-    fun loadOlder() {
-        if (!state.value.hasMoreOlder) return
-        olderMonthsLoaded.value += 1
     }
 
     private fun List<DayTitleRow>.toSections(

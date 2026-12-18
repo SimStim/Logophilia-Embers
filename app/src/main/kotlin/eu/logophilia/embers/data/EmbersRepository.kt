@@ -1,10 +1,12 @@
 package eu.logophilia.embers.data
 
+import androidx.room.withTransaction
 import eu.logophilia.embers.data.db.DayTitleRow
 import eu.logophilia.embers.data.db.EmbersDatabase
 import eu.logophilia.embers.data.db.EstimateMonthStateEntity
 import eu.logophilia.embers.data.db.LogDayStateEntity
 import eu.logophilia.embers.data.db.RoyaltyDayStateEntity
+import eu.logophilia.embers.data.db.SummarySnapshotEntity
 import eu.logophilia.embers.data.db.TitleBsrEntity
 import eu.logophilia.embers.data.kdp.ParsedEstimateReport
 import eu.logophilia.embers.data.kdp.ParsedMarketplaceEstimateReport
@@ -14,8 +16,13 @@ import eu.logophilia.embers.data.kdp.ParsedTitleMarketplaceEstimateReport
 import java.io.InputStream
 import java.time.LocalDate
 import java.time.YearMonth
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class LibrarySummary(
     val days: Int,
@@ -30,15 +37,34 @@ data class LibrarySummary(
  */
 class EmbersRepository(val database: EmbersDatabase) {
 
-    private val ingestor = ReportIngestor(database)
+    private val dataChanged = AtomicBoolean(false)
+    private val dataGeneration = AtomicLong(0L)
+    private val snapshotMutex = Mutex()
+    private val _snapshotVersion = MutableStateFlow(0L)
 
-    fun observeDayTitles(): Flow<List<DayTitleRow>> = database.activityDao().observeDayTitles()
+    /**
+     * One trigger for the views after a post-sync snapshot has been committed.
+     * It only advances when calculations actually ran; no table observers are
+     * active between syncs.
+     */
+    val snapshotVersion: StateFlow<Long> = _snapshotVersion.asStateFlow()
+
+    private val ingestor = ReportIngestor(database) { markDataChanged() }
+
+    private fun markDataChanged() {
+        dataGeneration.incrementAndGet()
+        dataChanged.set(true)
+    }
+
+    /** One-shot raw rows for the Log screen; it groups them on load. */
+    suspend fun allDayTitleRows(): List<DayTitleRow> = database.activityDao().allDayTitles()
+
+    /** Months with Log activity, newest first; fetched once per Log reload. */
+    suspend fun dayMonths(): List<String> = database.activityDao().monthsWithEntries()
 
     /** One day's active titles, ready for the shared Log/Day row model. */
     suspend fun dayTitleRows(date: LocalDate = LocalDate.now()): List<DayTitleRow> =
         database.activityDao().dayTitles(date.toString())
-
-    fun observeMonths(): Flow<List<String>> = database.activityDao().observeMonths()
 
     suspend fun countDays(): Int = database.activityDao().countDays()
 
@@ -52,20 +78,23 @@ class EmbersRepository(val database: EmbersDatabase) {
     suspend fun bsrByAsin(): Map<String, TitleBsrEntity> =
         database.titleBsrDao().all().associateBy { it.asin }
 
-    suspend fun upsertBsr(rows: List<TitleBsrEntity>) = database.titleBsrDao().upsert(rows)
+    suspend fun upsertBsr(rows: List<TitleBsrEntity>) {
+        if (rows.isEmpty()) return
+        database.titleBsrDao().upsert(rows)
+        markDataChanged()
+    }
 
-    fun observeBsr(): Flow<List<TitleBsr>> =
-        database.titleBsrDao().observeAll().map { rows ->
-            rows.map { row ->
-                TitleBsr(
-                    asin = row.asin,
-                    bestPaidRank = row.bestPaidRank,
-                    bestPaidDate = row.bestPaidDate,
-                    bestFreeRank = row.bestFreeRank,
-                    bestFreeDate = row.bestFreeDate,
-                    fetchedAt = row.fetchedAt,
-                )
-            }
+    /** One-shot BSR lookup for Day and Log row models. */
+    suspend fun bsrMap(): Map<String, TitleBsr> =
+        database.titleBsrDao().all().associate { row ->
+            row.asin to TitleBsr(
+                asin = row.asin,
+                bestPaidRank = row.bestPaidRank,
+                bestPaidDate = row.bestPaidDate,
+                bestFreeRank = row.bestFreeRank,
+                bestFreeDate = row.bestFreeDate,
+                fetchedAt = row.fetchedAt,
+            )
         }
 
     /** All known titles ordered by best paid BSR, with missing ranks last. */
@@ -465,6 +494,84 @@ class EmbersRepository(val database: EmbersDatabase) {
                 ?: database.marketplaceEstimateDao().latestCurrency(),
         )
     }
+
+    /**
+     * Recomputes every screen-ready snapshot once when the post-sync hook sees
+     * a source write, or once on first launch/migration while the snapshot
+     * table is still empty. Source reads and snapshot writes happen in one Room
+     * transaction, so views never see a mixed old/new snapshot. The trigger is
+     * bumped only after the transaction commits.
+     */
+    suspend fun rebuildSnapshotsIfNeeded(): Boolean = snapshotMutex.withLock {
+        val missing = database.summarySnapshotDao().get(SnapshotKind.MONTH) == null ||
+            database.summarySnapshotDao().get(SnapshotKind.EVER) == null
+        if (!missing && !dataChanged.get()) return@withLock false
+
+        val generation = dataGeneration.get()
+        database.withTransaction {
+            val month = SnapshotJson.encodeMonth(buildMonthSnapshot())
+            val ever = SnapshotJson.encodeEver(buildEverSnapshot())
+            val now = System.currentTimeMillis()
+            database.summarySnapshotDao().upsert(
+                listOf(
+                    SummarySnapshotEntity(SnapshotKind.MONTH, now, month),
+                    SummarySnapshotEntity(SnapshotKind.EVER, now, ever),
+                ),
+            )
+        }
+        // If a source write raced the build, keep the flag set so the next hook
+        // rebuilds rather than losing that update.
+        if (dataGeneration.get() == generation) dataChanged.set(false)
+        _snapshotVersion.value += 1L
+        true
+    }
+
+    /** One-shot read for the Month/Visual screen. Null while initial seeding runs. */
+    suspend fun monthSnapshot(): MonthSnapshotPayload? {
+        val row = database.summarySnapshotDao().get(SnapshotKind.MONTH) ?: return null
+        return runCatching { SnapshotJson.decodeMonth(row.payload) }
+            .getOrElse { MonthSnapshotPayload() }
+    }
+
+    /** One-shot read for the Ever screen. Null while initial seeding runs. */
+    suspend fun everSnapshot(): EverSnapshotPayload? {
+        val row = database.summarySnapshotDao().get(SnapshotKind.EVER) ?: return null
+        return runCatching { SnapshotJson.decodeEver(row.payload) }
+            .getOrElse { EverSnapshotPayload() }
+    }
+
+    private suspend fun buildMonthSnapshot(): MonthSnapshotPayload {
+        val coverageEnd = database.syncStateDao().get()
+            ?.newestDayFetched
+            ?: database.activityDao().newestDay()
+        val baseCurrency = database.marketplaceEstimateDayDao().latestCurrency()
+            ?: database.marketplaceEstimateDao().latestCurrency()
+        val months = LinkedHashMap<String, MonthSnapshot>()
+        for (month in database.activityDao().dataMonths()) {
+            val parsed = runCatching { YearMonth.parse(month) }.getOrNull() ?: continue
+            months[month] = MonthSnapshot(
+                totals = totalsFor(month),
+                titleRoyalties = monthlyTitleRoyalties(parsed),
+                marketplaceRoyalties = monthlyMarketplaceRoyalties(parsed),
+                royaltySplit = monthlyRoyaltySplit(parsed),
+            )
+        }
+        return MonthSnapshotPayload(
+            coverageEnd = coverageEnd,
+            baseCurrency = baseCurrency,
+            months = months,
+            dailyTotals = database.activityDao().allDailyTotals(),
+        )
+    }
+
+    private suspend fun buildEverSnapshot(): EverSnapshotPayload = EverSnapshotPayload(
+        totals = allTimeTotals(),
+        titles = everTitles(),
+        royaltyTitles = everRoyaltyTitles(),
+        kenpTitles = everKenpTitles(),
+        marketplaceRoyalties = allTimeMarketplaceRoyalties(),
+        royaltySplit = allTimeRoyaltySplit(),
+    )
 
     private suspend fun totalsFor(month: String): MonthlyTotals {
         val activity = database.activityDao().monthTotals(month)

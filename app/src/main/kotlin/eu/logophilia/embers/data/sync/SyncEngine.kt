@@ -968,8 +968,8 @@ class SyncEngine(
 
     companion object {
         val ZONE: ZoneId = ZoneId.of("America/Los_Angeles")
-        /** Ten minutes between successful syncs. */
-        const val MIN_INTERVAL_MS = 10L * 60L * 1000L
+        /** One minute between successful syncs during active development. */
+        const val MIN_INTERVAL_MS = 1L * 60L * 1000L
         private const val DAY_MS = 24L * 60L * 60L * 1000L
         private const val MONTH_CHUNK_MONTHS = 12L
         private const val MAX_ASINS_PER_REQUEST = 50

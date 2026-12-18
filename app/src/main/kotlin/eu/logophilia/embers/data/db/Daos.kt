@@ -4,7 +4,6 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
-import kotlinx.coroutines.flow.Flow
 
 /** One title's royalty in one currency for a month, used by the Visual carousel. */
 data class TitleRoyaltyRow(
@@ -117,9 +116,6 @@ interface ActivityDao {
     @Query("SELECT DISTINCT date FROM activity_day ORDER BY date")
     suspend fun activityDays(): List<String>
 
-    @Query("SELECT COALESCE(MAX(updatedAt), 0) FROM activity_day")
-    fun observeLastUpdate(): Flow<Long>
-
     /**
      * One row per day with the three workbook totals Book trends draws. Days
      * absent from the sheet are not returned; the caller fills them with zero.
@@ -137,6 +133,20 @@ interface ActivityDao {
         """,
     )
     suspend fun dailyTotals(start: String, end: String): List<DailyActivityRow>
+
+    /** Every stored day's workbook totals, snapshotted for date-window trends. */
+    @Query(
+        """
+        SELECT date,
+               COALESCE(SUM(paidUnits), 0.0) AS paidUnits,
+               COALESCE(SUM(freeUnits), 0.0) AS freeUnits,
+               COALESCE(SUM(pagesRead), 0.0) AS pagesRead
+        FROM activity_day
+        GROUP BY date
+        ORDER BY date
+        """,
+    )
+    suspend fun allDailyTotals(): List<DailyActivityRow>
 
     /**
      * The Month tables' KENP, paid and free totals, summed from the daily
@@ -179,7 +189,7 @@ interface ActivityDao {
         ORDER BY date DESC, SUM(paidUnits + freeUnits) DESC, pages DESC
         """,
     )
-    fun observeDayTitles(): Flow<List<DayTitleRow>>
+    suspend fun allDayTitles(): List<DayTitleRow>
 
     /** One day's title rows in the Log view's shape, for the Day activity card. */
     @Query(
@@ -205,7 +215,31 @@ interface ActivityDao {
         ORDER BY month DESC
         """,
     )
-    fun observeMonths(): Flow<List<String>>
+    suspend fun monthsWithEntries(): List<String>
+
+    /**
+     * Every month that has any stored derived data, used when rebuilding the
+     * monthly snapshot map. The view selects the current and previous system
+     * month from this map; keys are real `YYYY-MM` dates, not "current".
+     */
+    @Query(
+        """
+        SELECT DISTINCT month FROM (
+            SELECT substr(date, 1, 7) AS month FROM activity_day
+            UNION SELECT month FROM activity_month
+            UNION SELECT substr(date, 1, 7) AS month FROM royalty_day
+            UNION SELECT month FROM royalty_month
+            UNION SELECT month FROM royalty_estimate_month
+            UNION SELECT month FROM marketplace_estimate_month
+            UNION SELECT substr(date, 1, 7) AS month FROM marketplace_estimate_day
+            UNION SELECT substr(date, 1, 7) AS month FROM title_estimate_day
+            UNION SELECT month FROM title_marketplace_estimate_month
+            UNION SELECT month FROM summary_month
+        )
+        ORDER BY month
+        """,
+    )
+    suspend fun dataMonths(): List<String>
 
     @Query("SELECT SUM(paidUnits + freeUnits) FROM activity_day WHERE substr(date, 1, 7) = :month")
     suspend fun unitsForMonth(month: String): Double?
@@ -242,9 +276,6 @@ interface RoyaltyDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertMonths(rows: List<RoyaltyMonthEntity>)
-
-    @Query("SELECT COALESCE(MAX(updatedAt), 0) FROM royalty_day")
-    fun observeLastUpdate(): Flow<Long>
 
     /**
      * One row per day and native currency. Royalties are never summed across
@@ -293,9 +324,6 @@ interface MarketplaceEstimateDao {
     /** Months that already have a stored marketplace snapshot. */
     @Query("SELECT DISTINCT month FROM marketplace_estimate_month")
     suspend fun monthsWithRows(): List<String>
-
-    @Query("SELECT COALESCE(MAX(updatedAt), 0) FROM marketplace_estimate_month")
-    fun observeLastUpdate(): Flow<Long>
 
     /**
      * One row per marketplace, largest first. Zero rows are kept so a region
@@ -546,8 +574,6 @@ interface MarketplaceEstimateDayDao {
     )
     suspend fun latestCurrency(): String?
 
-    @Query("SELECT COALESCE(MAX(updatedAt), 0) FROM marketplace_estimate_day")
-    fun observeLastUpdate(): Flow<Long>
 }
 
 /**
@@ -565,9 +591,6 @@ interface RoyaltyEstimateDao {
 
     @Query("SELECT COUNT(*) FROM royalty_estimate_month WHERE month = :month")
     suspend fun countForMonth(month: String): Int
-
-    @Query("SELECT COALESCE(MAX(updatedAt), 0) FROM royalty_estimate_month")
-    fun observeLastUpdate(): Flow<Long>
 
     /**
      * One row per title and currency, in the account's base currency. The title
@@ -605,9 +628,6 @@ interface TitleEstimateDayDao {
 
     @Query("SELECT COUNT(*) FROM title_estimate_day WHERE substr(date, 1, 7) = :month")
     suspend fun countForMonth(month: String): Int
-
-    @Query("SELECT COALESCE(MAX(updatedAt), 0) FROM title_estimate_day")
-    fun observeLastUpdate(): Flow<Long>
 
     /**
      * One row per title with the sum of its daily converted royalties for the
@@ -676,9 +696,6 @@ interface TitleMarketplaceEstimateDao {
         """,
     )
     suspend fun countForMarketplace(month: String, marketplace: String): Int
-
-    @Query("SELECT COALESCE(MAX(updatedAt), 0) FROM title_marketplace_estimate_month")
-    fun observeLastUpdate(): Flow<Long>
 
     /**
      * One row per title and native currency, largest first. The title name
@@ -815,9 +832,6 @@ interface TitleBsrDao {
     @Query("SELECT * FROM title_bsr")
     suspend fun all(): List<TitleBsrEntity>
 
-    @Query("SELECT * FROM title_bsr")
-    fun observeAll(): Flow<List<TitleBsrEntity>>
-
     /** Every known title with its best paid and free BSR and their dates. */
     @Query(
         """
@@ -837,11 +851,17 @@ interface SyncStateDao {
     @Query("SELECT * FROM sync_state WHERE id = 1")
     suspend fun get(): SyncStateEntity?
 
-    @Query("SELECT * FROM sync_state WHERE id = 1")
-    fun observe(): Flow<SyncStateEntity?>
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun save(state: SyncStateEntity)
+}
+
+@Dao
+interface SummarySnapshotDao {
+    @Query("SELECT * FROM summary_snapshot WHERE kind = :kind")
+    suspend fun get(kind: String): SummarySnapshotEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(rows: List<SummarySnapshotEntity>)
 }
 
 @Dao

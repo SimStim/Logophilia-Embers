@@ -26,8 +26,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         EstimateMonthStateEntity::class,
         RoyaltyDayStateEntity::class,
         LogDayStateEntity::class,
+        SummarySnapshotEntity::class,
     ],
-    version = 16,
+    version = 17,
     exportSchema = true,
 )
 abstract class EmbersDatabase : RoomDatabase() {
@@ -45,6 +46,7 @@ abstract class EmbersDatabase : RoomDatabase() {
     abstract fun estimateMonthStateDao(): EstimateMonthStateDao
     abstract fun royaltyDayStateDao(): RoyaltyDayStateDao
     abstract fun logDayStateDao(): LogDayStateDao
+    abstract fun summarySnapshotDao(): SummarySnapshotDao
 
     companion object {
         private const val NAME = "embers.db"
@@ -471,6 +473,27 @@ abstract class EmbersDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Version 17 adds precomputed view snapshots. Existing databases have
+         * history in the source tables; the first launch after migration seeds
+         * the empty snapshot table from that data, so no history is lost and the
+         * views can switch to one-shot snapshot reads.
+         */
+        val MIGRATION_16_17 = object : Migration(16, 17) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `summary_snapshot` (
+                        `kind` TEXT NOT NULL,
+                        `computedAt` INTEGER NOT NULL,
+                        `payload` TEXT NOT NULL,
+                        PRIMARY KEY(`kind`)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
         fun build(context: Context): EmbersDatabase =
             Room.databaseBuilder(context.applicationContext, EmbersDatabase::class.java, NAME)
                 .addMigrations(
@@ -489,6 +512,7 @@ abstract class EmbersDatabase : RoomDatabase() {
                     MIGRATION_13_14,
                     MIGRATION_14_15,
                     MIGRATION_15_16,
+                    MIGRATION_16_17,
                 )
                 .build()
     }
