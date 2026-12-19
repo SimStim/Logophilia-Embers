@@ -10,6 +10,12 @@ section, never mixed into an existing release section.
 
 ### Changed
 
+- **Three-day daily consolidation:** `DailyConsolidationPolicy.CONSOLIDATE_AFTER_DAYS`
+  changed from 8 to 3 days (on 17 December, 14 December is consolidated and
+  15 December stays open). All unfinalized/missing days are still re-fetched as
+  before; only the age at which a successful fetch may mark them consolidated
+  changed. Existing consolidation markers remain; future consolidations use the
+  three-day boundary.
 - **Unconsolidated data invalidation:** the Sync page's danger action no longer
   targets only the current calendar month. It now unmarks every daily marker
   from the settlement cutoff (`SETTLE_AFTER_DAYS` = 65 days, plus one overlap

@@ -437,8 +437,8 @@ Daily snapshots:
   A one-day request returns that day's KENP-inclusive total in both the account
   base currency and each storefront's native currency. Today is requested by
   every sync; the recent open days are refreshed until a successful fetch made
-  when a day is at least eight days old
-  (`DailyConsolidationPolicy.CONSOLIDATE_AFTER_DAYS = 8`) marks it finalized.
+  when a day is at least three days old
+  (`DailyConsolidationPolicy.CONSOLIDATE_AFTER_DAYS = 3`) marks it finalized.
   Missing or unfinalized days are backfilled newest-first, and each contiguous
   missing run older than the consolidation window also requests one day before
   its start. Backfilling is hard-capped at
@@ -1132,7 +1132,7 @@ settled.
 |---|---|---|
 | `date` | TEXT PK | `YYYY-MM-DD` |
 | `fetchedAt` | INTEGER | epoch ms of the last successful request |
-| `finalizedAt` | INTEGER | epoch ms of the consolidated fetch; null until fetched once the day is at least eight days old |
+| `finalizedAt` | INTEGER | epoch ms of the consolidated fetch; null until fetched once the day is at least three days old |
 | `settledAt` | INTEGER | epoch ms of the 65-day settlement fetch; null until settled |
 
 The state row records progress only. The marketplace rows are kept after both
@@ -1146,7 +1146,7 @@ empty so the next sync checks the recent unfinalized window once.
 |---|---|---|
 | `date` | TEXT PK | `YYYY-MM-DD` |
 | `fetchedAt` | INTEGER | epoch ms of the last successful DAY request covering the day |
-| `finalizedAt` | INTEGER | epoch ms of the consolidated fetch; null until fetched once the day is at least eight days old |
+| `finalizedAt` | INTEGER | epoch ms of the consolidated fetch; null until fetched once the day is at least three days old |
 | `settledAt` | INTEGER | epoch ms of the 65-day settlement fetch; null until settled |
 
 The workbook rows in `activity_day` and `royalty_day` are kept after both
@@ -1339,9 +1339,9 @@ the day is over. Every day in the recent window after the settlement cutoff
 (`SettlementPolicy.settledThrough(today) + 1` through yesterday) that has no
 finalized marker is also requested, grouped into contiguous ranges. A day gets
 its consolidated marker only after a successful fetch made once the day is at
-least `DailyConsolidationPolicy.CONSOLIDATE_AFTER_DAYS` (8) days old, so a fetch
-made while the day is current or fewer than eight days old leaves it unmarked;
-on 17 December the fetch consolidates 9 December and leaves 10 December
+least `DailyConsolidationPolicy.CONSOLIDATE_AFTER_DAYS` (3) days old, so a fetch
+made while the day is current or fewer than three days old leaves it unmarked;
+on 17 December the fetch consolidates 14 December and leaves 15 December
 unfinalized. A marked
 day is not requested again until settlement. A gap of several unsynced days is
 therefore filled over the whole unmarked window, not only from the newest stored
@@ -1373,8 +1373,8 @@ royalty session, daily first:
 1. `planDailyRoyalties` fetches one-day `marketplaceOverviewV2` requests for
    `marketplace_estimate_day`, newest first. Today is requested every sync; the
    recent open days are refreshed until a successful fetch made when a day is at
-   least eight days old marks it finalized (so a day is normally requested
-   today and each day through its eighth day after); missing or unfinalized days with
+   least three days old marks it finalized (so a day is normally requested
+   today and each day through its third day after); missing or unfinalized days with
    workbook activity are backfilled, and each contiguous missing run older than
    the consolidation window adds one day before its start as an overlap guard.
    Backfilling is hard-capped at
@@ -2274,19 +2274,19 @@ JVM:
   backwards windows clamped at the 2007 safety stop, settlement windows and
   long-gap resume.
 - `LogDayPlannerTest` — today always fetched, finalized days skipped,
-  unfinalized and missing recent days (including the eight-day consolidation
+  unfinalized and missing recent days (including the three-day consolidation
   window) grouped into ranges across skipped syncs, settlement-cutoff boundary,
   oldest-day bound, settled-day skip, empty account and the 90-day request cap.
 - `SettlementPolicyTest` — the 65-day day cutoff and the month-end + 65-day
   settlement boundary.
-- `DailyConsolidationPolicyTest` — the eight-day consolidation boundary (a fetch
-  on 17 December consolidates 9 December but not 10 December).
+- `DailyConsolidationPolicyTest` — the three-day consolidation boundary (a fetch
+  on 17 December consolidates 14 December but not 15 December).
 - `SalesRankPolicyTest` — the 65-day rank refresh window and the once-per-24-hour
   rank check gate.
 - `EstimatePlannerTest` — only the current month gets per-storefront title
   work; older months and accounts without current activity get none.
 - `DailyRoyaltyPlannerTest` — today always fetched, first-run backfill newest
-  first within the hard cap, the eight-day consolidation window without a spurious
+  first within the hard cap, the three-day consolidation window without a spurious
   overlap fetch, one-day overlap before a missing run without crossing the cap,
   settlement at 65 days, daily settlement of old unsettled activity days
   newest-first, and skipping settled, capped-out or zero-activity days.
@@ -4095,3 +4095,15 @@ context does not have to rediscover them.
   afterwards. Unit tests (206), `lintDebug`, `assembleDebug` pass. These
   changes are in the 0.0.9 changelog section; version/build remain 0.0.8 and the
   staged 0.0.8 artifacts are unchanged.
+
+**Three-day daily consolidation (2026-12-19)**
+
+- Changed `DailyConsolidationPolicy.CONSOLIDATE_AFTER_DAYS` from 8 to 3. The
+  sync still re-fetches every unfinalized or missing day in the recent window;
+  only the age at which a successful fetch can mark a day consolidated changes.
+  With the three-day setting, a fetch on 17 December consolidates 14 December
+  and leaves 15 December open. Existing markers are unchanged.
+- Updated `DailyConsolidationPolicyTest`, `LogDayPlannerTest`,
+  `DailyRoyaltyPlannerTest`, code comments, current-behaviour README/ARCHITECTURE
+  prose and the 0.0.9 changelog section. Unit tests (206), `lintDebug` and
+  `assembleDebug` pass; emulator updated with the debug build.

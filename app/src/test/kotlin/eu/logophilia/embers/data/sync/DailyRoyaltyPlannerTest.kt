@@ -192,10 +192,10 @@ class DailyRoyaltyPlannerTest {
     }
 
     @Test
-    fun `the eight-day consolidation window is fetched without an overlap re-fetch`() {
+    fun `the three-day consolidation window is fetched without an overlap re-fetch`() {
         val day = LocalDate.of(2026, 12, 17)
-        val finalizedDay = LocalDate.of(2026, 12, 8)
-        val recentDays = (9..16).map { LocalDate.of(2026, 12, it) }
+        val finalizedDay = LocalDate.of(2026, 12, 13)
+        val recentDays = (14..16).map { LocalDate.of(2026, 12, it) }
 
         val plan = planDailyRoyalties(
             today = day,
@@ -209,10 +209,10 @@ class DailyRoyaltyPlannerTest {
     }
 
     @Test
-    fun `only unfinalized days inside the eight-day window are fetched`() {
+    fun `only unfinalized days inside the three-day window are fetched`() {
         val day = LocalDate.of(2026, 12, 18)
-        val consolidatedDay = LocalDate.of(2026, 12, 10)
-        val openDay = LocalDate.of(2026, 12, 11)
+        val consolidatedDay = LocalDate.of(2026, 12, 15)
+        val openDay = LocalDate.of(2026, 12, 16)
         val yesterday = LocalDate.of(2026, 12, 17)
 
         val plan = planDailyRoyalties(

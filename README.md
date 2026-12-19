@@ -112,9 +112,9 @@ complete history.
   because those indicate regional performance. The sync fetches daily royalties
   first, one day at a time: today
   every sync, and the recent open days until each is consolidated. A day is
-  marked consolidated only after a successful fetch once it is eight days old, so
+  marked consolidated only after a successful fetch once it is three days old, so
   late updates and time-zone differences have time to land; with that setting a
-  fetch on 17 December consolidates 9 December and leaves 10 December open.
+  fetch on 17 December consolidates 14 December and leaves 15 December open.
   Missing days are backfilled newest-first but never further back than 65 days
   (the same settlement cutoff), and each day settled after 65 days while its
   daily rows remain. The Log workbook days follow the same marker rule: today
@@ -259,7 +259,7 @@ extra compatibility checks; the Android 37 image crashes on this machine.
    A publication gap longer than 90 days before the first sale would end the walk
    early.
 3. Later syncs always fetch today and any recent day not yet consolidated
-   (a day is consolidated by a successful fetch once it is eight days old, back
+   (a day is consolidated by a successful fetch once it is three days old, back
    to the 65-day settlement cutoff), then re-fetch each day once when it is 65
    days old. Sync now is disabled on mobile data; use an unmetered connection.
 

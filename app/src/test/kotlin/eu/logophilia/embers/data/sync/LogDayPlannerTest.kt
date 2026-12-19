@@ -124,16 +124,16 @@ class LogDayPlannerTest {
     }
 
     @Test
-    fun `the unfinalized eight-day consolidation window is fetched together`() {
+    fun `the unfinalized three-day consolidation window is fetched together`() {
         val day = LocalDate.of(2026, 12, 17)
         val oldest = day.minusDays(30)
         val ranges = planLogDays(
             today = day,
             oldest = oldest,
-            finalizedDays = days(oldest, day.minusDays(9)),
+            finalizedDays = days(oldest, day.minusDays(4)),
         )
 
-        assertEquals(listOf(day.minusDays(8)..day), ranges)
+        assertEquals(listOf(day.minusDays(3)..day), ranges)
     }
 
     @Test
