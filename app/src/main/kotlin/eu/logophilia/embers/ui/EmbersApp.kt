@@ -196,7 +196,7 @@ fun EmbersApp(
     val networkStatus by syncViewModel.networkStatus.collectAsStateWithLifecycle()
 
     val syncScreenViewModel: SyncScreenViewModel = viewModel(
-        factory = SyncScreenViewModel.factory(repository, cookieStore),
+        factory = SyncScreenViewModel.factory(repository, cookieStore, settingsStore),
     )
     val syncScreenState by syncScreenViewModel.state.collectAsStateWithLifecycle()
 
@@ -370,6 +370,7 @@ fun EmbersApp(
                             onConnect = { showLogin = true },
                             onSync = syncViewModel::sync,
                             onSignOut = syncViewModel::signOut,
+                            onInvalidateMonth = syncScreenViewModel::invalidateCurrentMonth,
                         )
 
                         EmbersSection.Settings -> SettingsScreen(

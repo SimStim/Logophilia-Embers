@@ -10,7 +10,7 @@ KDP session; the app ships no personal or sales data.
 
 Status: **milestones 1–6 and the added Month and unmetered-sync milestones are
 complete; 7 is code-complete but the Play/business account is external.** Version is
-`0.0.7 (7)`. The full history was live-verified on
+`0.0.8 (8)`. The full history was live-verified on
 2026-12-14; the first sync walks backwards for general distribution. Month carries
 the two monthly-stat tables (current and projected), Day compares the last three
 days, and the log is the daily document.
@@ -154,6 +154,29 @@ host's own header and removes `Cookie` entirely for `*.s3.amazonaws.com`, `www.a
 `ClaimRequired`, and the UI refreshes the session through the existing WebView jar during
 the manual sync before resuming.
 
+**Cached report reuse.** KDP reuses a previously generated Orders/KENP workbook when
+the exact same report body (dates, granularity, type and filters) is POSTed again.
+Observed 2026-12-18: a request at 08:19 UTC for `2026-12-17`..`2026-12-18` returned
+`requested: Fri Dec 18 06:52:38 UTC 2026`, `status: COMPLETED`, and the workbook had
+`docProps/core.xml` creation `06:52:39Z`, S3 `Last-Modified: 06:52:40Z`, and KENP 24
+for 18 December. Requesting a different range (`2026-12-18`..`2026-12-18`) produced a
+fresh `SCHEDULED` job and a new workbook created at `08:16:08Z` with KENP 27.
+
+- No report-reuse expiry was exposed in the response headers. The report POST returned
+  `Edge-Cache-Control: no-store,no-cache,stale-if-error=0,stale-while-revalidate=0`
+  and CloudFront `X-Cache: Miss` (so this is server-side report-job reuse, not HTTP
+  caching). The S3 object carried
+  `x-amz-expiration: expiry-date="Mon, 21 Dec 2026 00:00:00 GMT"` (about three days
+  later), which is S3 lifecycle cleanup, not a freshness TTL; `Last-Modified` matched
+  the workbook generation time. The report response's `requested` field also stays at
+  the original job's timestamp when a cached report is returned.
+- The royalty JSON endpoints (§2.9) are live/synchronous and are not cached this way.
+  Consequently, **quick successive syncs can legitimately diverge**: royalties can
+  update (e.g. €0.13 → €0.15) while the Log/KENP rows still come from the cached
+  Orders workbook (e.g. 24 instead of 27 pages) until KDP refreshes or a different
+  report range is used. This is a KDP behaviour, not an app calculation error; the app
+  does not alter request ranges to bypass it.
+
 ### 2.5 The one weird trick
 
 The `orders` and `kenpRead` endpoints return the **same 10-sheet workbook**. Verified two
@@ -265,6 +288,10 @@ identical bytes.
   network.
 
 ### 2.9 Royalties page JSON (base currency, includes KENP)
+
+Unlike the Orders/KENP workbook (§2.3, cached by identical report request body), these
+JSON endpoints answer synchronous, live data and can therefore be fresher than the Log
+workbook during the same sync cycle.
 
 The royalties estimator workbook is **not** a source of per-title KENP money. Its
 10 sheets mirror the orders report: the order royalties are per title, the KENP
@@ -410,8 +437,8 @@ Daily snapshots:
   A one-day request returns that day's KENP-inclusive total in both the account
   base currency and each storefront's native currency. Today is requested by
   every sync; the recent open days are refreshed until a successful fetch made
-  when a day is at least two days old
-  (`DailyConsolidationPolicy.CONSOLIDATE_AFTER_DAYS = 2`) marks it finalized.
+  when a day is at least eight days old
+  (`DailyConsolidationPolicy.CONSOLIDATE_AFTER_DAYS = 8`) marks it finalized.
   Missing or unfinalized days are backfilled newest-first, and each contiguous
   missing run older than the consolidation window also requests one day before
   its start. Backfilling is hard-capped at
@@ -1105,7 +1132,7 @@ settled.
 |---|---|---|
 | `date` | TEXT PK | `YYYY-MM-DD` |
 | `fetchedAt` | INTEGER | epoch ms of the last successful request |
-| `finalizedAt` | INTEGER | epoch ms of the consolidated fetch; null until fetched once the day is at least two days old |
+| `finalizedAt` | INTEGER | epoch ms of the consolidated fetch; null until fetched once the day is at least eight days old |
 | `settledAt` | INTEGER | epoch ms of the 65-day settlement fetch; null until settled |
 
 The state row records progress only. The marketplace rows are kept after both
@@ -1119,7 +1146,7 @@ empty so the next sync checks the recent unfinalized window once.
 |---|---|---|
 | `date` | TEXT PK | `YYYY-MM-DD` |
 | `fetchedAt` | INTEGER | epoch ms of the last successful DAY request covering the day |
-| `finalizedAt` | INTEGER | epoch ms of the consolidated fetch; null until fetched once the day is at least two days old |
+| `finalizedAt` | INTEGER | epoch ms of the consolidated fetch; null until fetched once the day is at least eight days old |
 | `settledAt` | INTEGER | epoch ms of the 65-day settlement fetch; null until settled |
 
 The workbook rows in `activity_day` and `royalty_day` are kept after both
@@ -1216,7 +1243,8 @@ Everything is idempotent: importing the same workbook twice changes nothing exce
 
 ## 5. Sync and backfill
 
-Manual only. No scheduler, no background worker.
+Manual by default; the opt-in foreground **Sync on app start** setting can also
+start the same run on app start/resume. No scheduler, no background worker.
 
 ### 5.1 UI states
 
@@ -1307,9 +1335,10 @@ the day is over. Every day in the recent window after the settlement cutoff
 (`SettlementPolicy.settledThrough(today) + 1` through yesterday) that has no
 finalized marker is also requested, grouped into contiguous ranges. A day gets
 its consolidated marker only after a successful fetch made once the day is at
-least `DailyConsolidationPolicy.CONSOLIDATE_AFTER_DAYS` (2) days old, so a fetch
-made while the day is current or one day old leaves it unmarked; on 17 December
-the fetch consolidates 15 December and leaves 16 December unfinalized. A marked
+least `DailyConsolidationPolicy.CONSOLIDATE_AFTER_DAYS` (8) days old, so a fetch
+made while the day is current or fewer than eight days old leaves it unmarked;
+on 17 December the fetch consolidates 9 December and leaves 10 December
+unfinalized. A marked
 day is not requested again until settlement. A gap of several unsynced days is
 therefore filled over the whole unmarked window, not only from the newest stored
 day. Today's fetch leaves today unmarked so the next sync checks it again. Both
@@ -1340,8 +1369,8 @@ royalty session, daily first:
 1. `planDailyRoyalties` fetches one-day `marketplaceOverviewV2` requests for
    `marketplace_estimate_day`, newest first. Today is requested every sync; the
    recent open days are refreshed until a successful fetch made when a day is at
-   least two days old marks it finalized (so a day is normally requested today,
-   tomorrow and on its second day after); missing or unfinalized days with
+   least eight days old marks it finalized (so a day is normally requested
+   today and each day through its eighth day after); missing or unfinalized days with
    workbook activity are backfilled, and each contiguous missing run older than
    the consolidation window adds one day before its start as an overlap guard.
    Backfilling is hard-capped at
@@ -1569,14 +1598,14 @@ publishing account.
 Four bottom-bar destinations, left to right:
 
 - **Day** — the three-day card: today and the two days before it, with KENP
-  pages and paid/free orders from the daily Log workbooks, and order royalties
-  from the same workbook's royalty sheets, in each native currency. There is no
-  projection or Change column.
+  pages and paid/free orders from the daily Log workbooks, and KENP-inclusive
+  native-currency royalties from the one-day `marketplaceOverviewV2` snapshots.
+  There is no projection or Change column.
 - **Month** (default) — the dashboard formerly labelled Home: two monthly-stat
   tables, current and projected.
 - **Ever** — all-time performance over the complete data set, with a Detail/Visual
-  switch: Detail is the all-time totals table, and Visual is a BSR-ranked book
-  carousel.
+  switch: Detail is the all-time totals table, and Visual is the five reorderable
+  cards (BSR, Royalties, KENP, Top marketplaces, Royalty sources).
 - **Log** — the daily document.
 
 The Settings startup choices are Day, Month (Detail), Month (Visual), Ever
@@ -1584,9 +1613,9 @@ The Settings startup choices are Day, Month (Detail), Month (Visual), Ever
 choices; legacy stored names map forward (`HOME_DETAIL`/`HOME_VISUAL` to the
 Month views, removed `SYNC`/`SETTINGS` values to Month Detail).
 
-The **Sync** screen (connection state, sync now, disconnect, and local-data
-summary) is not a bottom-bar destination: the top-bar sync control only opens
-it; the Sync now button starts a run.
+The **Sync** screen (connection state, sync now, disconnect, local-data summary,
+and the current-month invalidation card) is not a bottom-bar destination: the
+top-bar sync control only opens it; the Sync now button starts a run.
 
 About lives in a modal opened by tapping the wordmark/name in the top bar.
 Holding that wordmark/name for five seconds opens the hidden reset confirmation
@@ -2011,8 +2040,27 @@ summed across every stored day:
   button sized to its label. It confirms first: the saved Amazon sign-in is deleted, the
   sales data stays, and reconnecting may need a password and a new verification code.
   Tapping the scrim, the back key or Cancel dismisses the dialog without disconnecting.
-  There is no data-wipe action.
+  There is no data-wipe action in Disconnect; the separate hidden Reset app action
+  clears everything after confirmation.
 - Local-data summary: number of days and ASINs, with the stored date range.
+- The last card is **Current month data**, with an error-coloured **Invalidate
+  <month> data** button named for the current calendar month. It opens a
+  confirmation warning that the month will be downloaded again on the next sync,
+  that exchange-rate fluctuations, Amazon-side caching and other edge cases can
+  cause minor divergence from the KDP dashboard, and that after 65 days Amazon
+  finalizes royalty payments and the data is settled anyway. It notes the
+  action is not recommended for daily use and is limited to once a day.
+  Confirming calls `SyncScreenViewModel.invalidateCurrentMonth()`:
+  `EmbersRepository.invalidateMonth` clears the month's `finalizedAt` markers in
+  `log_day_state` and `royalty_day_state`, clears that month's
+  `estimate_month_state.settledAt` marker, and clears
+  `sync_state.lastMonthlySyncAt` so the next sync refreshes the month's workbook
+  rollup too; existing data rows stay in place until their replacements arrive.
+  The usage date is persisted as
+  `SettingsStore`'s `lastMonthInvalidationDate`. On the same calendar day,
+  `canInvalidateMonth` hides the confirm action and the dialog shows the same
+  explanation plus the once-a-day note, with only Close available. The button is
+  disabled while a sync is running, like Disconnect.
 
 ---
 
@@ -2157,7 +2205,7 @@ app/
     db/            Room entities, DAOs, database
     kdp/           KdpClient (OkHttp), workbook + royalties parsers, ReportArchive
     net/           ConnectivityManagerGate, NetworkStatus
-    settings/      SettingsStore (theme + default view + auto-sync, SharedPreferences)
+    settings/      SettingsStore (theme + default view + auto-sync + month-invalidation date, SharedPreferences)
     sync/          SyncEngine, SyncPlanner
     xlsx/          XlsxArchive, SheetTable
     EmbersRepository.kt, ReportIngestor.kt, MonthlyOverview.kt, DailyOverview.kt,
@@ -2211,19 +2259,19 @@ JVM:
   backwards windows clamped at the 2007 safety stop, settlement windows and
   long-gap resume.
 - `LogDayPlannerTest` — today always fetched, finalized days skipped,
-  unfinalized and missing recent days (including the two-day consolidation
+  unfinalized and missing recent days (including the eight-day consolidation
   window) grouped into ranges across skipped syncs, settlement-cutoff boundary,
   oldest-day bound, settled-day skip, empty account and the 90-day request cap.
 - `SettlementPolicyTest` — the 65-day day cutoff and the month-end + 65-day
   settlement boundary.
-- `DailyConsolidationPolicyTest` — the two-day consolidation boundary (a fetch
-  on 17 December consolidates 15 December but not 16 December).
+- `DailyConsolidationPolicyTest` — the eight-day consolidation boundary (a fetch
+  on 17 December consolidates 9 December but not 10 December).
 - `SalesRankPolicyTest` — the 65-day rank refresh window and the once-per-24-hour
   rank check gate.
 - `EstimatePlannerTest` — only the current month gets per-storefront title
   work; older months and accounts without current activity get none.
 - `DailyRoyaltyPlannerTest` — today always fetched, first-run backfill newest
-  first within the hard cap, the two-day consolidation window without a spurious
+  first within the hard cap, the eight-day consolidation window without a spurious
   overlap fetch, one-day overlap before a missing run without crossing the cap,
   settlement at 65 days, daily settlement of old unsettled activity days
   newest-first, and skipping settled, capped-out or zero-activity days.
@@ -2511,8 +2559,8 @@ during daily use.
       (`Documents/keystores/embers-release.keystore` plus its password file,
       pointed at by git-ignored `keystore.properties`).
 - [x] Sign out clears the encrypted cookie and all WebView cookies and deliberately
-      keeps the local sales data. There is no "Clear local data" action; wiping sales
-      data is not part of disconnect.
+      keeps the local sales data. Disconnect has no "Clear local data" action;
+      wiping everything is only the separate hidden Reset app confirmation.
 - [x] Report downloads require a validated, unmetered network (`ACCESS_NETWORK_STATE`);
       nothing is fetched over mobile data.
 - [x] Cover requests go only to `m.media-amazon.com`, carry no cookies, and happen
@@ -3926,4 +3974,71 @@ context does not have to rediscover them.
 - Staged as `Apps/LogophiliaEmbers-0.0.7.apk` (3,798,141 bytes, sha256
   `1aa2950165557a680b6303a9389b1b8e07c3b25c63b1de7525b0fa012e7e1be2`). The
   emulator was left running on Android 10 with the 0.0.7 debug build (debug
+  1-minute cooldown; database/data preserved).
+
+**KDP report cache finding (2026-12-18)**
+
+- Investigated a sync where Dec 18 royalties updated from €0.13 to €0.15 while
+  KENP stayed at 24 instead of 27. The archived Orders workbook's internal
+  `docProps/core.xml` timestamp was `06:52:39Z` even though it was downloaded at
+  `08:19Z`, matching an earlier identical-range request; a manual fetch confirmed
+  KDP returns the cached workbook for the same date-range body. A different
+  range (`2026-12-18`..`2026-12-18`) generated a fresh workbook at `08:16:08Z`
+  with 27 KENP.
+- Report POST headers showed `Edge-Cache-Control: no-store,no-cache,…` and
+  CloudFront `X-Cache: Miss`; the only expiry header was S3
+  `x-amz-expiration: expiry-date="Mon, 21 Dec 2026 00:00:00 GMT"` (~3-day S3
+  lifecycle cleanup, not a report freshness TTL). The report JSON `requested`
+  timestamp also stayed at the original cached job time. Royalty JSON endpoints
+  are live/synchronous and can be fresher than the cached workbook; documented
+  in §2.3 and §2.9 and README without changing app behaviour.
+
+**Eight-day daily consolidation (2026-12-19)**
+
+- Increased `DailyConsolidationPolicy.CONSOLIDATE_AFTER_DAYS` from 2 to 8;
+  a successful fetch on 17 December now consolidates 9 December and leaves
+  10 December open. Both the Log workbook markers and daily royalty markers
+  use this same policy.
+- Updated `DailyConsolidationPolicyTest`, `LogDayPlannerTest` and
+  `DailyRoyaltyPlannerTest` for the eight-day boundary, plus comments and
+  README/ARCHITECTURE current-behaviour prose. Existing consolidation markers
+  are unchanged; future consolidations follow the eight-day boundary. Unit
+  tests (201) and `assembleDebug` pass; not re-verified on the emulator.
+
+**Current-month invalidation action (2026-12-19)**
+
+- Added the Sync page's last card with a danger-styled **Invalidate <month>
+  data** button and confirmation modal. The modal explains re-download on the
+  next sync, possible causes of minor KDP dashboard divergence (currency
+  fluctuations, Amazon-side caching, other edge cases), the 65-day consolidation
+  fallback, and the once-a-day / not-for-daily-use restriction.
+- Confirming calls `EmbersRepository.invalidateMonth`: it clears `finalizedAt`
+  in `log_day_state` and `royalty_day_state` for that month, clears the month's
+  `estimate_month_state.settledAt` marker (a marker row only, not royalty rows),
+  and clears `lastMonthlySyncAt` so the next sync refreshes daily workbooks,
+  daily royalties, title estimates and the monthly workbook rollup. Existing
+  rows stay until replaced. The usage date is saved in
+  `SettingsStore.lastMonthInvalidationDate`; on the same day the dialog omits the
+  confirm action and offers only Close with a used-today note.
+- Added once-a-day unit tests to `AppSettingsTest`. Verified on the emulator:
+  button and modal render, Cancel leaves markers untouched, confirming clears all
+  December `finalizedAt` markers and saves today's date, and reopening shows only
+  Close. Restored the pre-test database and settings afterwards. Unit tests
+  (203), lint and `assembleDebug` pass.
+- Documented detached emulator startup (`nohup setsid ... &` with redirected
+  output) in README so the emulator is not tied to a command/tool timeout and
+  stays running until manual shutdown; the `estimate_month_state` marker is
+  cleared with `settledAt = NULL` rather than deleting its row.
+
+**Release 0.0.8 (2026-12-19)**
+
+- Cut `versionCode` 8 / `versionName` 0.0.8, minSdk 29 (Android 10), targetSdk
+  37. Includes everything since 0.0.7: eight-day daily consolidation and the
+  Sync page's current-month invalidation action.
+- Static gate: 203 unit tests, `lintDebug` and `assembleRelease` pass.
+  `apksigner` verifies V2 with `CN=Embers Release, OU=Mobile, O=Logophilia,
+  C=DE`.
+- Staged as `Apps/LogophiliaEmbers-0.0.8.apk` (3,801,077 bytes, sha256
+  `f236f679a54299c2b4a2f2093b8e6a1a6f5982b865ec79f458fd753daf589c07`). The
+  emulator was left running on Android 10 with the 0.0.8 debug build (debug
   1-minute cooldown; database/data preserved).

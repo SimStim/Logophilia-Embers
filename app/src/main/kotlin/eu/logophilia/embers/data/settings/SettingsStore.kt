@@ -1,6 +1,7 @@
 package eu.logophilia.embers.data.settings
 
 import android.content.Context
+import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -76,7 +77,13 @@ data class AppSettings(
     val everOrder: List<EverCard> = EverCard.entries.toList(),
     /** When true, a foreground app start/resume may start a sync if allowed. */
     val autoSyncOnStart: Boolean = false,
+    /** Local date on which the month invalidation action was last used. */
+    val lastMonthInvalidationDate: LocalDate? = null,
 )
+
+/** The month-invalidation action is available at most once per calendar day. */
+internal fun canInvalidateMonth(lastInvalidated: LocalDate?, today: LocalDate): Boolean =
+    lastInvalidated != today
 
 /**
  * Small SharedPreferences-backed settings store. Like the cookie store, it
@@ -110,6 +117,10 @@ class SettingsStore(context: Context) {
         update { it.copy(autoSyncOnStart = enabled) }
     }
 
+    fun markMonthInvalidated(date: LocalDate) {
+        update { it.copy(lastMonthInvalidationDate = date) }
+    }
+
     /** Restores the first-install settings and removes the stored preferences. */
     fun reset() {
         prefs.edit().clear().commit()
@@ -126,6 +137,7 @@ class SettingsStore(context: Context) {
             .putString(KEY_VISUAL_ORDER, next.visualOrder.joinToString(",") { it.name })
             .putString(KEY_EVER_ORDER, next.everOrder.joinToString(",") { it.name })
             .putBoolean(KEY_AUTO_SYNC_ON_START, next.autoSyncOnStart)
+            .putString(KEY_LAST_MONTH_INVALIDATION, next.lastMonthInvalidationDate?.toString())
             .apply()
     }
 
@@ -145,6 +157,8 @@ class SettingsStore(context: Context) {
             ?.let(::normaliseEverOrder)
             ?: EverCard.entries.toList(),
         autoSyncOnStart = prefs.getBoolean(KEY_AUTO_SYNC_ON_START, false),
+        lastMonthInvalidationDate = prefs.getString(KEY_LAST_MONTH_INVALIDATION, null)
+            ?.let { stored -> runCatching { LocalDate.parse(stored) }.getOrNull() },
     )
 
     private companion object {
@@ -154,5 +168,6 @@ class SettingsStore(context: Context) {
         const val KEY_VISUAL_ORDER = "visual_order"
         const val KEY_EVER_ORDER = "ever_order"
         const val KEY_AUTO_SYNC_ON_START = "auto_sync_on_start"
+        const val KEY_LAST_MONTH_INVALIDATION = "last_month_invalidation_date"
     }
 }

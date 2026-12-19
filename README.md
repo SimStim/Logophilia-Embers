@@ -72,7 +72,15 @@ complete history.
   next sync cycles; "Exit app" closes the app, while "Return to app" or tapping
   outside dismisses the dialog. If the sync finishes while the dialog is open,
   its message changes to "Sync has finished" and it closes after three seconds if
-  the user does nothing.
+  the user does nothing. The last card on the Sync page offers **Invalidate
+  <month> data** for the current calendar month. After a red confirmation dialog
+  (not recommended for daily use; at most once a day), it unmarks that month so
+  the next sync re-downloads its daily workbooks, daily royalties and monthly
+  rollup; existing rows stay visible until refreshed. The dialog explains that
+  currency fluctuations, Amazon-side caching and similar edge cases can cause
+  small differences from the KDP dashboard, and that after 65 days Amazon
+  finalizes royalties and the data is settled anyway, so no action is
+  required. If the action was already used today, the dialog only offers Close.
 - Book covers come from Amazon's image CDN by ASIN. They download during sync and
   are read from disk afterwards, so they work offline and never spend mobile data.
   Existing covers are checked against the CDN at most once every 24 hours (a
@@ -103,9 +111,9 @@ complete history.
   because those indicate regional performance. The sync fetches daily royalties
   first, one day at a time: today
   every sync, and the recent open days until each is consolidated. A day is
-  marked consolidated only after a successful fetch once it is two days old, so
+  marked consolidated only after a successful fetch once it is eight days old, so
   late updates and time-zone differences have time to land; with that setting a
-  fetch on 17 December consolidates 15 December and leaves 16 December open.
+  fetch on 17 December consolidates 9 December and leaves 10 December open.
   Missing days are backfilled newest-first but never further back than 65 days
   (the same settlement cutoff), and each day settled after 65 days while its
   daily rows remain. The Log workbook days follow the same marker rule: today
@@ -119,13 +127,16 @@ complete history.
   Data older than the 65-day cutoff is settled with daily granularity: old days
   are fetched one at a time into the daily marketplace table, and old months get
   their daily per-title histogram. A failed request is retried by the next sync
-  rather than waiting for the daily refresh.
+  rather than waiting for the daily refresh. KDP's royalty JSON is live, while the
+  Orders/KENP workbook is cached per identical report request range, so very
+  quick successive syncs can briefly show newer royalties than the Log/KENP rows.
 
 ## Priorities
 
 Battery use is a first-class constraint. Embers is meant to sit idle without network
 or background work: every screen reads the local Room database, and network traffic
-happens only during a manual sync. Do not add
+happens only during a manual sync or the opt-in foreground **Sync on app start**
+run. Do not add
 polling, periodic wake-ups, background workers, long-lived connections, or a
 foreground service. For comparison, the previous app was observed draining roughly
 35–40% more battery overnight than the next-highest app; Embers must stay far below
@@ -152,7 +163,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 The signed APK is at `app/build/outputs/apk/release/app-release.apk`
-(currently `0.0.7 (7)`); release artifacts are staged in the Nextcloud `Apps/`
+(currently `0.0.8 (8)`); release artifacts are staged in the Nextcloud `Apps/`
 folder as `LogophiliaEmbers-<version>.apk`. Release signing reads `keystore.properties` from the
 repository root. The actual keystore and password file live outside the repo,
 next to Hermes' (in `Documents/keystores/`):
@@ -176,11 +187,20 @@ extra compatibility checks; the Android 37 image crashes on this machine.
 - AVD: `medium_phone_29` (API 29, `google_apis`, x86_64)
   - System image: `system-images;android-29;google_apis;x86_64`
 - Start it **in GUI mode** (do not add `-no-window`) and leave it running between
-  sessions so the app and its database stay in place:
+  sessions so the app and its database stay in place. Start it **detached** so it
+  is not tied to the terminal or tool timeout that launched it and stays running
+  until manual shutdown:
 
   ```sh
-  ~/Android/Sdk/emulator/emulator -avd medium_phone_29 -gpu auto
+  nohup setsid ~/Android/Sdk/emulator/emulator -avd medium_phone_29 -gpu auto \
+    >/tmp/opencode/emulator-gui.log 2>&1 < /dev/null &
   ```
+
+  A plain foreground start (or a background job owned by a command with a
+  timeout) is killed when that timeout expires. Confirm it is still running with
+  `pgrep -af qemu-system-x86_64` and `~/Android/Sdk/platform-tools/adb devices`.
+  Shut it down manually by closing the emulator window or running
+  `~/Android/Sdk/platform-tools/adb -s emulator-5554 emu kill`.
 
 - `adb` is at `~/Android/Sdk/platform-tools/adb`; the emulator is usually
   `emulator-5554`.
@@ -215,7 +235,7 @@ extra compatibility checks; the Android 37 image crashes on this machine.
    A publication gap longer than 90 days before the first sale would end the walk
    early.
 3. Later syncs always fetch today and any recent day not yet consolidated
-   (a day is consolidated by a successful fetch once it is two days old, back
+   (a day is consolidated by a successful fetch once it is eight days old, back
    to the 65-day settlement cutoff), then re-fetch each day once when it is 65
    days old. Sync now is disabled on mobile data; use an unmetered connection.
 

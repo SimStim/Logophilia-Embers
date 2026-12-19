@@ -41,8 +41,10 @@ import eu.logophilia.embers.data.net.NetworkStatus
 import eu.logophilia.embers.data.sync.SyncPhase
 import eu.logophilia.embers.data.sync.SyncProgress
 import eu.logophilia.embers.ui.theme.EmbersTheme
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.time.format.TextStyle
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
@@ -60,11 +62,18 @@ fun SyncScreen(
     onConnect: () -> Unit,
     onSync: () -> Unit,
     onSignOut: () -> Unit,
+    onInvalidateMonth: () -> Unit,
 ) {
     val remaining = cooldownRemaining(nextSyncAt)
     val coolingDown = remaining > 0L
     val connected = state.connected && !sessionExpired
     var confirmDisconnect by rememberSaveable { mutableStateOf(false) }
+    var confirmInvalidate by rememberSaveable { mutableStateOf(false) }
+    val today = LocalDate.now()
+    val monthName = remember(today) {
+        today.month.getDisplayName(TextStyle.FULL, Locale.getDefault())
+    }
+    val canInvalidateMonth = state.lastMonthInvalidationDate != today
 
     Column(
         modifier = Modifier
@@ -209,6 +218,20 @@ fun SyncScreen(
                 }
             }
         }
+
+        SyncCard {
+            SectionLabel(stringResource(R.string.sync_invalidate_section))
+            Button(
+                onClick = { confirmInvalidate = true },
+                enabled = progress == null && !syncing,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                ),
+            ) {
+                Text(stringResource(R.string.sync_invalidate_month, monthName))
+            }
+        }
     }
 
     if (confirmDisconnect) {
@@ -217,6 +240,18 @@ fun SyncScreen(
             onConfirm = {
                 confirmDisconnect = false
                 onSignOut()
+            },
+        )
+    }
+
+    if (confirmInvalidate) {
+        InvalidateMonthDialog(
+            monthName = monthName,
+            canInvalidate = canInvalidateMonth,
+            onDismiss = { confirmInvalidate = false },
+            onConfirm = {
+                confirmInvalidate = false
+                onInvalidateMonth()
             },
         )
     }
@@ -245,6 +280,56 @@ private fun DisconnectDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+/**
+ * Confirms re-downloading the current month's data. Once the action has been
+ * used on the current date, the same explanation is shown without the
+ * destructive option.
+ */
+@Composable
+private fun InvalidateMonthDialog(
+    monthName: String,
+    canInvalidate: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.sync_invalidate_title, monthName)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.sync_invalidate_detail, monthName))
+                if (!canInvalidate) {
+                    Text(
+                        text = stringResource(R.string.sync_invalidate_used_today),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            if (canInvalidate) {
+                TextButton(
+                    onClick = onConfirm,
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Text(stringResource(R.string.sync_invalidate_confirm))
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    stringResource(
+                        if (canInvalidate) R.string.action_cancel else R.string.action_close,
+                    ),
+                )
             }
         },
     )
@@ -490,6 +575,7 @@ private fun SyncLightPreview() {
             onConnect = {},
             onSync = {},
             onSignOut = {},
+            onInvalidateMonth = {},
         )
     }
 }
@@ -508,6 +594,7 @@ private fun SyncDarkPreview() {
             onConnect = {},
             onSync = {},
             onSignOut = {},
+            onInvalidateMonth = {},
         )
     }
 }

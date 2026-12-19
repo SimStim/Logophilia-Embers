@@ -51,9 +51,9 @@ internal fun planDailyRoyalties(
     if (yesterday !in finalizedDays) needed += yesterday
 
     // Only missing or not-yet-final days older than the consolidation window
-    // overlap backwards. The yesterday/two-days-ago entries are the routine
-    // unfinalized fetch, not a gap; a day merely due for settlement is already
-    // known and has a complete value.
+    // overlap backwards. The recent unfinalized days are the routine fetch,
+    // not a gap; a day merely due for settlement is already known and has a
+    // complete value.
     val overlap = needed.filter { date ->
         date.isBefore(consolidatedThrough) && date !in settledDays &&
             (date !in fetchedDays || date !in finalizedDays)

@@ -38,16 +38,18 @@ code first. Prose drifts, code does not.
   keystores, `keystore.properties` or sales data. Files under
   `app/src/test/resources/seed/` are local fixtures and stay git-ignored.
 - **Battery:** no background sync, polling, workers, foreground services or
-  long-lived connections. Network work happens only during a manual sync, and
-  only over an unmetered connection.
+  long-lived connections. Network work happens only during a manual sync (or the
+  opt-in foreground **Sync on app start** run), and only over an unmetered
+  connection.
 - **Cooldowns by build:** debug builds always use a **1-minute** sync cooldown
   and release builds a **10-minute** cooldown, configured per build type via
   `BuildConfig.SYNC_COOLDOWN_MINUTES` in `app/build.gradle.kts`. Do not edit
   these values when cutting a release; the exit-dialog plural string derives its
   minutes from the same constant.
 - **Emulator:** the emulator is shared with the user and its data is precious.
-  Leave it running between edits. Do not uninstall the app or wipe its data;
-  `connectedDebugAndroidTest` uninstalls it, so back up first.
+  Start it detached in GUI mode as described in `README.md` so a command timeout
+  cannot kill it, and leave it running until manual shutdown. Do not uninstall the
+  app or wipe its data; `connectedDebugAndroidTest` uninstalls it, so back up first.
 - **Scope:** keep changes consistent with the surrounding code's structure,
   naming and style. Prefer the smallest change that satisfies the request.
 

@@ -8,13 +8,13 @@ import java.time.LocalDate
  * A day is re-fetched while it is still within this window so late updates and
  * time-zone differences have time to land. Only a successful fetch made once
  * the day is at least [CONSOLIDATE_AFTER_DAYS] old may set the consolidated
- * marker. With the two-day setting, a fetch on 17 December consolidates
- * 15 December and leaves 16 December unfinalized.
+ * marker. With the eight-day setting, a fetch on 17 December consolidates
+ * 9 December and leaves 10 December unfinalized.
  */
 internal object DailyConsolidationPolicy {
 
     /** Days after a day's date before its routine daily values are consolidated. */
-    const val CONSOLIDATE_AFTER_DAYS = 2L
+    const val CONSOLIDATE_AFTER_DAYS = 8L
 
     /** Newest day that a successful fetch on [today] may mark consolidated. */
     fun consolidatedThrough(today: LocalDate): LocalDate =

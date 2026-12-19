@@ -55,7 +55,7 @@ class DailyRoyaltyPlannerTest {
 
     @Test
     fun `a missing past day is fetched with one day before it`() {
-        val day = LocalDate.of(2026, 12, 10)
+        val day = LocalDate.of(2026, 12, 5)
         val before = day.minusDays(1)
 
         val plan = plan(
@@ -192,39 +192,38 @@ class DailyRoyaltyPlannerTest {
     }
 
     @Test
-    fun `the two-day consolidation window is fetched without an overlap re-fetch`() {
+    fun `the eight-day consolidation window is fetched without an overlap re-fetch`() {
         val day = LocalDate.of(2026, 12, 17)
-        val twoDaysAgo = LocalDate.of(2026, 12, 15)
-        val threeDaysAgo = LocalDate.of(2026, 12, 14)
-        val yesterday = LocalDate.of(2026, 12, 16)
+        val finalizedDay = LocalDate.of(2026, 12, 8)
+        val recentDays = (9..16).map { LocalDate.of(2026, 12, it) }
 
         val plan = planDailyRoyalties(
             today = day,
-            activityDays = setOf(threeDaysAgo, twoDaysAgo, yesterday, day),
-            fetchedDays = setOf(threeDaysAgo, twoDaysAgo, yesterday),
-            finalizedDays = setOf(threeDaysAgo),
+            activityDays = (recentDays + finalizedDay + day).toSet(),
+            fetchedDays = (recentDays + finalizedDay).toSet(),
+            finalizedDays = setOf(finalizedDay),
             settledDays = emptySet(),
         )
 
-        assertEquals(listOf(day, yesterday, twoDaysAgo), plan)
+        assertEquals(listOf(day) + recentDays.sortedDescending(), plan)
     }
 
     @Test
-    fun `the day-before-yesterday is finalized after a fetch two days later`() {
+    fun `only unfinalized days inside the eight-day window are fetched`() {
         val day = LocalDate.of(2026, 12, 18)
-        val twoDaysAgo = LocalDate.of(2026, 12, 16)
+        val consolidatedDay = LocalDate.of(2026, 12, 10)
+        val openDay = LocalDate.of(2026, 12, 11)
         val yesterday = LocalDate.of(2026, 12, 17)
-        val previous = LocalDate.of(2026, 12, 15)
 
         val plan = planDailyRoyalties(
             today = day,
-            activityDays = setOf(previous, twoDaysAgo, yesterday, day),
-            fetchedDays = setOf(previous, twoDaysAgo, yesterday),
-            finalizedDays = setOf(previous),
+            activityDays = setOf(consolidatedDay, openDay, yesterday, day),
+            fetchedDays = setOf(consolidatedDay, openDay, yesterday),
+            finalizedDays = setOf(consolidatedDay),
             settledDays = emptySet(),
         )
 
-        assertEquals(listOf(day, yesterday, twoDaysAgo), plan)
+        assertEquals(listOf(day, yesterday, openDay), plan)
     }
 
     private fun plan(

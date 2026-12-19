@@ -142,6 +142,13 @@
     <string name="sync_disconnect_detail">The saved Amazon sign-in is deleted from this device. Your sales data stays. Reconnecting may need your password and a new verification code.</string>
     <string name="sync_unmetered_only">Sync only available over unmetered connections.</string>
 
+    <string name="sync_invalidate_section">Current month data</string>
+    <string name="sync_invalidate_month">Invalidate %1$s data</string>
+    <string name="sync_invalidate_title">Invalidate %1$s data?</string>
+    <string name="sync_invalidate_detail">All data for %1$s will be downloaded again with the next sync. This can help when currency fluctuations, Amazon-side caching or other edge cases leave a small difference from the KDP dashboard. After 65 days Amazon finalizes royalty payments and the data is consolidated anyway, so no action is required. Not recommended for daily use; this option can only be used once a day.</string>
+    <string name="sync_invalidate_used_today">It has already been used today, so it is not available again until tomorrow.</string>
+    <string name="sync_invalidate_confirm">Invalidate data</string>
+
     <!-- Back-press guard while a sync is in flight. Keep the timeout sentence as
          its own string so it can be adjusted separately. -->
     <string name="sync_exit_title">Sync in progress</string>

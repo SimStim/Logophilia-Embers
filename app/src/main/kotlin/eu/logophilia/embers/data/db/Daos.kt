@@ -871,6 +871,9 @@ interface EstimateMonthStateDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun save(state: EstimateMonthStateEntity)
+
+    @Query("UPDATE estimate_month_state SET settledAt = NULL WHERE month = :month")
+    suspend fun clearSettledForMonth(month: String)
 }
 
 @Dao
@@ -883,6 +886,9 @@ interface LogDayStateDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(rows: List<LogDayStateEntity>)
+
+    @Query("UPDATE log_day_state SET finalizedAt = NULL WHERE substr(date, 1, 7) = :month")
+    suspend fun clearFinalizedForMonth(month: String)
 }
 
 @Dao
@@ -895,4 +901,7 @@ interface RoyaltyDayStateDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun save(state: RoyaltyDayStateEntity)
+
+    @Query("UPDATE royalty_day_state SET finalizedAt = NULL WHERE substr(date, 1, 7) = :month")
+    suspend fun clearFinalizedForMonth(month: String)
 }

@@ -207,6 +207,28 @@ class EmbersRepository(val database: EmbersDatabase) {
     suspend fun marketplaceNamesForMonth(month: String): List<String> =
         database.marketplaceEstimateDao().rowsForMonth(month).map { it.marketplace }
 
+    /**
+     * Clears the consolidation markers for every stored day in [month] and
+     * makes the next sync refresh the month's workbook rollup too. Existing
+     * rows stay until their replacements arrive, so views keep showing data
+     * while the next sync refetches the month.
+     */
+    suspend fun invalidateMonth(month: YearMonth) {
+        val key = month.toString()
+        database.withTransaction {
+            database.logDayStateDao().clearFinalizedForMonth(key)
+            database.royaltyDayStateDao().clearFinalizedForMonth(key)
+            // This is only the 65-day settled marker; current-month title
+            // estimates refresh every sync anyway, so clearing it is defensive.
+            database.estimateMonthStateDao().clearSettledForMonth(key)
+            database.syncStateDao().get()?.let { state ->
+                if (state.lastMonthlySyncAt != null) {
+                    database.syncStateDao().save(state.copy(lastMonthlySyncAt = null))
+                }
+            }
+        }
+    }
+
     /** True when this day's one-day marketplace snapshot was already committed. */
     suspend fun hasMarketplaceDayEstimate(date: String): Boolean =
         database.marketplaceEstimateDayDao().countForDay(date) > 0

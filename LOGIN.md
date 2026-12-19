@@ -123,8 +123,8 @@ full new-device login with password **and** OTP every launch.
 - Android only, `minSdk 29`, `targetSdk 37`.
 - Kotlin + Jetpack Compose + Room.
 - One `WebView` for sign-in; OkHttp for API calls.
-- Sync is manual and only over an unmetered
-  connection. There is no background work.
+- Sync is manual by default (or the opt-in foreground **Sync on app start** run)
+  and only over an unmetered connection. There is no background work.
 
 ---
 
@@ -340,8 +340,10 @@ so a process restart does not briefly show a false **Connected**.
 9. `saveSession` stores the headers and immediately makes one authenticated GET
    to the royalties page, outside the sync cooldown (§6.3). The login screen
    stays open while this runs.
-10. If Amazon accepts the session, the login screen closes and a normal sync is
-    started. If Amazon shows a sign-in/challenge page, the screen stays open with
+10. If Amazon accepts the session, the login screen closes without starting a
+    sync. The user starts a run with **Sync now**; a later foreground resume can
+    start one automatically only when the opt-in **Sync on app start** setting is
+    enabled. If Amazon shows a sign-in/challenge page, the screen stays open with
     a hint so the user can finish signing in and tap the tick again. A transient
     page does not discard the capture.
 
@@ -411,7 +413,7 @@ The capture is **validated before the login screen closes**. `saveSession`:
 
 | Result | Meaning | Login screen |
 |---|---|---|
-| `null` | Amazon served the reports shell | close and start a sync |
+| `null` | Amazon served the reports shell | close; no sync starts automatically |
 | `SessionExpired` / `NotConnected` | Amazon showed sign-in or refused the session | keep the screen open; ask the user to finish signing in and tap again |
 | `NotAuthorized` | signed in, but KDP Reports refused this account | keep the screen open; ask for the publishing account |
 | `NotUnmetered` | the check could not run on this link | keep the screen open; the session is saved and will be checked on the next unmetered sync |
@@ -435,8 +437,11 @@ On process start:
 
 1. `CookieStore` loads and decrypts the stored headers.
 2. `connected` is set from `hasSession()`.
-3. Nothing starts automatically. A sync begins only when the user presses
-   Sync now on the Sync page; the top-bar control only opens that page.
+3. Nothing starts automatically unless the opt-in **Sync on app start** setting
+   is enabled, in which case a foreground start/resume may start a run when
+   connected, unmetered and outside the cooldown. Otherwise a sync begins only
+   when the user presses Sync now on the Sync page; the top-bar control only
+   opens that page.
 4. The requested run proceeds if the cooldown has elapsed. In production the
    cooldown is 10 minutes; active development uses 1 minute (§17 and AGENTS.md).
 5. If the request succeeds, the session is still good and `needsReconnect` is
@@ -1566,9 +1571,10 @@ A plain-language description that can be shared:
 > sent to any other service.
 >
 > The app does not automate sign-in, solve captchas, bypass OTP, scrape other
-> pages, change account settings, or run in the background. Syncs are manual,
-> at most once every ten minutes in production, and only over
-> Wi-Fi/unmetered connections. There is no analytics, telemetry or cloud storage.
+> pages, change account settings, or run in the background. Syncs are manual by
+> default (or the opt-in foreground start/resume run), at most once every ten
+> minutes in production, and only over Wi-Fi/unmetered connections. There is no
+> analytics, telemetry or cloud storage.
 > All sales data stays in a local database on the device.
 >
 > When Amazon ends the session, the app keeps the cookies and asks the publisher
@@ -1583,8 +1589,8 @@ Specific points a reviewer may want to confirm:
 - **No credential automation.** The password is never stored.
 - **No extra data collection.** Requests are limited to the reports, royalties,
   sales rank and cover endpoints listed in §8.
-- **Rate.** One sync every ten minutes at most, only when the user starts it;
-  no background.
+- **Rate.** One sync every ten minutes at most, only when the user starts it or
+  the opt-in foreground start/resume setting fires; no background.
 - **Scope.** The app does not read Amazon Ads, orders, payments or any other
   account area.
 - **Removal.** Disconnect clears the session; uninstalling removes the local

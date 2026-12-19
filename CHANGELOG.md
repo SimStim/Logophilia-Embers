@@ -6,6 +6,30 @@ The changelog starts after **0.0.5**, the first version considered reliable and
 useful. Once a release has been cut, later changes belong in a new version
 section, never mixed into an existing release section.
 
+## 0.0.8 — 2026-12-19
+
+### Added
+
+- **Invalidate current month data:** a new last card on the Sync page offers a
+  danger-styled **Invalidate <month> data** button with a confirmation modal.
+  Confirming unmarks the current month's daily Log and royalty markers, clears
+  its settled title-estimate marker, and forces the next sync to re-download the
+  month's workbooks, daily royalties and monthly rollup; existing data stays
+  visible until then. The dialog explains that small
+  divergence from the KDP dashboard can come from currency fluctuations, Amazon
+  caching or other edge cases, that data is settled after 65 days anyway,
+  and that the action is not recommended for daily use and can only be used once
+  a day. Once used today, the dialog only offers Close.
+
+### Changed
+
+- **Eight-day daily consolidation:** `DailyConsolidationPolicy.CONSOLIDATE_AFTER_DAYS`
+  increased from 2 to 8 days. Log workbook and daily royalty markers now
+  consolidate a day only after a successful fetch made when the day is at least
+  eight days old (on 17 December, 9 December is consolidated and 10 December
+  stays open for late updates and time-zone differences), and the daily royalty
+  planner treats that eight-day window as routine rather than a gap to re-fetch.
+
 ## 0.0.7 — 2026-12-18
 
 ### Changed

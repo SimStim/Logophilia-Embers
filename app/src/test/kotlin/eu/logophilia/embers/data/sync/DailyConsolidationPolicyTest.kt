@@ -11,18 +11,18 @@ class DailyConsolidationPolicyTest {
     private val today = LocalDate.of(2026, 12, 17)
 
     @Test
-    fun `consolidation waits two days`() {
-        assertEquals(2L, DailyConsolidationPolicy.CONSOLIDATE_AFTER_DAYS)
-        assertEquals(LocalDate.of(2026, 12, 15), DailyConsolidationPolicy.consolidatedThrough(today))
+    fun `consolidation waits eight days`() {
+        assertEquals(8L, DailyConsolidationPolicy.CONSOLIDATE_AFTER_DAYS)
+        assertEquals(LocalDate.of(2026, 12, 9), DailyConsolidationPolicy.consolidatedThrough(today))
     }
 
     @Test
-    fun `a fetch on the seventeenth consolidates the fifteenth but not the sixteenth`() {
+    fun `a fetch on the seventeenth consolidates the ninth but not the tenth`() {
         assertTrue(
-            DailyConsolidationPolicy.canConsolidate(LocalDate.of(2026, 12, 15), today),
+            DailyConsolidationPolicy.canConsolidate(LocalDate.of(2026, 12, 9), today),
         )
         assertFalse(
-            DailyConsolidationPolicy.canConsolidate(LocalDate.of(2026, 12, 16), today),
+            DailyConsolidationPolicy.canConsolidate(LocalDate.of(2026, 12, 10), today),
         )
         assertFalse(
             DailyConsolidationPolicy.canConsolidate(LocalDate.of(2026, 12, 17), today),
@@ -30,10 +30,10 @@ class DailyConsolidationPolicyTest {
     }
 
     @Test
-    fun `a day becomes eligible on its second day after`() {
+    fun `a day becomes eligible on its eighth day after`() {
         val day = LocalDate.of(2026, 12, 15)
-        assertFalse(DailyConsolidationPolicy.canConsolidate(day, day.plusDays(1)))
-        assertTrue(DailyConsolidationPolicy.canConsolidate(day, day.plusDays(2)))
-        assertTrue(DailyConsolidationPolicy.canConsolidate(day, day.plusDays(3)))
+        assertFalse(DailyConsolidationPolicy.canConsolidate(day, day.plusDays(7)))
+        assertTrue(DailyConsolidationPolicy.canConsolidate(day, day.plusDays(8)))
+        assertTrue(DailyConsolidationPolicy.canConsolidate(day, day.plusDays(9)))
     }
 }
