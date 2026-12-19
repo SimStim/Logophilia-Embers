@@ -38,13 +38,13 @@ import androidx.compose.ui.unit.dp
 import eu.logophilia.embers.R
 import eu.logophilia.embers.data.kdp.KdpException
 import eu.logophilia.embers.data.net.NetworkStatus
+import eu.logophilia.embers.data.settings.canInvalidateData
 import eu.logophilia.embers.data.sync.SyncPhase
 import eu.logophilia.embers.data.sync.SyncProgress
 import eu.logophilia.embers.ui.theme.EmbersTheme
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import java.time.format.TextStyle
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
@@ -62,18 +62,14 @@ fun SyncScreen(
     onConnect: () -> Unit,
     onSync: () -> Unit,
     onSignOut: () -> Unit,
-    onInvalidateMonth: () -> Unit,
+    onInvalidateData: () -> Unit,
 ) {
     val remaining = cooldownRemaining(nextSyncAt)
     val coolingDown = remaining > 0L
     val connected = state.connected && !sessionExpired
     var confirmDisconnect by rememberSaveable { mutableStateOf(false) }
     var confirmInvalidate by rememberSaveable { mutableStateOf(false) }
-    val today = LocalDate.now()
-    val monthName = remember(today) {
-        today.month.getDisplayName(TextStyle.FULL, Locale.getDefault())
-    }
-    val canInvalidateMonth = state.lastMonthInvalidationDate != today
+    val canInvalidate = canInvalidateData(state.lastInvalidationDate, LocalDate.now())
 
     Column(
         modifier = Modifier
@@ -223,13 +219,13 @@ fun SyncScreen(
             SectionLabel(stringResource(R.string.sync_invalidate_section))
             Button(
                 onClick = { confirmInvalidate = true },
-                enabled = progress == null && !syncing,
+                enabled = canInvalidate && progress == null && !syncing,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.error,
                     contentColor = MaterialTheme.colorScheme.onError,
                 ),
             ) {
-                Text(stringResource(R.string.sync_invalidate_month, monthName))
+                Text(stringResource(R.string.sync_invalidate_data))
             }
         }
     }
@@ -245,13 +241,12 @@ fun SyncScreen(
     }
 
     if (confirmInvalidate) {
-        InvalidateMonthDialog(
-            monthName = monthName,
-            canInvalidate = canInvalidateMonth,
+        InvalidateDataDialog(
+            canInvalidate = canInvalidate,
             onDismiss = { confirmInvalidate = false },
             onConfirm = {
                 confirmInvalidate = false
-                onInvalidateMonth()
+                onInvalidateData()
             },
         )
     }
@@ -286,23 +281,22 @@ private fun DisconnectDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
 }
 
 /**
- * Confirms re-downloading the current month's data. Once the action has been
- * used on the current date, the same explanation is shown without the
- * destructive option.
+ * Confirms re-downloading unconsolidated data. Once the action has been used
+ * on the current date the button is disabled; the dialog is defensive and
+ * would still show only Close.
  */
 @Composable
-private fun InvalidateMonthDialog(
-    monthName: String,
+private fun InvalidateDataDialog(
     canInvalidate: Boolean,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.sync_invalidate_title, monthName)) },
+        title = { Text(stringResource(R.string.sync_invalidate_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.sync_invalidate_detail, monthName))
+                Text(stringResource(R.string.sync_invalidate_detail))
                 if (!canInvalidate) {
                     Text(
                         text = stringResource(R.string.sync_invalidate_used_today),
@@ -413,6 +407,13 @@ private fun messageText(message: SyncMessage): SyncMessageText = when (message) 
         detail = stringResource(R.string.sync_complete_detail),
         note = null,
         color = MaterialTheme.colorScheme.secondary,
+    )
+
+    is SyncMessage.Partial -> SyncMessageText(
+        title = stringResource(R.string.sync_partial_title),
+        detail = stringResource(R.string.sync_partial_detail),
+        note = stringResource(R.string.sync_partial_note),
+        color = MaterialTheme.colorScheme.tertiary,
     )
 
     is SyncMessage.Failed -> SyncMessageText(
@@ -575,7 +576,7 @@ private fun SyncLightPreview() {
             onConnect = {},
             onSync = {},
             onSignOut = {},
-            onInvalidateMonth = {},
+            onInvalidateData = {},
         )
     }
 }
@@ -594,7 +595,7 @@ private fun SyncDarkPreview() {
             onConnect = {},
             onSync = {},
             onSignOut = {},
-            onInvalidateMonth = {},
+            onInvalidateData = {},
         )
     }
 }

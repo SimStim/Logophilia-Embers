@@ -100,6 +100,12 @@ interface ActivityDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertMonths(rows: List<ActivityMonthEntity>)
 
+    @Query("DELETE FROM activity_day WHERE date BETWEEN :start AND :end")
+    suspend fun deleteDaysBetween(start: String, end: String)
+
+    @Query("DELETE FROM activity_month WHERE month BETWEEN :start AND :end")
+    suspend fun deleteMonthsBetween(start: String, end: String)
+
     @Query("SELECT MIN(date) FROM activity_day")
     suspend fun oldestDay(): String?
 
@@ -276,6 +282,12 @@ interface RoyaltyDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertMonths(rows: List<RoyaltyMonthEntity>)
+
+    @Query("DELETE FROM royalty_day WHERE date BETWEEN :start AND :end")
+    suspend fun deleteDaysBetween(start: String, end: String)
+
+    @Query("DELETE FROM royalty_month WHERE month BETWEEN :start AND :end")
+    suspend fun deleteMonthsBetween(start: String, end: String)
 
     /**
      * One row per day and native currency. Royalties are never summed across
@@ -752,6 +764,12 @@ interface SummaryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertCurrencies(rows: List<SummaryCurrencyEntity>)
 
+    @Query("DELETE FROM summary_month WHERE month BETWEEN :start AND :end")
+    suspend fun deleteMonthsBetween(start: String, end: String)
+
+    @Query("DELETE FROM summary_currency WHERE month BETWEEN :start AND :end")
+    suspend fun deleteCurrenciesBetween(start: String, end: String)
+
     @Query("SELECT * FROM summary_month ORDER BY month DESC")
     suspend fun allMonths(): List<SummaryMonthEntity>
 
@@ -869,11 +887,15 @@ interface EstimateMonthStateDao {
     @Query("SELECT month FROM estimate_month_state WHERE settledAt IS NOT NULL")
     suspend fun settledMonths(): List<String>
 
+    /** Explicitly requested title-estimate refreshes waiting for a sync. */
+    @Query("SELECT month FROM estimate_month_state WHERE settledAt IS NULL")
+    suspend fun pendingMonths(): List<String>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun save(state: EstimateMonthStateEntity)
 
-    @Query("UPDATE estimate_month_state SET settledAt = NULL WHERE month = :month")
-    suspend fun clearSettledForMonth(month: String)
+    @Query("DELETE FROM estimate_month_state WHERE month = :month")
+    suspend fun deleteMonth(month: String)
 }
 
 @Dao
@@ -887,8 +909,11 @@ interface LogDayStateDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(rows: List<LogDayStateEntity>)
 
-    @Query("UPDATE log_day_state SET finalizedAt = NULL WHERE substr(date, 1, 7) = :month")
-    suspend fun clearFinalizedForMonth(month: String)
+    @Query(
+        "UPDATE log_day_state SET finalizedAt = NULL, settledAt = NULL " +
+            "WHERE date BETWEEN :start AND :end",
+    )
+    suspend fun clearMarkersBetween(start: String, end: String)
 }
 
 @Dao
@@ -902,6 +927,9 @@ interface RoyaltyDayStateDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun save(state: RoyaltyDayStateEntity)
 
-    @Query("UPDATE royalty_day_state SET finalizedAt = NULL WHERE substr(date, 1, 7) = :month")
-    suspend fun clearFinalizedForMonth(month: String)
+    @Query(
+        "UPDATE royalty_day_state SET finalizedAt = NULL, settledAt = NULL " +
+            "WHERE date BETWEEN :start AND :end",
+    )
+    suspend fun clearMarkersBetween(start: String, end: String)
 }

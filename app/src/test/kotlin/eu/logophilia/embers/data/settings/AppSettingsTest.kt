@@ -13,14 +13,14 @@ class AppSettingsTest {
     }
 
     @Test
-    fun `month invalidation is first available with no recorded date`() {
-        assertTrue(canInvalidateMonth(null, LocalDate.of(2026, 12, 19)))
+    fun `data invalidation is first available with no recorded date`() {
+        assertTrue(canInvalidateData(null, LocalDate.of(2026, 12, 19)))
     }
 
     @Test
-    fun `month invalidation can only be used once a day`() {
+    fun `data invalidation can only be used once a day`() {
         val today = LocalDate.of(2026, 12, 19)
-        assertFalse(canInvalidateMonth(today, today))
-        assertTrue(canInvalidateMonth(today.minusDays(1), today))
+        assertFalse(canInvalidateData(today, today))
+        assertTrue(canInvalidateData(today.minusDays(1), today))
     }
 }

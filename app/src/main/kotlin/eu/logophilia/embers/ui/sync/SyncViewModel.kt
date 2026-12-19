@@ -31,6 +31,7 @@ import kotlinx.coroutines.withContext
 
 sealed interface SyncMessage {
     data object Complete : SyncMessage
+    data object Partial : SyncMessage
     data class Failed(val error: KdpException?) : SyncMessage
 }
 
@@ -303,7 +304,11 @@ class SyncViewModel(
                     // The window count stays a diagnostic; the screen
                     // reports the outcome, not the number of requests.
                     SessionTrace.log("sync complete windows=${outcome.windows}")
-                    _message.value = SyncMessage.Complete
+                    _message.value = if (outcome.royaltiesIncomplete) {
+                        SyncMessage.Partial
+                    } else {
+                        SyncMessage.Complete
+                    }
                 }
                 if (!autoRefreshPending) _syncing.value = false
             }

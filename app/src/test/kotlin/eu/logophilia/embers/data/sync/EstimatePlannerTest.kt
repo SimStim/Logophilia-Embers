@@ -46,8 +46,35 @@ class EstimatePlannerTest {
         assertTrue(plan.work.isEmpty())
     }
 
-    private fun plan(active: Set<YearMonth>): EstimatePlan = planEstimates(
+    @Test
+    fun `a pending older month is included for explicit refresh`() {
+        val plan = plan(active = setOf(current, previous), pending = setOf(previous))
+
+        assertEquals(
+            listOf(
+                EstimateWork(month = current, titleMarketplaces = true),
+                EstimateWork(month = previous, titleMarketplaces = true),
+            ),
+            plan.work,
+        )
+    }
+
+    @Test
+    fun `a pending month without activity is not requested`() {
+        val plan = plan(active = setOf(current), pending = setOf(previous))
+
+        assertEquals(
+            listOf(EstimateWork(month = current, titleMarketplaces = true)),
+            plan.work,
+        )
+    }
+
+    private fun plan(
+        active: Set<YearMonth>,
+        pending: Set<YearMonth> = emptySet(),
+    ): EstimatePlan = planEstimates(
         today = today,
         activeMonths = active,
+        pendingMonths = pending,
     )
 }

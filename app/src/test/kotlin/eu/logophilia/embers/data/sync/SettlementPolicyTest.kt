@@ -16,6 +16,12 @@ class SettlementPolicyTest {
     }
 
     @Test
+    fun `invalidation starts at the settlement cutoff for one overlap day`() {
+        val today = LocalDate.of(2026, 12, 15)
+        assertEquals(LocalDate.of(2026, 10, 11), SettlementPolicy.invalidationStart(today))
+    }
+
+    @Test
     fun `a month is settleable at its end plus sixty five days`() {
         // 30 September + 65 days = 4 December.
         assertTrue(

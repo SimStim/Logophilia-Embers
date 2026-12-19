@@ -73,14 +73,15 @@ complete history.
   outside dismisses the dialog. If the sync finishes while the dialog is open,
   its message changes to "Sync has finished" and it closes after three seconds if
   the user does nothing. The last card on the Sync page offers **Invalidate
-  <month> data** for the current calendar month. After a red confirmation dialog
-  (not recommended for daily use; at most once a day), it unmarks that month so
-  the next sync re-downloads its daily workbooks, daily royalties and monthly
-  rollup; existing rows stay visible until refreshed. The dialog explains that
-  currency fluctuations, Amazon-side caching and similar edge cases can cause
-  small differences from the KDP dashboard, and that after 65 days Amazon
-  finalizes royalties and the data is settled anyway, so no action is
-  required. If the action was already used today, the dialog only offers Close.
+  unconsolidated data**. After a red confirmation dialog (not recommended for
+  daily use; at most once a day), it unmarks the open 65-day window plus one
+  overlap day so the next sync re-downloads that range's daily workbooks, daily
+  royalties, title estimates and monthly workbook rollup; existing rows stay
+  visible until refreshed. The dialog explains that currency fluctuations,
+  Amazon-side caching and similar edge cases can cause small differences from
+  the KDP dashboard, and that after 65 days Amazon finalizes royalties and the
+  data is settled anyway, so no action is required. The button is disabled once
+  the action has already been used today (and while a sync is running).
 - Book covers come from Amazon's image CDN by ASIN. They download during sync and
   are read from disk afterwards, so they work offline and never spend mobile data.
   Existing covers are checked against the CDN at most once every 24 hours (a
@@ -130,6 +131,9 @@ complete history.
   rather than waiting for the daily refresh. KDP's royalty JSON is live, while the
   Orders/KENP workbook is cached per identical report request range, so very
   quick successive syncs can briefly show newer royalties than the Log/KENP rows.
+  If some royalty requests fail while the rest of the sync succeeds, the Sync
+  page reports "Sync finished with warnings" and notes that the next sync will
+  retry the missing royalty data.
 
 ## Priorities
 
@@ -158,13 +162,33 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ### Release build
 
+Build both signed release artifacts from the same codebase and signing config
+(no flavors or functional difference between them):
+
 ```sh
 ./gradlew :app:assembleRelease
+./gradlew :app:bundleRelease
 ```
 
-The signed APK is at `app/build/outputs/apk/release/app-release.apk`
-(currently `0.0.8 (8)`); release artifacts are staged in the Nextcloud `Apps/`
-folder as `LogophiliaEmbers-<version>.apk`. Release signing reads `keystore.properties` from the
+- Signed APK: `app/build/outputs/apk/release/app-release.apk`
+- Signed AAB for Google Play: `app/build/outputs/bundle/release/app-release.aab`
+- Current version: `0.0.8 (8)`.
+
+The APK/AAB contain no project-owned native code. Compose transitively brings
+`androidx.graphics:graphics-path:1.1.0`, which supplies the already-stripped
+`libandroidx.graphics.path.so` for four ABIs. The Play Console may therefore
+show the advisory warning about native code without debug symbols; the upstream
+artifact has no `.symtab`/debug sections to upload, so `debugSymbolLevel` or a
+symbol file cannot remove it. It does not block submission. The libraries pass
+the 16 KB zipalign check (`zipalign -c -P 16 -v 4`).
+
+Stage both in the Nextcloud `Apps/` folder as
+`LogophiliaEmbers-<version>.apk` and `LogophiliaEmbers-<version>.aab`. Play
+requires the AAB for new apps and updates; `versionCode` must increase every
+release. Play App Signing may re-sign the installed Play app with Google's app
+signing key; if that certificate differs from the local release keystore,
+moving between the sideloaded APK and Play requires an uninstall and reinstall
+(local app data is lost). Release signing reads `keystore.properties` from the
 repository root. The actual keystore and password file live outside the repo,
 next to Hermes' (in `Documents/keystores/`):
 
@@ -173,7 +197,7 @@ next to Hermes' (in `Documents/keystores/`):
 
 `keystore.properties` is git-ignored and points at those files with an absolute
 path. Back up the keystore and password together. Without them the release
-build still assembles but is unsigned.
+builds still assemble but are unsigned.
 
 All user-facing copy lives in
 `app/src/main/res/values/strings.xml`; edit it there rather than in Kotlin.

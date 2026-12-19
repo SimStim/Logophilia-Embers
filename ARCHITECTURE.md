@@ -1233,11 +1233,15 @@ A single `KdpWorkbookParser` reads a `File`/`InputStream` and emits typed rows.
 6. Trim; treat `""`, `N/A`, `-` as null.
 7. Normalise ASINs; keep the raw title string.
 8. Detect grain once per workbook (see §2.7) and route rows to the day or month tables.
-9. Import is transactional per workbook. On any parse exception, roll back the whole file
-   so a corrupt download cannot half-update the database.
+9. Import is transactional per workbook and replaces the covered slice: a DAY
+   workbook deletes `activity_day`/`royalty_day` rows in the requested date range
+   before upserting, and a MONTH workbook deletes the covered
+   `activity_month`/`royalty_month`/`summary_month`/`summary_currency` slices
+   first. Rows removed by a corrected report therefore disappear instead of
+   lingering, and a process killed mid-import rolls the whole replacement back.
+   On any parse exception nothing is changed.
 
-Everything is idempotent: importing the same workbook twice changes nothing except
-`updatedAt`.
+Importing the same workbook twice changes nothing except `updatedAt`.
 
 ---
 
@@ -1384,7 +1388,9 @@ royalty session, daily first:
    snapshots (`title_marketplace_estimate_month`) for the Visual carousel's
    native per-title amounts, then fetches `chart/tooltip/titles` for the same
    month into `title_estimate_day`; the carousel rank sums those daily
-   `totalRoyalty` rows. The unfiltered `table/titles` and
+   `totalRoyalty` rows. Older months queued by manual data invalidation
+   (`estimate_month_state.settledAt IS NULL`) are included until their refresh
+   succeeds, covering month rollover. The unfiltered `table/titles` and
    `marketplaceHistogramV2` requests are not made.
 3. Settlement for 65+ old data keeps daily granularity: `planDailyRoyaltySettlement`
    fetches each old activity day one at a time into `marketplace_estimate_day`
@@ -1415,9 +1421,11 @@ looked complete.
 
 **Step D — ingest.**
 
-Each workbook is parsed and merged on `Dispatchers.IO`. Orders and KENP share a
-key and are combined into one `activity_day` row (absolute values, upsert), so
-re-syncing a window is idempotent.
+Each workbook is parsed and merged on `Dispatchers.IO` in one Room transaction
+that first deletes the covered day or month range. Orders and KENP share a key
+and are combined into one `activity_day` row (absolute values, upsert), so
+re-syncing a window replaces it atomically and removes rows that disappeared
+from the fresh report.
 
 A DAY workbook's `Summary` sheet is scoped to the requested range: its edge
 months are partial (e.g. 1–17 October). Only the MONTH report writes
@@ -1614,8 +1622,8 @@ choices; legacy stored names map forward (`HOME_DETAIL`/`HOME_VISUAL` to the
 Month views, removed `SYNC`/`SETTINGS` values to Month Detail).
 
 The **Sync** screen (connection state, sync now, disconnect, local-data summary,
-and the current-month invalidation card) is not a bottom-bar destination: the
-top-bar sync control only opens it; the Sync now button starts a run.
+and the unconsolidated-data invalidation card) is not a bottom-bar destination:
+the top-bar sync control only opens it; the Sync now button starts a run.
 
 About lives in a modal opened by tapping the wordmark/name in the top bar.
 Holding that wordmark/name for five seconds opens the hidden reset confirmation
@@ -2043,24 +2051,31 @@ summed across every stored day:
   There is no data-wipe action in Disconnect; the separate hidden Reset app action
   clears everything after confirmation.
 - Local-data summary: number of days and ASINs, with the stored date range.
-- The last card is **Current month data**, with an error-coloured **Invalidate
-  <month> data** button named for the current calendar month. It opens a
-  confirmation warning that the month will be downloaded again on the next sync,
-  that exchange-rate fluctuations, Amazon-side caching and other edge cases can
-  cause minor divergence from the KDP dashboard, and that after 65 days Amazon
-  finalizes royalty payments and the data is settled anyway. It notes the
-  action is not recommended for daily use and is limited to once a day.
-  Confirming calls `SyncScreenViewModel.invalidateCurrentMonth()`:
-  `EmbersRepository.invalidateMonth` clears the month's `finalizedAt` markers in
-  `log_day_state` and `royalty_day_state`, clears that month's
-  `estimate_month_state.settledAt` marker, and clears
-  `sync_state.lastMonthlySyncAt` so the next sync refreshes the month's workbook
-  rollup too; existing data rows stay in place until their replacements arrive.
-  The usage date is persisted as
-  `SettingsStore`'s `lastMonthInvalidationDate`. On the same calendar day,
-  `canInvalidateMonth` hides the confirm action and the dialog shows the same
-  explanation plus the once-a-day note, with only Close available. The button is
-  disabled while a sync is running, like Disconnect.
+- The last card is **Unconsolidated data**, with an error-coloured **Invalidate
+  unconsolidated data** button. It opens a confirmation warning that all
+  unconsolidated data (the open 65-day window plus one overlap day for timezone
+  differences) will be downloaded again on the next sync, that exchange-rate
+  fluctuations, Amazon-side caching and other edge cases can cause minor
+  divergence from the KDP dashboard, and that after 65 days Amazon finalizes
+  royalty payments and the data is settled anyway. It notes the action is not
+  recommended for daily use and is limited to once a day. Confirming calls
+  `SyncScreenViewModel.invalidateUnconsolidatedData()`:
+  `EmbersRepository.invalidateUnconsolidatedData(today)` clears `finalizedAt` and
+  `settledAt` in `log_day_state` and `royalty_day_state` for
+  `SettlementPolicy.invalidationStart(today)` (`settledThrough`, giving the open
+  65-day window plus one overlap day) through today, queues pending title-estimate
+  refreshes for every month touched, rewinds `sync_state.dailySettledThrough` to
+  the day before that range if needed, and clears `lastMonthlySyncAt` so the next
+  sync refreshes the monthly workbook over the affected month range too.
+  `planEstimates` includes the pending months so title estimates are refreshed
+  even if the month rolls over before the next sync; existing data rows stay in
+  place until replacements arrive. The usage date is persisted as
+  `SettingsStore`'s `lastInvalidationDate`. On the same calendar day the button
+  is disabled, and while a sync is running it is disabled like Disconnect.
+- If a royalty phase fails partially while the rest of the sync succeeds,
+  `SyncOutcome.Success` carries `royaltiesIncomplete = true` and the Sync screen
+  shows **Sync finished with warnings** instead of **Sync complete**, noting
+  that the next sync will retry the missing royalty data.
 
 ---
 
@@ -2205,7 +2220,7 @@ app/
     db/            Room entities, DAOs, database
     kdp/           KdpClient (OkHttp), workbook + royalties parsers, ReportArchive
     net/           ConnectivityManagerGate, NetworkStatus
-    settings/      SettingsStore (theme + default view + auto-sync + month-invalidation date, SharedPreferences)
+    settings/      SettingsStore (theme + default view + auto-sync + data-invalidation date, SharedPreferences)
     sync/          SyncEngine, SyncPlanner
     xlsx/          XlsxArchive, SheetTable
     EmbersRepository.kt, ReportIngestor.kt, MonthlyOverview.kt, DailyOverview.kt,
@@ -4039,6 +4054,44 @@ context does not have to rediscover them.
   `apksigner` verifies V2 with `CN=Embers Release, OU=Mobile, O=Logophilia,
   C=DE`.
 - Staged as `Apps/LogophiliaEmbers-0.0.8.apk` (3,801,077 bytes, sha256
-  `f236f679a54299c2b4a2f2093b8e6a1a6f5982b865ec79f458fd753daf589c07`). The
-  emulator was left running on Android 10 with the 0.0.8 debug build (debug
-  1-minute cooldown; database/data preserved).
+  `f236f679a54299c2b4a2f2093b8e6a1a6f5982b865ec79f458fd753daf589c07`), plus
+  `Apps/LogophiliaEmbers-0.0.8.aab` (4,664,115 bytes, sha256
+  `600e71cd27eddf84ea4103701292d8fe0dfa1e4d88aa1dea7d1f13d46767c8d0`) from
+  the same signed source/config for Google Play verification. The emulator was
+  left running on Android 10 with the 0.0.8 debug build (debug 1-minute
+  cooldown; database/data preserved).
+
+**Post-0.0.8 invalidation and robustness changes (2026-12-19)**
+
+- Changed the Sync-page invalidation action from the current calendar month to
+  the unconsolidated range: `SettlementPolicy.invalidationStart(today)` is the
+  settlement cutoff (`settledThrough`), giving the open 65-day window plus one
+  overlap day for timezone differences. `invalidateUnconsolidatedData` clears
+  `finalizedAt`/`settledAt` markers in both day-state tables for that range,
+  rewinds `dailySettledThrough` when needed, widens the monthly workbook refresh
+  to the affected months, and queues `estimate_month_state` pending rows so
+  `planEstimates` refreshes title estimates for every affected month (including
+  after month rollover). The button is disabled once used on the current day
+  and while syncing; settings now use `lastInvalidationDate` (same persisted
+  key). Added planner/policy unit tests for the range and pending months.
+- DAY and MONTH workbook ingestion now deletes the covered date/month range in
+  the same Room transaction before upserting, so vanished/corrected rows cannot
+  linger and a mid-write kill rolls back. Failure anywhere in a royalty phase
+  now returns `SyncOutcome.Success(royaltiesIncomplete = true)`, and the Sync
+  screen shows **Sync finished with warnings** with a retry note. A sync also
+  captures `today` once for all phases and the monthly refresh threshold is now
+  `>= 24h`.
+- Documented the Play Store AAB build strategy in README/AGENTS: signed
+  `assembleRelease` APK and `bundleRelease` AAB come from the same code/signing
+  config and both stage in `Apps/` (no functional flavors needed). Updated
+  TODO with the invalidation Room-test item, clarified that full archive rebuild
+  is not currently performed, and recorded the user's physical-device claim-hop
+  feedback. `AUDIT.md` stores the pre-fix audit snapshot unchanged.
+- Verified on the Android 10 emulator with the new debug build: the button is
+  disabled when today's usage date is set; with yesterday's date it opens the
+  new modal, and confirming clears Oct 15–Dec 19 markers (leaving older markers
+  intact), writes pending rows for Oct–Dec, sets `dailySettledThrough` to
+  Oct 14 and clears `lastMonthlySyncAt`; restored the pre-test database/settings
+  afterwards. Unit tests (206), `lintDebug`, `assembleDebug` pass. These
+  changes are in the 0.0.9 changelog section; version/build remain 0.0.8 and the
+  staged 0.0.8 artifacts are unchanged.

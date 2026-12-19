@@ -48,7 +48,10 @@ data class SyncProgress(
 )
 
 sealed interface SyncOutcome {
-    data class Success(val windows: Int) : SyncOutcome
+    data class Success(
+        val windows: Int,
+        val royaltiesIncomplete: Boolean = false,
+    ) : SyncOutcome
     data class TooSoon(val eligibleAt: Long) : SyncOutcome
     data object NotUnmetered : SyncOutcome
 }
@@ -236,17 +239,19 @@ class SyncEngine(
         try {
             // Days first: on a fresh account this finds the first sale and
             // fills the log newest-first, and the monthly seed can then use the
-            // discovered start instead of a hard-coded floor.
+            // discovered start instead of a hard-coded floor. Capture today
+            // once so a run crossing midnight still plans every phase against
+            // the same calendar date.
             val today = today()
-            val (walked, dayWindows) = walkDays(state)
+            val (walked, dayWindows) = walkDays(state, today)
             // A day is fetched once while it is current and once more when it
             // is old enough to be final. The first run after this feature
             // arrives settles the whole history, window by window.
             val (settled, settlementWindows) = settleDays(today, walked)
-            state = seedMonthlyIfNeeded(settled, startedAt)
+            state = seedMonthlyIfNeeded(settled, startedAt, today)
             // Monthly estimates feed Month; the one-day snapshots feed Day and
             // are backfilled newest-first. Both share one royalty session.
-            syncRoyalties(today)
+            val royaltiesComplete = syncRoyalties(today)
             val windows = dayWindows + settlementWindows
 
             // Sales Rank is auxiliary: a missing Author Central session, an
@@ -286,7 +291,10 @@ class SyncEngine(
             )
             stateDao.save(state)
 
-            return SyncOutcome.Success(windows)
+            return SyncOutcome.Success(
+                windows = windows,
+                royaltiesIncomplete = !royaltiesComplete,
+            )
         } catch (_: KdpException.NotUnmetered) {
             // The link turned metered mid-run. The cursor is already saved, so
             // the next unmetered sync resumes without redoing finished windows.
@@ -418,23 +426,33 @@ class SyncEngine(
     private fun looksLikeAsin(value: String): Boolean =
         value.length == 10 && value.all { it.isLetterOrDigit() }
 
-    private suspend fun seedMonthlyIfNeeded(state: SyncStateEntity, now: Long): SyncStateEntity {
-        val stale = state.lastMonthlySyncAt == null || now - state.lastMonthlySyncAt > DAY_MS
+    private suspend fun seedMonthlyIfNeeded(
+        state: SyncStateEntity,
+        now: Long,
+        today: LocalDate,
+    ): SyncStateEntity {
+        val stale = state.lastMonthlySyncAt == null || now - state.lastMonthlySyncAt >= DAY_MS
         if (state.monthlySeedDone && !stale) return state
 
         _progress.value = SyncProgress(SyncPhase.MONTHLY)
         currentCoroutineContext().ensureActive()
 
-        val today = today()
-
         if (state.monthlySeedDone) {
-            // Routine refresh: the previous month is the only one KDP can still
-            // revise, and one request covers it.
-            val start = today.withDayOfMonth(1).minusMonths(1)
+            // Routine refresh covers the previous month; an invalidation that
+            // queued older unconsolidated months widens the start so the whole
+            // affected month range is refreshed in the same request.
+            val routineStart = today.withDayOfMonth(1).minusMonths(1)
+            val earliestPending = repository.pendingEstimateMonths()
+                .mapNotNull { month -> runCatching { YearMonth.parse(month).atDay(1) }.getOrNull() }
+                .minOrNull()
+            val start = earliestPending?.let { minOf(routineStart, it) } ?: routineStart
             _progress.value = SyncProgress(SyncPhase.READING, start = start, end = today)
             val bytes = client.downloadMonth(start, today)
             archive?.writeOrder(Grain.MONTH, start, today, bytes)
-            repository.ingest(bytes.inputStream())
+            repository.ingest(
+                bytes.inputStream(),
+                replaceMonths = YearMonth.from(start)..YearMonth.from(today),
+            )
         } else {
             // First seed: cover exactly the history the backwards day walk
             // found, in 12-month chunks, so an old account never asks for a
@@ -453,7 +471,10 @@ class SyncEngine(
                 _progress.value = SyncProgress(SyncPhase.READING, start = chunkStart, end = chunkEnd)
                 val bytes = client.downloadMonth(chunkStart, chunkEnd)
                 archive?.writeOrder(Grain.MONTH, chunkStart, chunkEnd, bytes)
-                repository.ingest(bytes.inputStream())
+                repository.ingest(
+                    bytes.inputStream(),
+                    replaceMonths = YearMonth.from(chunkStart)..YearMonth.from(chunkEnd),
+                )
                 chunkEnd = chunkStart.minusDays(1)
             }
         }
@@ -493,16 +514,23 @@ class SyncEngine(
      * them. Each response is ingested before it is archived, so the archive
      * never claims a period is complete before the database commit.
      */
-    private suspend fun syncRoyalties(today: LocalDate) {
-        val archive = archive ?: return
+    private suspend fun syncRoyalties(today: LocalDate): Boolean {
+        val archive = archive ?: return true
         val active = repository.monthsWithActivity()
             .mapNotNull { month -> runCatching { YearMonth.parse(month) }.getOrNull() }
             .toSet()
-        if (active.isEmpty()) return
+        val pendingMonths = repository.pendingEstimateMonths()
+            .mapNotNull { month -> runCatching { YearMonth.parse(month) }.getOrNull() }
+            .toSet()
+        val inactivePending = pendingMonths - active
+        inactivePending.forEach { repository.clearPendingEstimateRefresh(it.toString()) }
+        val activePending = pendingMonths.intersect(active)
+        if (active.isEmpty()) return true
 
         val monthly = planEstimates(
             today = today,
             activeMonths = active,
+            pendingMonths = activePending,
         )
 
         val activityDates = repository.activityDays()
@@ -551,7 +579,8 @@ class SyncEngine(
             .toSet()
         val settlementMonths = active
             .filter { month ->
-                month.toString() !in settledMonths &&
+                month !in activePending &&
+                    month.toString() !in settledMonths &&
                     (month in monthsWithoutTitleDaily ||
                         (month in oldActivityMonths &&
                             SettlementPolicy.settleable(month, today)))
@@ -560,7 +589,7 @@ class SyncEngine(
         if (monthly.work.isEmpty() && daily.isEmpty() &&
             settlementDays.isEmpty() && settlementMonths.isEmpty()
         ) {
-            return
+            return true
         }
 
         currentCoroutineContext().ensureActive()
@@ -569,32 +598,52 @@ class SyncEngine(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            return
+            return false
         }
 
+        var complete = true
         if (daily.isNotEmpty()) {
-            syncDailyRoyalties(daily, today, session, archive, SyncPhase.DAILY_ROYALTIES)
+            complete = syncDailyRoyalties(
+                daily,
+                today,
+                session,
+                archive,
+                SyncPhase.DAILY_ROYALTIES,
+            ) && complete
         }
-        if (monthly.work.isNotEmpty()) syncMonthlyTitles(monthly, session, archive)
+        if (monthly.work.isNotEmpty()) {
+            complete = syncMonthlyTitles(
+                monthly,
+                activePending,
+                today,
+                session,
+                archive,
+            ) && complete
+        }
         if (settlementDays.isNotEmpty()) {
-            syncDailyRoyalties(
+            complete = syncDailyRoyalties(
                 settlementDays,
                 today,
                 session,
                 archive,
                 SyncPhase.SETTLEMENT,
-            )
+            ) && complete
         }
         if (settlementMonths.isNotEmpty()) {
-            syncSettledTitleMonths(settlementMonths, today, session, archive)
+            complete = syncSettledTitleMonths(settlementMonths, today, session, archive) &&
+                complete
         }
+        return complete
     }
 
     private suspend fun syncMonthlyTitles(
         plan: EstimatePlan,
+        pendingMonths: Set<YearMonth>,
+        today: LocalDate,
         session: RoyaltySession,
         archive: ReportArchive,
-    ) {
+    ): Boolean {
+        var allComplete = true
         for ((index, job) in plan.work.withIndex()) {
             currentCoroutineContext().ensureActive()
             val month = job.month
@@ -604,6 +653,7 @@ class SyncEngine(
                 step = index + 1,
                 steps = plan.work.size,
             )
+            var jobComplete = true
 
             if (job.titleMarketplaces) {
                 val marketplaces = repository.marketplaceNamesForMonth(monthName)
@@ -615,23 +665,28 @@ class SyncEngine(
                             marketplace = marketplace,
                             session = session,
                         )
-                        repository.ingestTitleMarketplaceEstimate(
+                        val report = repository.ingestTitleMarketplaceEstimate(
                             month = monthName,
                             marketplace = marketplace,
                             body = body,
                             fallbackCurrency = session.baseCurrency,
                         )
+                        if (report.currency.isBlank()) {
+                            jobComplete = false
+                            continue
+                        }
                         archive.writeTitleMarketplaceEstimate(
                             month = monthName,
                             marketplace = marketplace,
                             body = body,
                         )
                     } catch (_: KdpException.SessionExpired) {
-                        return
+                        return false
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
                         // Keep the other storefronts; the next sync retries this one.
+                        jobComplete = false
                     }
                 }
                 try {
@@ -641,18 +696,26 @@ class SyncEngine(
                         body = body,
                         fallbackCurrency = session.baseCurrency,
                     )
-                    if (report.currency.isNotBlank()) {
+                    if (report.currency.isBlank()) {
+                        jobComplete = false
+                    } else {
                         archive.writeTitleDayEstimate(monthName, body)
                     }
                 } catch (_: KdpException.SessionExpired) {
-                    return
+                    return false
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
                     // Keep the other monthly work; the next sync retries this one.
+                    jobComplete = false
                 }
             }
+            if (jobComplete && month in pendingMonths) {
+                repository.markEstimateRefreshDone(monthName, clock.millis(), today)
+            }
+            allComplete = allComplete && jobComplete
         }
+        return allComplete
     }
 
     /**
@@ -666,7 +729,8 @@ class SyncEngine(
         today: LocalDate,
         session: RoyaltySession,
         archive: ReportArchive,
-    ) {
+    ): Boolean {
+        var complete = true
         for ((index, month) in months.withIndex()) {
             currentCoroutineContext().ensureActive()
             _progress.value = SyncProgress(
@@ -684,20 +748,24 @@ class SyncEngine(
                     body = body,
                     fallbackCurrency = session.baseCurrency,
                 )
-                if (report.currency.isNotBlank()) {
+                if (report.currency.isBlank()) {
+                    complete = false
+                } else {
                     archive.writeTitleDayEstimate(monthName, body)
                     if (SettlementPolicy.settleable(month, today)) {
                         repository.markEstimateSettled(monthName, clock.millis())
                     }
                 }
             } catch (_: KdpException.SessionExpired) {
-                return
+                return false
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 // Keep the other months; the next sync retries this one.
+                complete = false
             }
         }
+        return complete
     }
 
     /**
@@ -711,8 +779,9 @@ class SyncEngine(
         session: RoyaltySession,
         archive: ReportArchive,
         phase: SyncPhase,
-    ) {
+    ): Boolean {
         val settleThrough = SettlementPolicy.settledThrough(today)
+        var complete = true
         for ((index, date) in days.withIndex()) {
             currentCoroutineContext().ensureActive()
             _progress.value = SyncProgress(
@@ -729,7 +798,10 @@ class SyncEngine(
                     body = body,
                     fallbackCurrency = session.baseCurrency,
                 )
-                if (report.currency.isBlank()) continue
+                if (report.currency.isBlank()) {
+                    complete = false
+                    continue
+                }
                 archive.writeMarketplaceDay(date.toString(), body)
                 repository.markRoyaltyDayFetched(
                     date = date,
@@ -738,17 +810,21 @@ class SyncEngine(
                     settled = !date.isAfter(settleThrough),
                 )
             } catch (_: KdpException.SessionExpired) {
-                return
+                return false
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 // Keep the other days; the next sync retries this one.
+                complete = false
             }
         }
+        return complete
     }
 
-    private suspend fun walkDays(initial: SyncStateEntity): Pair<SyncStateEntity, Int> {
-        val today = today()
+    private suspend fun walkDays(
+        initial: SyncStateEntity,
+        today: LocalDate,
+    ): Pair<SyncStateEntity, Int> {
         if (initial.backfillComplete) return walkForward(initial, today)
 
         val (state, windows) = walkBackward(initial, today)
@@ -770,7 +846,10 @@ class SyncEngine(
         return state to windows
     }
 
-    private suspend fun walkForward(initial: SyncStateEntity, today: LocalDate): Pair<SyncStateEntity, Int> {
+    private suspend fun walkForward(
+        initial: SyncStateEntity,
+        today: LocalDate,
+    ): Pair<SyncStateEntity, Int> {
         var state = initial
         val states = repository.logDayStates()
         val finalized = states
@@ -813,7 +892,10 @@ class SyncEngine(
                 start = start,
                 end = end,
             )
-            repository.ingest(bytes.inputStream())
+            repository.ingest(
+                bytes.inputStream(),
+                replaceDays = start..end,
+            )
             markLogDaysFetched(start, end, today, clock.millis())
 
             state = state.copy(
@@ -833,7 +915,10 @@ class SyncEngine(
      * window is older than the account's first sale, so it is the end of
      * history; [SyncPlanner.EARLIEST] is only a safety stop.
      */
-    private suspend fun walkBackward(initial: SyncStateEntity, today: LocalDate): Pair<SyncStateEntity, Int> {
+    private suspend fun walkBackward(
+        initial: SyncStateEntity,
+        today: LocalDate,
+    ): Pair<SyncStateEntity, Int> {
         var state = initial
         var end = state.backfillNext?.let(LocalDate::parse) ?: today
         var windows = 0
@@ -859,7 +944,10 @@ class SyncEngine(
                 start = start,
                 end = end,
             )
-            val report = repository.ingest(bytes.inputStream())
+            val report = repository.ingest(
+                bytes.inputStream(),
+                replaceDays = start..end,
+            )
 
             if (!report.hasActivity) {
                 // Nothing in this whole window: it predates the first sale.
@@ -940,7 +1028,10 @@ class SyncEngine(
                 start = start,
                 end = end,
             )
-            repository.ingest(bytes.inputStream())
+            repository.ingest(
+                bytes.inputStream(),
+                replaceDays = start..end,
+            )
             markLogDaysFetched(start, end, today, clock.millis())
 
             state = state.copy(dailySettledThrough = end.toString())

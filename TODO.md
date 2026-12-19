@@ -4,10 +4,11 @@
 
 - [ ] **Multi-locale KDP endpoints.** The report POST and the login URL are
   hard-coded to `en_US` / `kdpreports.amazon.com`
-  (`KdpClient.ENDPOINT`, `LoginScreen.REPORTS_URL`). This only works for the
-  US KDP reports site. Supporting other Amazon marketplaces needs a discovered
-  locale/host mapping and a fallback to `en_US`; do not guess a locale from the
-  device.
+  (`KdpClient.ENDPOINT`, `LoginScreen.REPORTS_URL`). This was deliberate for the
+  initial US-targeted release because the project started as a personal app;
+  revisit if Play Store adoption warrants it. Supporting other Amazon
+  marketplaces needs a discovered locale/host mapping and a fallback to `en_US`;
+  do not guess a locale from the device.
 
 - [ ] **Revisit non-KDP / empty-account detection if Amazon exposes a reliable
   signal.** KDP shares the Amazon login, and a valid Amazon shopping account can
@@ -17,11 +18,12 @@
   connected-but-empty state instead. An HTTP 401/403 from the report endpoint is
   treated as an unambiguous refusal (`KdpException.NotAuthorized`).
 
-- [ ] **Full archive rebuild.** Estimate, marketplace and daily-marketplace JSON
-  are replayed automatically when the database is missing a month or day, but the
-  archived order workbooks are not yet re-ingested. Add a rebuild path that
-  replays `files/kdp/orders/*` in range order when the activity tables are empty,
-  then re-runs the estimate import.
+- [ ] **Full archive rebuild (not currently performed by the app).** The app
+  never wipes and rebuilds its database; on startup it only replays archived
+  estimate, marketplace and daily-marketplace JSON for months/days missing from
+  the database. Archived order workbooks are kept verbatim but are not yet
+  re-ingested. A future rebuild path could replay `files/kdp/orders/*` in range
+  order when the activity tables are empty, then re-run the estimate import.
 
 - [ ] **User-agent alignment experiment (login).** The `WebView` sends Android's
   UA and OkHttp sends desktop Chrome. The mismatch has worked live, so it is not
@@ -30,7 +32,7 @@
   login plus a 24-hour persistence test. Roll back if the login layout, the
   redirect chain or the session lifetime regresses. See `LOGIN.md` §19.3.
 
-- [ ] **KDP claim hop (`/ax/claim`).** Observed on the emulator 2026-12-16/17:
+- [x] **KDP claim hop (`/ax/claim`).** Observed on the emulator 2026-12-16/17:
   the 0.0.4 exact-`www.amazon.com`-header attempt failed (sending it to
   `/ap/signin` produced a 200 sign-in page; `/ax/claim` returned 200 HTML with
   or without it, so the POST retry could not complete it) and was reverted.
@@ -38,10 +40,18 @@
   `/ax/claim` and automatically refreshes the session once through the existing
   WebView jar inside the manual sync, then resumes. Live-verified on the
   Android 10 emulator at 00:24 (claim hop -> WebView refresh -> capture
-  validation ok -> sync complete without Reconnect). Pending: physical-device
-  confirmation over an overnight gap and a full-cycle debug capture on
-  `medium_phone_29`. Evidence is recorded under "Recorded findings" below; do
-  not re-derive it.
+  validation ok -> sync complete without Reconnect). User physical-device
+  observation over the following days: one brief WebView appearance on the first
+  day after implementation, none since, and no KDP Reconnect screen appeared
+  once. Evidence is recorded under "Recorded findings" below; do not re-derive
+  it.
+
+- [ ] **Automated Room test for data invalidation.** Add repository/instrumented
+  coverage for `invalidateUnconsolidatedData` + the next-sync planners: marker
+  clearing over the 65+1-day range, settlement-watermark rewind, pending
+  title-estimate refresh, and stale-row replacement. Not needed immediately;
+  the once-a-day predicate is covered by unit tests and the SQL/markers were
+  manually verified on the emulator.
 
 - [ ] **Low priority: daily native per-title royalty storage.** The daily
   converted per-title data from `chart/tooltip/titles` is already stored in
@@ -129,8 +139,9 @@ visible; capture, probe validation and the resumed sync complete automatically.
 A real sign-in page, timeout or validation failure shows the normal login UI; a
 cancel or a surviving claim falls back to Reconnect. Live-verified on the
 Android 10 emulator (real claim hop at 00:24; forced hidden-WebView path at
-00:31 -> Sync screen stayed visible -> sync complete). Physical-device overnight
-test still pending.
+00:31 -> Sync screen stayed visible -> sync complete). Physical-device
+observation: one brief WebView appearance on the first day after implementation,
+none since, and no KDP Reconnect screen since.
 
 ### Settlement window size
 

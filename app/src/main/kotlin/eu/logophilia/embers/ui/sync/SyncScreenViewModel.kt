@@ -7,9 +7,8 @@ import eu.logophilia.embers.data.EmbersRepository
 import eu.logophilia.embers.data.LibrarySummary
 import eu.logophilia.embers.data.auth.CookieStore
 import eu.logophilia.embers.data.settings.SettingsStore
-import eu.logophilia.embers.data.settings.canInvalidateMonth
+import eu.logophilia.embers.data.settings.canInvalidateData
 import java.time.LocalDate
-import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
@@ -28,7 +27,7 @@ data class SyncScreenState(
     val titles: Int = 0,
     val oldestDay: String? = null,
     val newestDay: String? = null,
-    val lastMonthInvalidationDate: LocalDate? = null,
+    val lastInvalidationDate: LocalDate? = null,
 ) {
     val hasData: Boolean get() = days > 0
 }
@@ -50,7 +49,7 @@ class SyncScreenViewModel(
                 titles = library.titles,
                 oldestDay = library.oldestDay?.let(::formatDay),
                 newestDay = library.newestDay?.let(::formatDay),
-                lastMonthInvalidationDate = settings.lastMonthInvalidationDate,
+                lastInvalidationDate = settings.lastInvalidationDate,
             )
         }.stateIn(
             scope = viewModelScope,
@@ -64,16 +63,16 @@ class SyncScreenViewModel(
         }
     }
 
-    /** Unmarks the current month's data and records the once-a-day usage date. */
-    fun invalidateCurrentMonth() {
+    /** Unmarks unconsolidated data and records the once-a-day usage date. */
+    fun invalidateUnconsolidatedData() {
         if (invalidating) return
         val today = LocalDate.now()
-        if (!canInvalidateMonth(state.value.lastMonthInvalidationDate, today)) return
+        if (!canInvalidateData(settingsStore.settings.value.lastInvalidationDate, today)) return
         invalidating = true
         viewModelScope.launch {
             try {
-                repository.invalidateMonth(YearMonth.from(today))
-                settingsStore.markMonthInvalidated(today)
+                repository.invalidateUnconsolidatedData(today)
+                settingsStore.markDataInvalidated(today)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

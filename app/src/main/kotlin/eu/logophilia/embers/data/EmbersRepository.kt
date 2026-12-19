@@ -13,6 +13,7 @@ import eu.logophilia.embers.data.kdp.ParsedMarketplaceEstimateReport
 import eu.logophilia.embers.data.kdp.ParsedReport
 import eu.logophilia.embers.data.kdp.ParsedTitleDailyEstimateReport
 import eu.logophilia.embers.data.kdp.ParsedTitleMarketplaceEstimateReport
+import eu.logophilia.embers.data.sync.SettlementPolicy
 import java.io.InputStream
 import java.time.LocalDate
 import java.time.YearMonth
@@ -121,7 +122,15 @@ class EmbersRepository(val database: EmbersDatabase) {
         titles = database.titleDao().count(),
     )
 
-    suspend fun ingest(input: InputStream): ParsedReport = ingestor.ingest(input)
+    suspend fun ingest(
+        input: InputStream,
+        replaceDays: ClosedRange<LocalDate>? = null,
+        replaceMonths: ClosedRange<YearMonth>? = null,
+    ): ParsedReport = ingestor.ingest(
+        input = input,
+        replaceDays = replaceDays,
+        replaceMonths = replaceMonths,
+    )
 
     suspend fun ingestEstimate(
         month: String,
@@ -203,28 +212,62 @@ class EmbersRepository(val database: EmbersDatabase) {
     suspend fun markEstimateSettled(month: String, at: Long) =
         database.estimateMonthStateDao().save(EstimateMonthStateEntity(month, at))
 
+    /** Months explicitly queued for a title-estimate refresh by invalidation. */
+    suspend fun pendingEstimateMonths(): Set<String> =
+        database.estimateMonthStateDao().pendingMonths().toSet()
+
+    suspend fun markEstimateRefreshDone(month: String, at: Long, today: LocalDate) {
+        if (SettlementPolicy.settleable(YearMonth.parse(month), today)) {
+            markEstimateSettled(month, at)
+        } else {
+            database.estimateMonthStateDao().deleteMonth(month)
+        }
+    }
+
+    suspend fun clearPendingEstimateRefresh(month: String) =
+        database.estimateMonthStateDao().deleteMonth(month)
+
     /** Storefronts with stored daily or monthly rows for this month, including zero rows. */
     suspend fun marketplaceNamesForMonth(month: String): List<String> =
         database.marketplaceEstimateDao().rowsForMonth(month).map { it.marketplace }
 
     /**
-     * Clears the consolidation markers for every stored day in [month] and
-     * makes the next sync refresh the month's workbook rollup too. Existing
-     * rows stay until their replacements arrive, so views keep showing data
-     * while the next sync refetches the month.
+     * Unmarks all daily data in the unconsolidated window (the settlement cutoff
+     * plus one overlap day through [today]) and queues an explicit refresh of
+     * the title estimates for every month in that range. Existing rows stay
+     * until their replacements arrive, so views keep showing data while the
+     * next sync refetches the range.
      */
-    suspend fun invalidateMonth(month: YearMonth) {
-        val key = month.toString()
+    suspend fun invalidateUnconsolidatedData(today: LocalDate) {
+        val start = SettlementPolicy.invalidationStart(today)
+        val startKey = start.toString()
+        val endKey = today.toString()
         database.withTransaction {
-            database.logDayStateDao().clearFinalizedForMonth(key)
-            database.royaltyDayStateDao().clearFinalizedForMonth(key)
-            // This is only the 65-day settled marker; current-month title
-            // estimates refresh every sync anyway, so clearing it is defensive.
-            database.estimateMonthStateDao().clearSettledForMonth(key)
+            database.logDayStateDao().clearMarkersBetween(startKey, endKey)
+            database.royaltyDayStateDao().clearMarkersBetween(startKey, endKey)
+            var month = YearMonth.from(start)
+            val lastMonth = YearMonth.from(today)
+            while (!month.isAfter(lastMonth)) {
+                database.estimateMonthStateDao().save(
+                    EstimateMonthStateEntity(month.toString(), settledAt = null),
+                )
+                month = month.plusMonths(1)
+            }
             database.syncStateDao().get()?.let { state ->
-                if (state.lastMonthlySyncAt != null) {
-                    database.syncStateDao().save(state.copy(lastMonthlySyncAt = null))
+                val watermarkFloor = start.minusDays(1)
+                val watermark = state.dailySettledThrough
+                    ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                val adjustedWatermark = if (watermark != null && watermark.isAfter(watermarkFloor)) {
+                    watermarkFloor.toString()
+                } else {
+                    state.dailySettledThrough
                 }
+                database.syncStateDao().save(
+                    state.copy(
+                        dailySettledThrough = adjustedWatermark,
+                        lastMonthlySyncAt = null,
+                    ),
+                )
             }
         }
     }

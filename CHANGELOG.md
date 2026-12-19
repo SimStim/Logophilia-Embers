@@ -6,6 +6,37 @@ The changelog starts after **0.0.5**, the first version considered reliable and
 useful. Once a release has been cut, later changes belong in a new version
 section, never mixed into an existing release section.
 
+## 0.0.9 — 2026-12-19
+
+### Changed
+
+- **Unconsolidated data invalidation:** the Sync page's danger action no longer
+  targets only the current calendar month. It now unmarks every daily marker
+  from the settlement cutoff (`SETTLE_AFTER_DAYS` = 65 days, plus one overlap
+  day for timezone differences) through today, rewinds the daily settlement
+  watermark if needed, queues title-estimate refreshes for all affected months,
+  and widens the monthly workbook refresh across the affected month range. This
+  removes the month-rollover gap. The button is disabled once the action has
+  been used today (and while syncing), so the once-a-day limit is visible in the
+  UI.
+- **Workbook range replacement:** DAY and MONTH workbooks now delete the covered
+  date/month slice before upserting, inside the same Room transaction. Rows
+  removed by a corrected KDP report no longer linger, and an interrupted write
+  rolls back atomically.
+- **Partial royalty warning:** if any royalty request fails while the rest of
+  the sync succeeds, the Sync page reports **Sync finished with warnings**
+  instead of **Sync complete**, explaining that the next sync will retry the
+  missing royalty data.
+- **Release packaging for Play Store:** signed release APK and AAB are produced
+  from the same code and signing config (`assembleRelease` and `bundleRelease`)
+  and both are documented for staging in `Apps/`; no functional flavor split is
+  needed.
+
+### Fixed
+
+- The monthly workbook refresh threshold now uses `>= 24h` rather than strict
+  `> 24h`, and one sync run captures today's date once for all phases.
+
 ## 0.0.8 — 2026-12-19
 
 ### Added

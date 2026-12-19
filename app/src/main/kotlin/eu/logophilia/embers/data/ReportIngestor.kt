@@ -26,6 +26,8 @@ import eu.logophilia.embers.data.kdp.RoyaltyEstimateParser
 import eu.logophilia.embers.data.kdp.TitleDailyEstimateParser
 import eu.logophilia.embers.data.kdp.TitleMarketplaceEstimateParser
 import java.io.InputStream
+import java.time.LocalDate
+import java.time.YearMonth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -252,12 +254,44 @@ class ReportIngestor(
         report
     }
 
-    suspend fun ingest(input: InputStream, grainHint: Grain? = null): ParsedReport =
-        withContext(Dispatchers.IO) {
-            val report = parser.parse(input, grainHint)
+    /**
+     * Parses one workbook and replaces the covered slice in the same Room
+     * transaction. Supplying [replaceDays] for a DAY workbook or
+     * [replaceMonths] for a MONTH workbook removes rows absent from the fresh
+     * report before upserting, so corrected/vanished rows cannot linger; a
+     * process killed mid-write rolls the whole replacement back.
+     */
+    suspend fun ingest(
+        input: InputStream,
+        grainHint: Grain? = null,
+        replaceDays: ClosedRange<LocalDate>? = null,
+        replaceMonths: ClosedRange<YearMonth>? = null,
+    ): ParsedReport = withContext(Dispatchers.IO) {
+        val report = parser.parse(input, grainHint)
+        val needsReplace = (report.grain == Grain.DAY && replaceDays != null) ||
+            (report.grain == Grain.MONTH && replaceMonths != null)
+        if (needsReplace) {
+            db.withTransaction {
+                if (report.grain == Grain.DAY && replaceDays != null) {
+                    val start = replaceDays.start.toString()
+                    val end = replaceDays.endInclusive.toString()
+                    db.activityDao().deleteDaysBetween(start, end)
+                    db.royaltyDao().deleteDaysBetween(start, end)
+                } else if (report.grain == Grain.MONTH && replaceMonths != null) {
+                    val start = replaceMonths.start.toString()
+                    val end = replaceMonths.endInclusive.toString()
+                    db.activityDao().deleteMonthsBetween(start, end)
+                    db.royaltyDao().deleteMonthsBetween(start, end)
+                    db.summaryDao().deleteMonthsBetween(start, end)
+                    db.summaryDao().deleteCurrenciesBetween(start, end)
+                }
+                ingest(report)
+            }
+        } else {
             ingest(report)
-            report
         }
+        report
+    }
 
     suspend fun ingest(report: ParsedReport) {
         val now = System.currentTimeMillis()

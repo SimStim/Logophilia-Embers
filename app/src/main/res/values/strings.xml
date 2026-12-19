@@ -142,10 +142,10 @@
     <string name="sync_disconnect_detail">The saved Amazon sign-in is deleted from this device. Your sales data stays. Reconnecting may need your password and a new verification code.</string>
     <string name="sync_unmetered_only">Sync only available over unmetered connections.</string>
 
-    <string name="sync_invalidate_section">Current month data</string>
-    <string name="sync_invalidate_month">Invalidate %1$s data</string>
-    <string name="sync_invalidate_title">Invalidate %1$s data?</string>
-    <string name="sync_invalidate_detail">All data for %1$s will be downloaded again with the next sync. This can help when currency fluctuations, Amazon-side caching or other edge cases leave a small difference from the KDP dashboard. After 65 days Amazon finalizes royalty payments and the data is consolidated anyway, so no action is required. Not recommended for daily use; this option can only be used once a day.</string>
+    <string name="sync_invalidate_section">Unconsolidated data</string>
+    <string name="sync_invalidate_data">Invalidate unconsolidated data</string>
+    <string name="sync_invalidate_title">Invalidate unconsolidated data?</string>
+    <string name="sync_invalidate_detail">All data not fully consolidated by Amazon will be downloaded again with the next sync. This can help when currency fluctuations, Amazon-side caching or other edge cases leave a small difference from the KDP dashboard. Embers settles consolidated KDP data anyway after two months, so no action is really required. This option can only be used once a day and is not recommended for daily use.</string>
     <string name="sync_invalidate_used_today">It has already been used today, so it is not available again until tomorrow.</string>
     <string name="sync_invalidate_confirm">Invalidate data</string>
 
@@ -195,6 +195,9 @@
 
     <string name="sync_complete">Sync complete</string>
     <string name="sync_complete_detail">Your local data is complete and up to date.</string>
+    <string name="sync_partial_title">Sync finished with warnings</string>
+    <string name="sync_partial_detail">Your orders and KENP data are up to date, but some royalty data could not be fetched.</string>
+    <string name="sync_partial_note">Nothing is lost. The next sync will retry the missing royalty data.</string>
     <string name="sync_available_in">Next sync available in %1$s</string>
     <string name="sync_last">Last sync %1$s</string>
     <string name="sync_never">Not synced yet</string>

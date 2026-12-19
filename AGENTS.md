@@ -63,6 +63,10 @@ JAVA_HOME=/home/Ed/Android/studio/jbr ./gradlew :app:testDebugUnitTest
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
+Release artifacts are built from the same code and signing config:
+`:app:assembleRelease` produces the APK and `:app:bundleRelease` the Play AAB;
+stage both in the Nextcloud `Apps/` folder (see `README.md`).
+
 Use `adb -s emulator-5554 ...` when more than one device is attached. After a
 behaviour change, verify on the emulator when the change is visible, and say
 what was and was not checked.

@@ -370,7 +370,7 @@ fun EmbersApp(
                             onConnect = { showLogin = true },
                             onSync = syncViewModel::sync,
                             onSignOut = syncViewModel::signOut,
-                            onInvalidateMonth = syncScreenViewModel::invalidateCurrentMonth,
+                            onInvalidateData = syncScreenViewModel::invalidateUnconsolidatedData,
                         )
 
                         EmbersSection.Settings -> SettingsScreen(

@@ -77,12 +77,12 @@ data class AppSettings(
     val everOrder: List<EverCard> = EverCard.entries.toList(),
     /** When true, a foreground app start/resume may start a sync if allowed. */
     val autoSyncOnStart: Boolean = false,
-    /** Local date on which the month invalidation action was last used. */
-    val lastMonthInvalidationDate: LocalDate? = null,
+    /** Local date on which the data invalidation action was last used. */
+    val lastInvalidationDate: LocalDate? = null,
 )
 
-/** The month-invalidation action is available at most once per calendar day. */
-internal fun canInvalidateMonth(lastInvalidated: LocalDate?, today: LocalDate): Boolean =
+/** The data-invalidation action is available at most once per calendar day. */
+internal fun canInvalidateData(lastInvalidated: LocalDate?, today: LocalDate): Boolean =
     lastInvalidated != today
 
 /**
@@ -117,8 +117,8 @@ class SettingsStore(context: Context) {
         update { it.copy(autoSyncOnStart = enabled) }
     }
 
-    fun markMonthInvalidated(date: LocalDate) {
-        update { it.copy(lastMonthInvalidationDate = date) }
+    fun markDataInvalidated(date: LocalDate) {
+        update { it.copy(lastInvalidationDate = date) }
     }
 
     /** Restores the first-install settings and removes the stored preferences. */
@@ -137,7 +137,7 @@ class SettingsStore(context: Context) {
             .putString(KEY_VISUAL_ORDER, next.visualOrder.joinToString(",") { it.name })
             .putString(KEY_EVER_ORDER, next.everOrder.joinToString(",") { it.name })
             .putBoolean(KEY_AUTO_SYNC_ON_START, next.autoSyncOnStart)
-            .putString(KEY_LAST_MONTH_INVALIDATION, next.lastMonthInvalidationDate?.toString())
+            .putString(KEY_LAST_INVALIDATION, next.lastInvalidationDate?.toString())
             .apply()
     }
 
@@ -157,7 +157,7 @@ class SettingsStore(context: Context) {
             ?.let(::normaliseEverOrder)
             ?: EverCard.entries.toList(),
         autoSyncOnStart = prefs.getBoolean(KEY_AUTO_SYNC_ON_START, false),
-        lastMonthInvalidationDate = prefs.getString(KEY_LAST_MONTH_INVALIDATION, null)
+        lastInvalidationDate = prefs.getString(KEY_LAST_INVALIDATION, null)
             ?.let { stored -> runCatching { LocalDate.parse(stored) }.getOrNull() },
     )
 
@@ -168,6 +168,7 @@ class SettingsStore(context: Context) {
         const val KEY_VISUAL_ORDER = "visual_order"
         const val KEY_EVER_ORDER = "ever_order"
         const val KEY_AUTO_SYNC_ON_START = "auto_sync_on_start"
-        const val KEY_LAST_MONTH_INVALIDATION = "last_month_invalidation_date"
+        // Keep the stored key name so an existing same-day usage date survives.
+        const val KEY_LAST_INVALIDATION = "last_month_invalidation_date"
     }
 }
