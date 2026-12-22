@@ -92,8 +92,9 @@ complete history.
   the full window over the dimmed page; another tap closes it.
 - The sync also reads Author Central's historical Sales Rank for every ASIN in the
   local catalogue, storing both the best paid and best free ranks. New ASINs ask
-  for the full history once; later checks refresh a rolling 65-day window, and
-  the actual rank fetch runs at most once every 24 hours. A full reset clears the
+  for the full history once; later checks refresh a rolling 65-day window, widened
+  back to the last successful check (with one day of overlap) after a longer gap,
+  and the actual rank fetch runs at most once every 24 hours. A full reset clears the
   local database, so the next sync performs the full-history pass again. The Log view
   appends the best paid rank to the date's title as `#…` and tapping it shows the
   day that rank was reached; when Author Central has no paid history for that
@@ -127,13 +128,17 @@ complete history.
   ranking sums the current month's daily `chart/tooltip/titles` values per title.
   Data older than the 65-day cutoff is settled with daily granularity: old days
   are fetched one at a time into the daily marketplace table, and old months get
-  their daily per-title histogram. A failed request is retried by the next sync
-  rather than waiting for the daily refresh. KDP's royalty JSON is live, while the
+  their daily per-title histogram. Older active months that never completed a
+  monthly title-estimate fetch are caught up after the old daily settlement,
+  so a long gap recovers the missing monthly native snapshots as well.
+  A failed request is retried by the next sync rather than waiting for the daily refresh. KDP's royalty JSON is live, while the
   Orders/KENP workbook is cached per identical report request range, so very
   quick successive syncs can briefly show newer royalties than the Log/KENP rows.
-  If some royalty requests fail while the rest of the sync succeeds, the Sync
-  page reports "Sync finished with warnings" and notes that the next sync will
-  retry the missing royalty data.
+  If an optional category fails while the rest of the sync succeeds, the Sync
+  page still shows a calm "Sync complete" message, names the categories that
+  could not be updated (daily royalties, monthly title estimates, sales ranks or
+  book covers), and notes that they will be attempted again automatically with
+  the next sync.
 
 ## Priorities
 

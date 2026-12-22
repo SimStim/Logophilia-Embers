@@ -17,6 +17,30 @@ class SalesRankPolicyTest {
     }
 
     @Test
+    fun `a recent check keeps the normal sixty five day window`() {
+        assertEquals(
+            LocalDate.of(2026, 10, 13),
+            SalesRankPolicy.refreshStart(LocalDate.of(2026, 12, 16), today),
+        )
+    }
+
+    @Test
+    fun `an old check widens the window with one day of overlap`() {
+        assertEquals(
+            LocalDate.of(2026, 7, 15),
+            SalesRankPolicy.refreshStart(LocalDate.of(2026, 7, 16), today),
+        )
+    }
+
+    @Test
+    fun `a missing previous check keeps the normal window`() {
+        assertEquals(
+            LocalDate.of(2026, 10, 13),
+            SalesRankPolicy.refreshStart(null, today),
+        )
+    }
+
+    @Test
     fun `a rank check is due when no check timestamp exists`() {
         assertTrue(SalesRankPolicy.isCheckDue(lastCheckAt = null, now = 1_000L))
     }

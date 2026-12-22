@@ -69,6 +69,70 @@ class EstimatePlannerTest {
         )
     }
 
+    @Test
+    fun `a missed older active month catches up both title estimate families`() {
+        val older = YearMonth.of(2026, 9)
+        val plan = planTitleEstimateCatchUp(
+            activeMonths = setOf(current, older),
+            currentMonth = current,
+            dailyCompleteMonths = emptySet(),
+            marketplaceCompleteMonths = emptySet(),
+        )
+
+        assertEquals(
+            listOf(EstimateWork(month = older, titleMarketplaces = true, titleDaily = true)),
+            plan.work,
+        )
+    }
+
+    @Test
+    fun `only the missing title estimate family is requested`() {
+        val older = YearMonth.of(2026, 9)
+        val plan = planTitleEstimateCatchUp(
+            activeMonths = setOf(current, older),
+            currentMonth = current,
+            dailyCompleteMonths = setOf(older),
+            marketplaceCompleteMonths = emptySet(),
+        )
+
+        assertEquals(
+            listOf(EstimateWork(month = older, titleMarketplaces = true, titleDaily = false)),
+            plan.work,
+        )
+    }
+
+    @Test
+    fun `complete older months are not requested again`() {
+        val older = YearMonth.of(2026, 9)
+        val plan = planTitleEstimateCatchUp(
+            activeMonths = setOf(current, older),
+            currentMonth = current,
+            dailyCompleteMonths = setOf(older),
+            marketplaceCompleteMonths = setOf(older),
+        )
+
+        assertTrue(plan.work.isEmpty())
+    }
+
+    @Test
+    fun `catch-up skips months already planned or handled by daily title settlement`() {
+        val older = YearMonth.of(2026, 9)
+        val pending = YearMonth.of(2026, 8)
+        val plan = planTitleEstimateCatchUp(
+            activeMonths = setOf(current, older, pending),
+            currentMonth = current,
+            dailyCompleteMonths = emptySet(),
+            marketplaceCompleteMonths = emptySet(),
+            alreadyPlannedMonths = setOf(pending),
+            settlementMonths = setOf(older),
+        )
+
+        assertEquals(
+            listOf(EstimateWork(month = older, titleMarketplaces = true, titleDaily = false)),
+            plan.work,
+        )
+    }
+
     private fun plan(
         active: Set<YearMonth>,
         pending: Set<YearMonth> = emptySet(),

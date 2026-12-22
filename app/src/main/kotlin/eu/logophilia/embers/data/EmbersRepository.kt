@@ -8,6 +8,7 @@ import eu.logophilia.embers.data.db.LogDayStateEntity
 import eu.logophilia.embers.data.db.RoyaltyDayStateEntity
 import eu.logophilia.embers.data.db.SummarySnapshotEntity
 import eu.logophilia.embers.data.db.TitleBsrEntity
+import eu.logophilia.embers.data.db.TitleEstimateSyncStateEntity
 import eu.logophilia.embers.data.kdp.ParsedEstimateReport
 import eu.logophilia.embers.data.kdp.ParsedMarketplaceEstimateReport
 import eu.logophilia.embers.data.kdp.ParsedReport
@@ -226,6 +227,25 @@ class EmbersRepository(val database: EmbersDatabase) {
 
     suspend fun clearPendingEstimateRefresh(month: String) =
         database.estimateMonthStateDao().deleteMonth(month)
+
+    /** Successful completion timestamps for the monthly title-estimate families. */
+    suspend fun titleEstimateSyncStates(): Map<String, TitleEstimateSyncStateEntity> =
+        database.titleEstimateSyncStateDao().all().associateBy { it.month }
+
+    suspend fun markTitleDailyFetched(month: String, at: Long) {
+        val existing = database.titleEstimateSyncStateDao().get(month)
+        database.titleEstimateSyncStateDao().save(
+            (existing ?: TitleEstimateSyncStateEntity(month)).copy(titleDailyFetchedAt = at),
+        )
+    }
+
+    suspend fun markTitleMarketplaceFetched(month: String, at: Long) {
+        val existing = database.titleEstimateSyncStateDao().get(month)
+        database.titleEstimateSyncStateDao().save(
+            (existing ?: TitleEstimateSyncStateEntity(month))
+                .copy(titleMarketplaceFetchedAt = at),
+        )
+    }
 
     /** Storefronts with stored daily or monthly rows for this month, including zero rows. */
     suspend fun marketplaceNamesForMonth(month: String): List<String> =

@@ -15,6 +15,7 @@ import eu.logophilia.embers.data.kdp.KdpException
 import eu.logophilia.embers.data.net.ConnectivityManagerGate
 import eu.logophilia.embers.data.net.NetworkStatus
 import eu.logophilia.embers.data.sync.SyncEngine
+import eu.logophilia.embers.data.sync.SyncIncomplete
 import eu.logophilia.embers.data.sync.SyncOutcome
 import eu.logophilia.embers.data.sync.SyncProgress
 import eu.logophilia.embers.data.sync.nextSyncAt
@@ -31,7 +32,7 @@ import kotlinx.coroutines.withContext
 
 sealed interface SyncMessage {
     data object Complete : SyncMessage
-    data object Partial : SyncMessage
+    data class Partial(val incomplete: Set<SyncIncomplete>) : SyncMessage
     data class Failed(val error: KdpException?) : SyncMessage
 }
 
@@ -304,10 +305,10 @@ class SyncViewModel(
                     // The window count stays a diagnostic; the screen
                     // reports the outcome, not the number of requests.
                     SessionTrace.log("sync complete windows=${outcome.windows}")
-                    _message.value = if (outcome.royaltiesIncomplete) {
-                        SyncMessage.Partial
-                    } else {
+                    _message.value = if (outcome.incomplete.isEmpty()) {
                         SyncMessage.Complete
+                    } else {
+                        SyncMessage.Partial(outcome.incomplete)
                     }
                 }
                 if (!autoRefreshPending) _syncing.value = false

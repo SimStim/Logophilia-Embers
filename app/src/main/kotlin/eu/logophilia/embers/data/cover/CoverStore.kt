@@ -71,8 +71,8 @@ class CoverStore(
     suspend fun syncCovers(
         asins: List<String>,
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
-    ) = withContext(Dispatchers.IO) {
-        if (!networkGate()) return@withContext
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (!networkGate()) return@withContext false
         dir.mkdirs()
 
         val wanted = asins.asSequence()
@@ -80,7 +80,7 @@ class CoverStore(
             .distinct()
             .toList()
 
-        if (wanted.isEmpty()) return@withContext
+        if (wanted.isEmpty()) return@withContext true
 
         val checkDue = isCoverCheckDue(readLastCheckAt(), nowMs())
         val targets = if (checkDue) {
@@ -91,12 +91,13 @@ class CoverStore(
                 !local.isFile || local.length() <= 0L
             }
         }
-        if (targets.isEmpty()) return@withContext
+        if (targets.isEmpty()) return@withContext true
 
         onProgress(0, targets.size)
         val done = AtomicInteger()
         val permits = Semaphore(PARALLEL)
         val stoppedForGate = AtomicBoolean(false)
+        val hadFailure = AtomicBoolean(false)
 
         coroutineScope {
             targets.forEach { asin ->
@@ -105,17 +106,19 @@ class CoverStore(
                         currentCoroutineContext().ensureActive()
                         if (!networkGate()) {
                             stoppedForGate.set(true)
+                            hadFailure.set(true)
                             return@launch
                         }
-                        syncOne(asin)
+                        if (!syncOne(asin)) hadFailure.set(true)
                         onProgress(done.incrementAndGet(), targets.size)
                     }
                 }
             }
         }
-        if (checkDue && !stoppedForGate.get()) {
+        if (checkDue && !stoppedForGate.get() && !hadFailure.get()) {
             writeLastCheckAt(nowMs())
         }
+        !stoppedForGate.get() && !hadFailure.get()
     }
 
     private fun readLastCheckAt(): Long? =
@@ -125,27 +128,33 @@ class CoverStore(
         runCatching { lastCheckFile.writeText(at.toString()) }
     }
 
-    private fun syncOne(asin: String) {
+    private fun syncOne(asin: String): Boolean {
         val remote = try {
             head(asin)
         } catch (_: IOException) {
-            return
+            return false
         }
 
-        remote.use { response ->
-            if (!response.isSuccessful) return
+        return remote.use { response ->
+            if (!response.isSuccessful) {
+                // A missing cover URL is a stable "no cover", not a transient
+                // failure; server/rate errors are retried on the next sync.
+                return@use response.code == 404
+            }
 
             val type = response.header("Content-Type").orEmpty()
-            if (type.startsWith("image/") && !type.startsWith("image/jpeg")) return
+            if (type.startsWith("image/") && !type.startsWith("image/jpeg")) {
+                return@use true
+            }
 
             val length = response.header("Content-Length")?.toLongOrNull()
-            if (length != null && length <= MIN_COVER_BYTES) return
+            if (length != null && length <= MIN_COVER_BYTES) return@use true
 
             val local = File(dir, "$asin.jpg")
             val localModified = local.takeIf { it.isFile }?.lastModified()
             val remoteModified = parseLastModified(response.header("Last-Modified"))
 
-            if (!needsDownload(localModified, remoteModified)) return
+            if (!needsDownload(localModified, remoteModified)) return@use true
             download(asin)
         }
     }
@@ -159,25 +168,30 @@ class CoverStore(
         return client.newCall(request).execute()
     }
 
-    private fun download(asin: String) {
+    private fun download(asin: String): Boolean {
         val request = Request.Builder()
             .url(coverUrl(asin))
             .header("User-Agent", USER_AGENT)
             .build()
 
-        try {
+        return try {
             client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return
+                if (!response.isSuccessful) return@use response.code == 404
 
                 val bytes = response.body.bytes()
-                if (!isCoverJpeg(bytes)) return
+                if (!isCoverJpeg(bytes)) return@use false
 
                 val part = File(dir, "$asin.part")
                 part.writeBytes(bytes)
-                if (!part.renameTo(File(dir, "$asin.jpg"))) part.delete()
+                if (!part.renameTo(File(dir, "$asin.jpg"))) {
+                    part.delete()
+                    return@use false
+                }
+                true
             }
         } catch (_: IOException) {
             // Leave the cached file as it is; the next sync checks again.
+            false
         }
     }
 

@@ -195,9 +195,13 @@
 
     <string name="sync_complete">Sync complete</string>
     <string name="sync_complete_detail">Your local data is complete and up to date.</string>
-    <string name="sync_partial_title">Sync finished with warnings</string>
-    <string name="sync_partial_detail">Your orders and KENP data are up to date, but some royalty data could not be fetched.</string>
-    <string name="sync_partial_note">Nothing is lost. The next sync will retry the missing royalty data.</string>
+    <string name="sync_partial_title">Sync complete</string>
+    <string name="sync_partial_detail">Your orders and KENP data are up to date, but these categories could not be updated this time: %1$s.</string>
+    <string name="sync_partial_note">Nothing is lost. Embers will attempt them again automatically with the next sync.</string>
+    <string name="sync_pending_daily_royalties">daily royalties</string>
+    <string name="sync_pending_title_estimates">monthly title estimates</string>
+    <string name="sync_pending_sales_ranks">sales ranks (BSR)</string>
+    <string name="sync_pending_covers">book covers</string>
     <string name="sync_available_in">Next sync available in %1$s</string>
     <string name="sync_last">Last sync %1$s</string>
     <string name="sync_never">Not synced yet</string>

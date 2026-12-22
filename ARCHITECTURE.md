@@ -465,9 +465,12 @@ Monthly title snapshots:
   (`month`, `asin`, `marketplace`, `currency`, `amount`, `orderAmount`,
   `pagesReadAmount`, `convertedAmount`, `updatedAt`). These carry the native
   per-title amounts the Visual carousel displays. They are refreshed for the
-  current month only; older months keep the snapshot captured while current.
+  current month, plus any older active month whose completion marker is missing
+  or predates the month end (catch-up after a long gap or failed fetch); older
+  completed months keep the snapshot captured while current.
 - `chart/tooltip/titles` for the current month, and for any older month that
-  has activity days before the settlement cutoff → `title_estimate_day`
+  has activity days before the settlement cutoff or an incomplete completion
+  marker → `title_estimate_day`
   (`date`, `asin`, `format`, `currency`, `orderRoyalty`, `pagesReadRoyalty`,
   `totalRoyalty`, `updatedAt`). One month request returns a `histogramList`
   with one title histogram per day. The carousel rank is the sum of these daily
@@ -621,10 +624,13 @@ GET /api/v3/salesRank
 - A batch of 28 ASINs worked in one request (528 KB for full history). The app
   chunks at 50. The true maximum was not probed.
 - The app asks full history only for ASINs with no `title_bsr` row or
-  `fetchedAt == 0`. Checked ASINs refresh a rolling
-  `SalesRankPolicy.REFRESH_WINDOW_DAYS` (65-day) window, and the whole rank phase
-  runs at most once per `SalesRankPolicy.CHECK_INTERVAL_MS` (24 hours), gated by
-  `sync_state.lastRankCheckAt`.
+  `fetchedAt == 0`. Checked ASINs normally refresh a rolling
+  `SalesRankPolicy.REFRESH_WINDOW_DAYS` (65-day) window; if the last successful
+  check is older, the start widens to that check date minus one overlap day so
+  a long sync gap is recovered. The whole rank phase runs at most once per
+  `SalesRankPolicy.CHECK_INTERVAL_MS` (24 hours), gated by
+  `sync_state.lastRankCheckAt`. An ASIN key omitted from a non-empty response
+  keeps its old `fetchedAt` and leaves the check incomplete for retry.
 
 Response:
 
@@ -1126,6 +1132,20 @@ settled.
 | `month` | TEXT PK | `YYYY-MM` |
 | `settledAt` | INTEGER | epoch ms of the final daily title settlement fetch |
 
+`title_estimate_sync_state` — successful completion timestamps for the two
+monthly title-estimate request families, added by Room v19 (`MIGRATION_18_19`):
+
+| column | type | notes |
+|---|---|---|
+| `month` | TEXT PK | `YYYY-MM` |
+| `titleDailyFetchedAt` | INTEGER, nullable | epoch ms of the last successful `chart/tooltip/titles` fetch |
+| `titleMarketplaceFetchedAt` | INTEGER, nullable | epoch ms of the last successful complete per-storefront `table/titles` pass |
+
+A month counts as catch-up complete only once a successful fetch landed after
+the month ended (`TitleEstimateSyncPolicy`); a legacy row present at migration
+is marked complete at the migration timestamp so upgrading does not re-fetch the
+whole history.
+
 `royalty_day_state` — per-day progress for the daily royalty snapshots:
 
 | column | type | notes |
@@ -1167,8 +1187,10 @@ settlement.
 | `fetchedAt` | INTEGER | epoch ms of the last successful Author Central response |
 
 New ASINs fetch Author Central's full history (`2009-10-01` onward) once; ASINs
-already present in this table refresh a rolling 65-day window, and the rank
-phase runs at most once every 24 hours (stored in `sync_state.lastRankCheckAt`).
+already present in this table normally refresh a rolling 65-day window, widened
+back to the last successful rank-check date minus one overlap day when that
+check is older, and the rank phase runs at most once every 24 hours (stored in
+`sync_state.lastRankCheckAt`).
 A full reset clears `title_bsr`, so the next sync fetches full history again. A
 title with no paid history keeps a null rank and the Log view appends nothing.
 Tapping a rank shows the date on which that best paid rank was reached.
@@ -1363,7 +1385,9 @@ hard-coded floor. Backwards **12-month chunks** of the `MONTH` report, from toda
 to the month of the oldest active day, populate `activity_month`,
 `royalty_month` and `summary_month`. Chunking keeps the request span bounded for
 old accounts; a brand-new account asks for one month. The daily refresh re-reads
-the previous month.
+the previous month; after a longer gap, `MonthlyWorkbookPolicy` widens the start
+to the month of `sync_state.lastMonthlySyncAt`, and queued invalidation months
+can widen it further.
 
 **Step C — daily royalties and monthly title estimates (every sync, independent of the monthly seed).**
 
@@ -1390,7 +1414,8 @@ royalty session, daily first:
    month into `title_estimate_day`; the carousel rank sums those daily
    `totalRoyalty` rows. Older months queued by manual data invalidation
    (`estimate_month_state.settledAt IS NULL`) are included until their refresh
-   succeeds, covering month rollover. The unfiltered `table/titles` and
+   succeeds, covering month rollover. Successful completion of each family is
+   stamped in `title_estimate_sync_state`. The unfiltered `table/titles` and
    `marketplaceHistogramV2` requests are not made.
 3. Settlement for 65+ old data keeps daily granularity: `planDailyRoyaltySettlement`
    fetches each old activity day one at a time into `marketplace_estimate_day`
@@ -1402,6 +1427,12 @@ royalty session, daily first:
    active month except the current one that has no daily title rows (for example
    the previous month after this feature arrives) is also fetched once so the
    all-time aggregate is complete. Months without orders or reads are skipped.
+4. After the old daily settlement succeeds, `planTitleEstimateCatchUp` schedules
+   older active months whose `title_estimate_sync_state` family is missing or
+   predates the month end. Catch-up monthly snapshots wait for the daily
+   settlement so the storefront list is populated; if an old day failed, catch-up
+   is deferred to the next sync. Completed old months keep their existing
+   snapshot and are not re-requested.
 
 The session opens only when there is either daily or monthly title work. These
 steps deliberately sit **outside** the 24-hour monthly-seed gate: a run whose
@@ -2039,7 +2070,11 @@ summed across every stored day:
 - Honest copy about what is happening. The sync runs while the screen is open; there is
   no cancel control, and the app stays navigable while a small run finishes.
 - On success: "Sync complete" and "Your local data is complete and up to date." The
-  window count is not shown; it is a request detail the reader cannot act on.
+  window count is not shown; it is a request detail the reader cannot act on. When
+  optional subtasks (daily royalties, monthly title estimates, sales ranks, book
+  covers) could not be updated while the rest of the run succeeded, the same
+  non-error success heading is kept with a detail naming those categories and a note
+  that Embers will attempt them again automatically on the next sync.
 - On failure: "Sync failed", the plain-language cause (session expired / Amazon busy /
   bad range), and "Nothing is lost. The next sync fetches whatever is missing." Sync
   now becomes available again immediately — a failure does not start the
@@ -2072,10 +2107,12 @@ summed across every stored day:
   place until replacements arrive. The usage date is persisted as
   `SettingsStore`'s `lastInvalidationDate`. On the same calendar day the button
   is disabled, and while a sync is running it is disabled like Disconnect.
-- If a royalty phase fails partially while the rest of the sync succeeds,
-  `SyncOutcome.Success` carries `royaltiesIncomplete = true` and the Sync screen
-  shows **Sync finished with warnings** instead of **Sync complete**, noting
-  that the next sync will retry the missing royalty data.
+- Optional subtasks that fail without failing the run are named in
+  `SyncOutcome.Success.incomplete` (`SyncIncomplete`: daily royalties, monthly
+  title estimates, sales ranks, book covers). The Sync screen keeps the calm
+  success colour, lists the lagging categories, and says they will be attempted
+  again automatically with the next sync; the failure is never shown as an error
+  text or an error colour.
 
 ---
 
@@ -2273,6 +2310,8 @@ JVM:
 - `SyncPlannerTest` — 90-day forward windows, 90-vs-91 edge, single day,
   backwards windows clamped at the 2007 safety stop, settlement windows and
   long-gap resume.
+- `TitleEstimateSyncStateTest` (instrumented) — the two monthly title-estimate
+  completion timestamps update independently and preserve each other.
 - `LogDayPlannerTest` — today always fetched, finalized days skipped,
   unfinalized and missing recent days (including the three-day consolidation
   window) grouped into ranges across skipped syncs, settlement-cutoff boundary,
@@ -2281,10 +2320,15 @@ JVM:
   settlement boundary.
 - `DailyConsolidationPolicyTest` — the three-day consolidation boundary (a fetch
   on 17 December consolidates 14 December but not 15 December).
-- `SalesRankPolicyTest` — the 65-day rank refresh window and the once-per-24-hour
-  rank check gate.
+- `SalesRankPolicyTest` — the 65-day rank refresh window, widened catch-up start
+  with one-day overlap and the once-per-24-hour rank check gate.
+- `MonthlyWorkbookPolicyTest` — routine previous-month refresh, long-gap widening
+  to the last successful sync month and explicit pending-month widening.
+- `TitleEstimateSyncPolicyTest` — month completion requires a successful fetch
+  after the month ended, with timezone-aware date comparison.
 - `EstimatePlannerTest` — only the current month gets per-storefront title
-  work; older months and accounts without current activity get none.
+  work; older months and accounts without current activity get none; catch-up
+  plans only missing monthly title-estimate families for older active months.
 - `DailyRoyaltyPlannerTest` — today always fetched, first-run backfill newest
   first within the hard cap, the three-day consolidation window without a spurious
   overlap fetch, one-day overlap before a missing run without crossing the cap,
@@ -4107,3 +4151,38 @@ context does not have to rediscover them.
   `DailyRoyaltyPlannerTest`, code comments, current-behaviour README/ARCHITECTURE
   prose and the 0.0.9 changelog section. Unit tests (206), `lintDebug` and
   `assembleDebug` pass; emulator updated with the debug build.
+
+**Catch-up completion markers and per-step catch-up (2026-12-21)**
+
+- Added Room v19 (`MIGRATION_18_19`) with `title_estimate_sync_state`, storing
+  `titleDailyFetchedAt` and `titleMarketplaceFetchedAt` per month. Existing rows
+  are backfilled as legacy-complete at migration time so upgrades do not refetch
+  historical months. Successful monthly title-estimate calls stamp the relevant
+  family; failed or partial storefront passes leave the marker unset.
+- Added `TitleEstimateSyncPolicy`: a month counts as catch-up complete only after
+  a successful fetch landed after that month ended. `planTitleEstimateCatchUp`
+  schedules only missing families for older active months, skips months already
+  planned/pending or handled by daily title settlement, and runs after old daily
+  settlement succeeds so storefront lists are populated.
+- `MonthlyWorkbookPolicy` widens the routine MONTH workbook refresh from the
+  previous month back to the month of `lastMonthlySyncAt` after a long gap,
+  preserving pending-invalidation widening.
+- `SalesRankPolicy.refreshStart` widens checked-ASIN BSR history requests from
+  the rolling 65-day window back to the last successful rank check minus one
+  overlap day. BSR responses that omit an ASIN key no longer advance that row's
+  `fetchedAt` and leave the check incomplete for retry; `lastRankCheckAt` is the
+  per-phase anchor (not global `lastSyncAt`).
+- Added `MonthlyWorkbookPolicyTest`, `TitleEstimateSyncPolicyTest`,
+  `SalesRankPolicyTest` and `EstimatePlannerTest` catch-up coverage, plus
+  `TitleEstimateSyncStateTest` (instrumented marker independence). Schema 19
+  generated; unit tests, `lintDebug`, `compileDebugAndroidTestKotlin` and
+  `assembleDebug` pass.
+- Added per-category partial-result reporting to the Sync screen: optional
+  subtasks report via `SyncIncomplete` (daily royalties, monthly title
+  estimates, sales ranks, book covers); `SyncOutcome.Success.incomplete` feeds a
+  calm success message naming lagging categories and promising automatic retry.
+  `CoverStore.syncCovers` now returns completion and only advances its daily
+  check marker when no cover request failed. Emulator `medium_phone_29` was
+  started detached in GUI mode and the updated debug build installed with data
+  preserved; connected instrumented tests were not run because they uninstall
+  the app.

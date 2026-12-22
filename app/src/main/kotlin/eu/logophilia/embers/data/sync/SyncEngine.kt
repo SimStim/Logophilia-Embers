@@ -15,6 +15,7 @@ import eu.logophilia.embers.data.kdp.KdpException
 import eu.logophilia.embers.data.kdp.ReportArchive
 import eu.logophilia.embers.data.kdp.RoyaltySession
 import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.Locale
@@ -47,14 +48,27 @@ data class SyncProgress(
     val end: LocalDate? = null,
 )
 
+/** Optional sync subtasks that can lag without failing the whole cycle. */
+enum class SyncIncomplete {
+    DAILY_ROYALTIES,
+    MONTHLY_TITLE_ESTIMATES,
+    SALES_RANKS,
+    BOOK_COVERS,
+}
+
 sealed interface SyncOutcome {
     data class Success(
         val windows: Int,
-        val royaltiesIncomplete: Boolean = false,
+        val incomplete: Set<SyncIncomplete> = emptySet(),
     ) : SyncOutcome
     data class TooSoon(val eligibleAt: Long) : SyncOutcome
     data object NotUnmetered : SyncOutcome
 }
+
+private data class SalesRankSyncResult(
+    val lastCheckAt: Long?,
+    val failed: Boolean = false,
+)
 
 /**
  * First sync walks KDP day windows *backwards* from today until a window has
@@ -165,10 +179,12 @@ class SyncEngine(
             try {
                 val report = repository.ingestTitleDailyEstimate(month, body)
                 val parsed = runCatching { YearMonth.parse(month) }.getOrNull()
-                if (report.currency.isNotBlank() && parsed != null &&
-                    SettlementPolicy.settleable(parsed, today)
-                ) {
-                    repository.markEstimateSettled(month, clock.millis())
+                if (report.currency.isNotBlank()) {
+                    val now = clock.millis()
+                    repository.markTitleDailyFetched(month, now)
+                    if (parsed != null && SettlementPolicy.settleable(parsed, today)) {
+                        repository.markEstimateSettled(month, now)
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -251,20 +267,23 @@ class SyncEngine(
             state = seedMonthlyIfNeeded(settled, startedAt, today)
             // Monthly estimates feed Month; the one-day snapshots feed Day and
             // are backfilled newest-first. Both share one royalty session.
-            val royaltiesComplete = syncRoyalties(today)
+            val incomplete = linkedSetOf<SyncIncomplete>()
+            incomplete += syncRoyalties(today)
             val windows = dayWindows + settlementWindows
 
             // Sales Rank is auxiliary: a missing Author Central session, an
             // unclaimed book, or a page change must never fail the KDP sync.
             try {
-                val checkedAt = syncSalesRanks(state.lastRankCheckAt)
-                if (checkedAt != null) {
-                    state = state.copy(lastRankCheckAt = checkedAt)
+                val result = syncSalesRanks(state.lastRankCheckAt)
+                if (result.failed) incomplete += SyncIncomplete.SALES_RANKS
+                if (result.lastCheckAt != null) {
+                    state = state.copy(lastRankCheckAt = result.lastCheckAt)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 // Keep the successful report sync; the next run retries ranks.
+                incomplete += SyncIncomplete.SALES_RANKS
             }
             _progress.value = SyncProgress(SyncPhase.FINISHING)
 
@@ -272,13 +291,15 @@ class SyncEngine(
             // and a failure here must never fail a successful report sync —
             // which would also show a failure next to an armed cooldown.
             try {
-                coverStore?.syncCovers(repository.trackedAsins()) { done, total ->
+                val coversComplete = coverStore?.syncCovers(repository.trackedAsins()) { done, total ->
                     _progress.value = SyncProgress(SyncPhase.COVERS, step = done, steps = total)
-                }
+                } ?: true
+                if (!coversComplete) incomplete += SyncIncomplete.BOOK_COVERS
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 // Keep the successful report sync; the next run retries covers.
+                incomplete += SyncIncomplete.BOOK_COVERS
             }
 
             // Arm the cooldown as the very last action, so the full minimum
@@ -293,7 +314,7 @@ class SyncEngine(
 
             return SyncOutcome.Success(
                 windows = windows,
-                royaltiesIncomplete = !royaltiesComplete,
+                incomplete = incomplete,
             )
         } catch (_: KdpException.NotUnmetered) {
             // The link turned metered mid-run. The cursor is already saved, so
@@ -318,17 +339,22 @@ class SyncEngine(
      * Returns the timestamp to store as the last successful check, or
      * [lastCheckAt] unchanged when skipped or incomplete.
      */
-    private suspend fun syncSalesRanks(lastCheckAt: Long?): Long? {
-        val author = authorClient ?: return lastCheckAt
-        if (!author.hasSession()) return lastCheckAt
-        if (!networkGate()) return lastCheckAt
-        if (!SalesRankPolicy.isCheckDue(lastCheckAt, clock.millis())) return lastCheckAt
+    private suspend fun syncSalesRanks(lastCheckAt: Long?): SalesRankSyncResult {
+        val author = authorClient ?: return SalesRankSyncResult(lastCheckAt)
+        val due = SalesRankPolicy.isCheckDue(lastCheckAt, clock.millis())
+        if (!author.hasSession()) {
+            return SalesRankSyncResult(lastCheckAt, failed = due)
+        }
+        if (!networkGate()) {
+            return SalesRankSyncResult(lastCheckAt, failed = due)
+        }
+        if (!due) return SalesRankSyncResult(lastCheckAt)
 
         val asins = repository.rankedAsins()
             .map { it.trim().uppercase(Locale.ROOT) }
             .filter(::looksLikeAsin)
             .distinct()
-        if (asins.isEmpty()) return lastCheckAt
+        if (asins.isEmpty()) return SalesRankSyncResult(lastCheckAt)
 
         val previous = repository.bsrByAsin()
         val unchecked = asins.filter { asin ->
@@ -344,16 +370,22 @@ class SyncEngine(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            return lastCheckAt
-        } ?: return lastCheckAt
+            return SalesRankSyncResult(lastCheckAt, failed = true)
+        } ?: return SalesRankSyncResult(lastCheckAt, failed = true)
 
         val today = today()
+        val checkedSet = checked.toSet()
+        val lastSuccess = lastCheckAt?.let(::epochDate)
+            ?: previous.values
+                .filter { it.asin in checkedSet && it.fetchedAt > 0L }
+                .minOfOrNull { it.fetchedAt }
+                ?.let(::epochDate)
         val groups = buildList {
             if (unchecked.isNotEmpty()) {
                 add(unchecked to AuthorCentralClient.FULL_HISTORY_START)
             }
             if (checked.isNotEmpty()) {
-                add(checked to SalesRankPolicy.windowStart(today))
+                add(checked to SalesRankPolicy.refreshStart(lastSuccess, today))
             }
         }
         val steps = groups.sumOf { (group, _) ->
@@ -365,27 +397,33 @@ class SyncEngine(
         for ((group, start) in groups) {
             for (chunk in group.chunked(MAX_ASINS_PER_REQUEST)) {
                 currentCoroutineContext().ensureActive()
-                if (!networkGate()) return lastCheckAt
+                if (!networkGate()) return SalesRankSyncResult(lastCheckAt, failed = true)
                 _progress.value = SyncProgress(SyncPhase.RANKS, step + 1, steps)
                 try {
                     val histories = author.fetchSalesRank(chunk, authorId, start, today)
                     // An empty map means the response shape changed or the
                     // request was not really answered. Do not turn a
                     // never-fetched title into a permanently "checked" one.
-                    if (histories.isNotEmpty()) {
+                    // An omitted ASIN key is the same failure for that row, so
+                    // leave its stored fetchedAt/ranks untouched and retry.
+                    val returned = if (histories.isNotEmpty()) {
+                        chunk.filter { histories.containsKey(it) }
+                    } else {
+                        emptyList()
+                    }
+                    if (returned.size != chunk.size) completed = false
+                    if (returned.isNotEmpty()) {
                         val fetchedAt = clock.millis()
                         repository.upsertBsr(
-                            chunk.map { asin ->
-                                mergeBsr(asin, histories[asin], previous[asin], fetchedAt)
+                            returned.map { asin ->
+                                mergeBsr(asin, histories.getValue(asin), previous[asin], fetchedAt)
                             },
                         )
-                    } else {
-                        completed = false
                     }
                 } catch (expired: AuthorCentralException.SessionExpired) {
                     // The KDP session works, but Author Central rejected it.
                     // Leave the stored ranks alone and let the next sync retry.
-                    return lastCheckAt
+                    return SalesRankSyncResult(lastCheckAt, failed = true)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
@@ -396,20 +434,24 @@ class SyncEngine(
             }
         }
         _progress.value = SyncProgress(SyncPhase.RANKS, step, steps)
-        return if (completed) clock.millis() else lastCheckAt
+        return if (completed) {
+            SalesRankSyncResult(clock.millis(), failed = false)
+        } else {
+            SalesRankSyncResult(lastCheckAt, failed = true)
+        }
     }
 
     private fun mergeBsr(
         asin: String,
-        history: SalesRankHistory?,
+        history: SalesRankHistory,
         previous: TitleBsrEntity?,
         fetchedAt: Long,
     ): TitleBsrEntity {
         val previousPaid = previous?.bestPaidRank
-        val paid = history?.bestPaid()
+        val paid = history.bestPaid()
             ?.takeIf { previousPaid == null || it.rank < previousPaid }
         val previousFree = previous?.bestFreeRank
-        val free = history?.bestFree()
+        val free = history.bestFree()
             ?.takeIf { previousFree == null || it.rank < previousFree }
 
         return TitleBsrEntity(
@@ -438,14 +480,16 @@ class SyncEngine(
         currentCoroutineContext().ensureActive()
 
         if (state.monthlySeedDone) {
-            // Routine refresh covers the previous month; an invalidation that
-            // queued older unconsolidated months widens the start so the whole
-            // affected month range is refreshed in the same request.
-            val routineStart = today.withDayOfMonth(1).minusMonths(1)
-            val earliestPending = repository.pendingEstimateMonths()
-                .mapNotNull { month -> runCatching { YearMonth.parse(month).atDay(1) }.getOrNull() }
-                .minOrNull()
-            val start = earliestPending?.let { minOf(routineStart, it) } ?: routineStart
+            // Routine refresh covers the previous month, widening to the month
+            // of the last successful refresh after a long gap. An invalidation
+            // that queued older unconsolidated months widens it further.
+            val pendingMonths = repository.pendingEstimateMonths()
+                .mapNotNull { month -> runCatching { YearMonth.parse(month) }.getOrNull() }
+            val start = MonthlyWorkbookPolicy.refreshStart(
+                today = today,
+                lastSuccessfulSyncDate = state.lastMonthlySyncAt?.let(::epochDate),
+                pendingMonths = pendingMonths,
+            )
             _progress.value = SyncProgress(SyncPhase.READING, start = start, end = today)
             val bytes = client.downloadMonth(start, today)
             archive?.writeOrder(Grain.MONTH, start, today, bytes)
@@ -514,8 +558,8 @@ class SyncEngine(
      * them. Each response is ingested before it is archived, so the archive
      * never claims a period is complete before the database commit.
      */
-    private suspend fun syncRoyalties(today: LocalDate): Boolean {
-        val archive = archive ?: return true
+    private suspend fun syncRoyalties(today: LocalDate): Set<SyncIncomplete> {
+        val archive = archive ?: return emptySet()
         val active = repository.monthsWithActivity()
             .mapNotNull { month -> runCatching { YearMonth.parse(month) }.getOrNull() }
             .toSet()
@@ -525,7 +569,7 @@ class SyncEngine(
         val inactivePending = pendingMonths - active
         inactivePending.forEach { repository.clearPendingEstimateRefresh(it.toString()) }
         val activePending = pendingMonths.intersect(active)
-        if (active.isEmpty()) return true
+        if (active.isEmpty()) return emptySet()
 
         val monthly = planEstimates(
             today = today,
@@ -586,54 +630,121 @@ class SyncEngine(
                             SettlementPolicy.settleable(month, today)))
             }
             .sorted()
-        if (monthly.work.isEmpty() && daily.isEmpty() &&
+
+        val titleSyncStates = repository.titleEstimateSyncStates().values
+        val dailyCompleteMonths = titleSyncStates.mapNotNull { row ->
+            val month = runCatching { YearMonth.parse(row.month) }.getOrNull()
+                ?: return@mapNotNull null
+            month.takeIf {
+                TitleEstimateSyncPolicy.isMonthComplete(
+                    it,
+                    row.titleDailyFetchedAt,
+                    clock.zone,
+                )
+            }
+        }.toSet()
+        val marketplaceCompleteMonths = titleSyncStates.mapNotNull { row ->
+            val month = runCatching { YearMonth.parse(row.month) }.getOrNull()
+                ?: return@mapNotNull null
+            month.takeIf {
+                TitleEstimateSyncPolicy.isMonthComplete(
+                    it,
+                    row.titleMarketplaceFetchedAt,
+                    clock.zone,
+                )
+            }
+        }.toSet()
+        val catchUp = planTitleEstimateCatchUp(
+            activeMonths = active,
+            currentMonth = currentMonth,
+            dailyCompleteMonths = dailyCompleteMonths,
+            marketplaceCompleteMonths = marketplaceCompleteMonths,
+            alreadyPlannedMonths = monthly.work.map { it.month }.toSet(),
+            settlementMonths = settlementMonths.toSet(),
+        )
+
+        if (monthly.work.isEmpty() && catchUp.work.isEmpty() && daily.isEmpty() &&
             settlementDays.isEmpty() && settlementMonths.isEmpty()
         ) {
-            return true
+            return emptySet()
         }
 
+        val incomplete = linkedSetOf<SyncIncomplete>()
+        val hasDailyWork = daily.isNotEmpty() || settlementDays.isNotEmpty()
+        val hasMonthlyWork = monthly.work.isNotEmpty() || catchUp.work.isNotEmpty() ||
+            settlementMonths.isNotEmpty()
         currentCoroutineContext().ensureActive()
         val session = try {
             client.openRoyaltySession()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            return false
+            if (hasDailyWork) incomplete += SyncIncomplete.DAILY_ROYALTIES
+            if (hasMonthlyWork) incomplete += SyncIncomplete.MONTHLY_TITLE_ESTIMATES
+            return incomplete
         }
 
-        var complete = true
         if (daily.isNotEmpty()) {
-            complete = syncDailyRoyalties(
-                daily,
-                today,
-                session,
-                archive,
-                SyncPhase.DAILY_ROYALTIES,
-            ) && complete
+            if (!syncDailyRoyalties(
+                    daily,
+                    today,
+                    session,
+                    archive,
+                    SyncPhase.DAILY_ROYALTIES,
+                )
+            ) {
+                incomplete += SyncIncomplete.DAILY_ROYALTIES
+            }
         }
         if (monthly.work.isNotEmpty()) {
-            complete = syncMonthlyTitles(
-                monthly,
-                activePending,
-                today,
-                session,
-                archive,
-            ) && complete
+            if (!syncMonthlyTitles(
+                    monthly,
+                    activePending,
+                    today,
+                    session,
+                    archive,
+                )
+            ) {
+                incomplete += SyncIncomplete.MONTHLY_TITLE_ESTIMATES
+            }
         }
+        var settlementDaysComplete = true
         if (settlementDays.isNotEmpty()) {
-            complete = syncDailyRoyalties(
+            settlementDaysComplete = syncDailyRoyalties(
                 settlementDays,
                 today,
                 session,
                 archive,
                 SyncPhase.SETTLEMENT,
-            ) && complete
+            )
+            if (!settlementDaysComplete) {
+                incomplete += SyncIncomplete.DAILY_ROYALTIES
+            }
+        }
+        // Catch-up monthly snapshots need old daily settlement to populate the
+        // storefront list for months that were missed entirely. If an old day
+        // failed, defer the catch-up to the next sync instead of stamping the
+        // month complete without storefronts.
+        if (settlementDaysComplete && catchUp.work.isNotEmpty()) {
+            if (!syncMonthlyTitles(
+                    catchUp,
+                    emptySet(),
+                    today,
+                    session,
+                    archive,
+                )
+            ) {
+                incomplete += SyncIncomplete.MONTHLY_TITLE_ESTIMATES
+            }
+        } else if (!settlementDaysComplete && catchUp.work.isNotEmpty()) {
+            incomplete += SyncIncomplete.MONTHLY_TITLE_ESTIMATES
         }
         if (settlementMonths.isNotEmpty()) {
-            complete = syncSettledTitleMonths(settlementMonths, today, session, archive) &&
-                complete
+            if (!syncSettledTitleMonths(settlementMonths, today, session, archive)) {
+                incomplete += SyncIncomplete.MONTHLY_TITLE_ESTIMATES
+            }
         }
-        return complete
+        return incomplete
     }
 
     private suspend fun syncMonthlyTitles(
@@ -656,6 +767,7 @@ class SyncEngine(
             var jobComplete = true
 
             if (job.titleMarketplaces) {
+                var marketplacesComplete = true
                 val marketplaces = repository.marketplaceNamesForMonth(monthName)
                 for (marketplace in marketplaces) {
                     currentCoroutineContext().ensureActive()
@@ -673,6 +785,7 @@ class SyncEngine(
                         )
                         if (report.currency.isBlank()) {
                             jobComplete = false
+                            marketplacesComplete = false
                             continue
                         }
                         archive.writeTitleMarketplaceEstimate(
@@ -687,8 +800,14 @@ class SyncEngine(
                     } catch (_: Exception) {
                         // Keep the other storefronts; the next sync retries this one.
                         jobComplete = false
+                        marketplacesComplete = false
                     }
                 }
+                if (marketplacesComplete) {
+                    repository.markTitleMarketplaceFetched(monthName, clock.millis())
+                }
+            }
+            if (job.titleDaily) {
                 try {
                     val body = client.downloadMonthTitleDailyEstimates(month, session)
                     val report = repository.ingestTitleDailyEstimate(
@@ -700,6 +819,7 @@ class SyncEngine(
                         jobComplete = false
                     } else {
                         archive.writeTitleDayEstimate(monthName, body)
+                        repository.markTitleDailyFetched(monthName, clock.millis())
                     }
                 } catch (_: KdpException.SessionExpired) {
                     return false
@@ -752,8 +872,10 @@ class SyncEngine(
                     complete = false
                 } else {
                     archive.writeTitleDayEstimate(monthName, body)
+                    val now = clock.millis()
+                    repository.markTitleDailyFetched(monthName, now)
                     if (SettlementPolicy.settleable(month, today)) {
-                        repository.markEstimateSettled(monthName, clock.millis())
+                        repository.markEstimateSettled(monthName, now)
                     }
                 }
             } catch (_: KdpException.SessionExpired) {
@@ -1064,6 +1186,9 @@ class SyncEngine(
     }
 
     private fun today(): LocalDate = currentSyncDate(clock)
+
+    private fun epochDate(epochMillis: Long): LocalDate =
+        Instant.ofEpochMilli(epochMillis).atZone(clock.zone).toLocalDate()
 
     private fun earliest(current: String?, candidate: String): String =
         if (current == null || candidate < current) candidate else current

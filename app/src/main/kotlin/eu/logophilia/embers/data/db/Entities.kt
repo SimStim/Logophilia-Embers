@@ -342,6 +342,20 @@ data class EstimateMonthStateEntity(
 )
 
 /**
+ * Successful completion timestamps for the two monthly title-estimate request
+ * families. [titleDailyFetchedAt] records a successful `chart/tooltip/titles`
+ * fetch and [titleMarketplaceFetchedAt] a successful complete per-storefront
+ * `table/titles` pass for the month. Both stay null until the first success;
+ * existing rows are backfilled at their migration timestamp.
+ */
+@Entity(tableName = "title_estimate_sync_state")
+data class TitleEstimateSyncStateEntity(
+    @PrimaryKey val month: String,
+    val titleDailyFetchedAt: Long? = null,
+    val titleMarketplaceFetchedAt: Long? = null,
+)
+
+/**
  * Per-day progress for the daily Log workbooks (orders, KENP and order
  * royalties in [ActivityDayEntity] and [RoyaltyDayEntity]).
  *

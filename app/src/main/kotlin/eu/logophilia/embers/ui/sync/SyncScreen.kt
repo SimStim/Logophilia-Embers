@@ -39,6 +39,7 @@ import eu.logophilia.embers.R
 import eu.logophilia.embers.data.kdp.KdpException
 import eu.logophilia.embers.data.net.NetworkStatus
 import eu.logophilia.embers.data.settings.canInvalidateData
+import eu.logophilia.embers.data.sync.SyncIncomplete
 import eu.logophilia.embers.data.sync.SyncPhase
 import eu.logophilia.embers.data.sync.SyncProgress
 import eu.logophilia.embers.ui.theme.EmbersTheme
@@ -411,9 +412,12 @@ private fun messageText(message: SyncMessage): SyncMessageText = when (message) 
 
     is SyncMessage.Partial -> SyncMessageText(
         title = stringResource(R.string.sync_partial_title),
-        detail = stringResource(R.string.sync_partial_detail),
+        detail = stringResource(
+            R.string.sync_partial_detail,
+            incompleteLabels(message.incomplete),
+        ),
         note = stringResource(R.string.sync_partial_note),
-        color = MaterialTheme.colorScheme.tertiary,
+        color = MaterialTheme.colorScheme.secondary,
     )
 
     is SyncMessage.Failed -> SyncMessageText(
@@ -422,6 +426,23 @@ private fun messageText(message: SyncMessage): SyncMessageText = when (message) 
         note = stringResource(R.string.sync_failed_detail),
         color = MaterialTheme.colorScheme.error,
     )
+}
+
+@Composable
+private fun incompleteLabels(incomplete: Set<SyncIncomplete>): String {
+    val labels = mutableListOf<String>()
+    for (part in SyncIncomplete.entries) {
+        if (part !in incomplete) continue
+        labels += stringResource(
+            when (part) {
+                SyncIncomplete.DAILY_ROYALTIES -> R.string.sync_pending_daily_royalties
+                SyncIncomplete.MONTHLY_TITLE_ESTIMATES -> R.string.sync_pending_title_estimates
+                SyncIncomplete.SALES_RANKS -> R.string.sync_pending_sales_ranks
+                SyncIncomplete.BOOK_COVERS -> R.string.sync_pending_covers
+            },
+        )
+    }
+    return labels.joinToString(", ")
 }
 
 @Composable

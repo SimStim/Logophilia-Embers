@@ -24,11 +24,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TitleBsrEntity::class,
         SyncStateEntity::class,
         EstimateMonthStateEntity::class,
+        TitleEstimateSyncStateEntity::class,
         RoyaltyDayStateEntity::class,
         LogDayStateEntity::class,
         SummarySnapshotEntity::class,
     ],
-    version = 18,
+    version = 19,
     exportSchema = true,
 )
 abstract class EmbersDatabase : RoomDatabase() {
@@ -44,6 +45,7 @@ abstract class EmbersDatabase : RoomDatabase() {
     abstract fun titleBsrDao(): TitleBsrDao
     abstract fun syncStateDao(): SyncStateDao
     abstract fun estimateMonthStateDao(): EstimateMonthStateDao
+    abstract fun titleEstimateSyncStateDao(): TitleEstimateSyncStateDao
     abstract fun royaltyDayStateDao(): RoyaltyDayStateDao
     abstract fun logDayStateDao(): LogDayStateDao
     abstract fun summarySnapshotDao(): SummarySnapshotDao
@@ -507,6 +509,55 @@ abstract class EmbersDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Version 19 records successful completion of each monthly title-estimate
+         * request family, so a later catch-up can tell a month that was never
+         * fetched from one that simply retained its earlier snapshot. Existing
+         * rows are marked as legacy-complete at the migration timestamp rather
+         * than re-fetching all historical months on upgrade.
+         */
+        val MIGRATION_18_19 = object : Migration(18, 19) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `title_estimate_sync_state` (
+                        `month` TEXT NOT NULL,
+                        `titleDailyFetchedAt` INTEGER,
+                        `titleMarketplaceFetchedAt` INTEGER,
+                        PRIMARY KEY(`month`)
+                    )
+                    """.trimIndent(),
+                )
+                val legacyCompleteAt = System.currentTimeMillis()
+                db.execSQL(
+                    """
+                    INSERT OR IGNORE INTO `title_estimate_sync_state`
+                        (`month`, `titleDailyFetchedAt`)
+                    SELECT DISTINCT substr(`date`, 1, 7), $legacyCompleteAt
+                    FROM `title_estimate_day`
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    INSERT OR IGNORE INTO `title_estimate_sync_state`
+                        (`month`, `titleMarketplaceFetchedAt`)
+                    SELECT DISTINCT `month`, $legacyCompleteAt
+                    FROM `title_marketplace_estimate_month`
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    UPDATE `title_estimate_sync_state`
+                    SET `titleMarketplaceFetchedAt` = $legacyCompleteAt
+                    WHERE `titleMarketplaceFetchedAt` IS NULL
+                        AND `month` IN (
+                            SELECT DISTINCT `month` FROM `title_marketplace_estimate_month`
+                        )
+                    """.trimIndent(),
+                )
+            }
+        }
+
         fun build(context: Context): EmbersDatabase =
             Room.databaseBuilder(context.applicationContext, EmbersDatabase::class.java, NAME)
                 .addMigrations(
@@ -527,6 +578,7 @@ abstract class EmbersDatabase : RoomDatabase() {
                     MIGRATION_15_16,
                     MIGRATION_16_17,
                     MIGRATION_17_18,
+                    MIGRATION_18_19,
                 )
                 .build()
     }

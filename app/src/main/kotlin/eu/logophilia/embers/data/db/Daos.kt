@@ -899,6 +899,18 @@ interface EstimateMonthStateDao {
 }
 
 @Dao
+interface TitleEstimateSyncStateDao {
+    @Query("SELECT * FROM title_estimate_sync_state WHERE month = :month")
+    suspend fun get(month: String): TitleEstimateSyncStateEntity?
+
+    @Query("SELECT * FROM title_estimate_sync_state")
+    suspend fun all(): List<TitleEstimateSyncStateEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun save(state: TitleEstimateSyncStateEntity)
+}
+
+@Dao
 interface LogDayStateDao {
     @Query("SELECT * FROM log_day_state")
     suspend fun all(): List<LogDayStateEntity>

@@ -29,10 +29,11 @@ section, never mixed into an existing release section.
   date/month slice before upserting, inside the same Room transaction. Rows
   removed by a corrected KDP report no longer linger, and an interrupted write
   rolls back atomically.
-- **Partial royalty warning:** if any royalty request fails while the rest of
-  the sync succeeds, the Sync page reports **Sync finished with warnings**
-  instead of **Sync complete**, explaining that the next sync will retry the
-  missing royalty data.
+- **Partial-result transparency:** if an optional subtask fails while the rest
+  of the sync succeeds, the Sync page keeps the calm **Sync complete** message
+  but names the lagging categories (daily royalties, monthly title estimates,
+  sales ranks or book covers) and says they will be attempted again
+  automatically with the next sync. It is not shown as an error.
 - **Release packaging for Play Store:** signed release APK and AAB are produced
   from the same code and signing config (`assembleRelease` and `bundleRelease`)
   and both are documented for staging in `Apps/`; no functional flavor split is
@@ -42,6 +43,18 @@ section, never mixed into an existing release section.
 
 - The monthly workbook refresh threshold now uses `>= 24h` rather than strict
   `> 24h`, and one sync run captures today's date once for all phases.
+
+### Added
+
+- **Per-step catch-up after long sync gaps:** monthly title-estimate completion
+  timestamps (Room v19 `title_estimate_sync_state`) let a later sync find older
+  active months whose per-storefront native snapshots or daily title histograms
+  never completed, instead of silently keeping partial/missing history. The
+  monthly workbook refresh widens back to the last successful monthly sync, and
+  checked-ASIN BSR history widens back to the last successful rank check with a
+  one-day overlap. Failed or partial requests leave the relevant marker unset
+  so the next sync retries; BSR responses that omit an ASIN key no longer mark
+  that row fetched.
 
 ## 0.0.8 — 2026-12-19
 

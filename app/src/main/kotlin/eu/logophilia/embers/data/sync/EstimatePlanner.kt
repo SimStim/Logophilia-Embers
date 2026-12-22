@@ -7,6 +7,7 @@ import java.time.YearMonth
 internal data class EstimateWork(
     val month: YearMonth,
     val titleMarketplaces: Boolean = false,
+    val titleDaily: Boolean = true,
 )
 
 /**
@@ -35,13 +36,53 @@ internal fun planEstimates(
     val current = YearMonth.from(today)
     val work = LinkedHashMap<YearMonth, EstimateWork>()
     if (current in activeMonths) {
-        work[current] = EstimateWork(month = current, titleMarketplaces = true)
+        work[current] = EstimateWork(
+            month = current,
+            titleMarketplaces = true,
+            titleDaily = true,
+        )
     }
     pendingMonths
         .filter { it in activeMonths && it !in work }
         .sortedDescending()
         .forEach { month ->
-            work[month] = EstimateWork(month = month, titleMarketplaces = true)
+            work[month] = EstimateWork(
+                month = month,
+                titleMarketplaces = true,
+                titleDaily = true,
+            )
         }
     return EstimatePlan(work.values.toList())
+}
+
+/**
+ * Catch-up work for older active months whose monthly title-estimate family has
+ * never completed since the month ended. Current/pending/already-planned months
+ * stay in [planEstimates]; old months already handled by the daily title
+ * settlement pass skip the duplicate daily request but can still catch up their
+ * missing per-storefront marketplace snapshot.
+ */
+internal fun planTitleEstimateCatchUp(
+    activeMonths: Set<YearMonth>,
+    currentMonth: YearMonth,
+    dailyCompleteMonths: Set<YearMonth>,
+    marketplaceCompleteMonths: Set<YearMonth>,
+    alreadyPlannedMonths: Set<YearMonth> = emptySet(),
+    settlementMonths: Set<YearMonth> = emptySet(),
+): EstimatePlan {
+    val work = activeMonths
+        .asSequence()
+        .filter { it != currentMonth && it !in alreadyPlannedMonths }
+        .filter { it !in dailyCompleteMonths || it !in marketplaceCompleteMonths }
+        .sortedDescending()
+        .map { month ->
+            EstimateWork(
+                month = month,
+                titleMarketplaces = month !in marketplaceCompleteMonths,
+                titleDaily = month !in dailyCompleteMonths && month !in settlementMonths,
+            )
+        }
+        .filter { it.titleMarketplaces || it.titleDaily }
+        .toList()
+    return EstimatePlan(work)
 }
