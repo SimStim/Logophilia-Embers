@@ -43,3 +43,24 @@ If the app owns all path construction, recording each move/line/curve into an in
 - If targeting **API 34+**: use platform `android.graphics.PathIterator`; no extra native dependency.
 - If supporting API 29–33 and needing exact behavior: vendor/rebuild `androidx.graphics-path` as a local module with symbols, or accept the advisory Play warning.
 - If a Play warning-free app is a hard requirement and exact path-segment iteration is not needed: avoid Compose path-iterator features (or Compose itself), or use a simple approximated path model in Kotlin.
+
+## Resolution in Embers (2026-12-21)
+
+Embers does not use path iteration: its only Compose `Path` use is constructing
+and drawing simple paths in Book trends, and no dependency in the app's
+runtime classpath invokes the Compose `PathIterator` API. Therefore
+`app/build.gradle.kts` excludes only the native payload from packaging:
+
+```kotlin
+packaging {
+    jniLibs.excludes += "**/libandroidx.graphics.path.so"
+}
+```
+
+The AAR's Kotlin classes remain (so API 34+ platform path iteration is still
+present), but no `.so` ships in the APK/AAB and the Play advisory warning about
+missing native debug symbols is eliminated. Callers on API 29–33 must not use
+`Path.iterator()`; if that becomes a requirement later, restore the native
+library (rebuild with NDK/debug symbols) or add a pure-Kotlin fallback.
+Verified: release APK and AAB contain no `.so`; debug build runs on the API 29
+emulator, including Month Visual/Book trends, without `UnsatisfiedLinkError`.

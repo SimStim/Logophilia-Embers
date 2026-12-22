@@ -179,12 +179,16 @@ Build both signed release artifacts from the same codebase and signing config
 - Signed AAB for Google Play: `app/build/outputs/bundle/release/app-release.aab`
 - Current version: `0.0.8 (8)`.
 
-The APK/AAB contain no project-owned native code. Compose transitively brings
-`androidx.graphics:graphics-path:1.1.0`, which supplies the already-stripped
-`libandroidx.graphics.path.so` for four ABIs. The Play Console may therefore
-show the advisory warning about native code without debug symbols; the upstream
-artifact has no `.symtab`/debug sections to upload, so `debugSymbolLevel` or a
-symbol file cannot remove it. It does not block submission. The libraries pass
+The APK/AAB contain no native code. Compose transitively brings
+`androidx.graphics:graphics-path:1.1.0`, whose AAR includes the upstream
+stripped `libandroidx.graphics.path.so` for API < 34 path iteration. Embers
+never calls `Path.iterator()` (or `PathEasing`/`PathHitTester`/`PathSvg`), so
+`app/build.gradle.kts` excludes that native payload from packaging; the Play
+Console's advisory missing-debug-symbols warning is therefore gone. The Kotlin
+classes remain, so the platform API 34+ path iterator is still available. If a
+future feature calls path iteration on API 29–33, the dependency or native
+payload must be restored (or a pure-Kotlin approximation added). See
+`play-store/debug symbols warning.md` for the investigation. The libraries pass
 the 16 KB zipalign check (`zipalign -c -P 16 -v 4`).
 
 Stage both in the Nextcloud `Apps/` folder as

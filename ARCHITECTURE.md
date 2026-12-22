@@ -4194,3 +4194,12 @@ context does not have to rediscover them.
   as the hidden top-bar reset and suppressing the button's normal click on a
   completed hold. Updated README/ARCHITECTURE and removed the obsolete
   section/button strings. Unit tests, `lintDebug` and `assembleDebug` pass.
+- Excluded the stripped prebuilt `libandroidx.graphics.path.so` from packaging
+  via `packaging.jniLibs.excludes`. Compose's `Path` use in Embers is limited
+  to constructing/drawing simple paths (Book trends); no runtime dependency
+  invokes `PathIterator`, so dropping the API < 34 JNI payload removes Play's
+  advisory missing-debug-symbols warning while leaving the Kotlin classes and
+  API 34+ platform path iterator available. Verified release APK/AAB contain no
+  `.so`, debug build runs on API 29 emulator including Month Visual/Book
+  trends, and unit tests/lint/`assembleDebug`/`assembleRelease`/`bundleRelease`
+  pass. Details are in `play-store/debug symbols warning.md` and README.

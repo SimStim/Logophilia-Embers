@@ -33,6 +33,12 @@ section, never mixed into an existing release section.
   removed; the same existing confirmation dialog and once-a-day invalidation
   function now open from a five-second hold on **Sync now** (the same hidden
   gesture pattern as the top-bar reset). A normal tap still starts a sync.
+- **No stripped native payload:** Compose's transitive `graphics-path` AAR
+  supplied a prebuilt, stripped `libandroidx.graphics.path.so` for API < 34
+  path iteration, which caused Play's advisory missing-debug-symbols warning.
+  Embers does not call `Path.iterator()`, so that native library is excluded
+  from packaging; no `.so` ships in the APK/AAB and the warning is gone. The
+  Kotlin classes and API 34+ platform path iterator remain available.
 - **Partial-result transparency:** if an optional subtask fails while the rest
   of the sync succeeds, the Sync page keeps the calm **Sync complete** message
   but names the lagging categories (daily royalties, monthly title estimates,

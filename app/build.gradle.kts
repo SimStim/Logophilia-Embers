@@ -70,6 +70,12 @@ android {
 
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        // Compose's transitive graphics-path AAR ships a stripped prebuilt JNI
+        // library used only for PathIterator on API < 34. Embers never calls
+        // Path.iterator(), so excluding the native payload avoids Play's
+        // advisory missing-debug-symbols warning without changing current UI
+        // behavior; API 34+ keeps the platform PathIterator implementation.
+        jniLibs.excludes += "**/libandroidx.graphics.path.so"
     }
 }
 
