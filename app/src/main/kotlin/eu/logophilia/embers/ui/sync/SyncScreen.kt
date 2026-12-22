@@ -1,7 +1,10 @@
 package eu.logophilia.embers.ui.sync
 
 import android.text.format.DateFormat
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +32,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -49,6 +54,9 @@ import java.time.format.FormatStyle
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
+
+private const val INVALIDATE_HOLD_MS = 5_000L
 
 @Composable
 fun SyncScreen(
@@ -107,15 +115,15 @@ fun SyncScreen(
             }
 
             if (connected) {
-                Button(
-                    onClick = onSync,
+                SyncNowButton(
                     enabled = progress == null &&
                         !syncing &&
                         !coolingDown &&
                         networkStatus == NetworkStatus.UNMETERED,
-                ) {
-                    Text(stringResource(R.string.sync_now))
-                }
+                    longPressEnabled = progress == null && !syncing,
+                    onSync = onSync,
+                    onInvalidateRequest = { confirmInvalidate = true },
+                )
                 if (networkStatus == NetworkStatus.METERED) {
                     Text(
                         text = stringResource(R.string.sync_unmetered_only),
@@ -215,20 +223,6 @@ fun SyncScreen(
                 }
             }
         }
-
-        SyncCard {
-            SectionLabel(stringResource(R.string.sync_invalidate_section))
-            Button(
-                onClick = { confirmInvalidate = true },
-                enabled = canInvalidate && progress == null && !syncing,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError,
-                ),
-            ) {
-                Text(stringResource(R.string.sync_invalidate_data))
-            }
-        }
     }
 
     if (confirmDisconnect) {
@@ -250,6 +244,70 @@ fun SyncScreen(
                 onInvalidateData()
             },
         )
+    }
+}
+
+/**
+ * The Sync now button, with the unconsolidated-data refresh hidden behind a
+ * five-second hold. A normal tap still starts the sync; a completed hold opens
+ * the existing confirmation modal without also starting a sync.
+ */
+@Composable
+private fun SyncNowButton(
+    enabled: Boolean,
+    longPressEnabled: Boolean,
+    onSync: () -> Unit,
+    onInvalidateRequest: () -> Unit,
+) {
+    var suppressClick by remember { mutableStateOf(false) }
+    Box(
+        modifier = Modifier.pointerInput(longPressEnabled, onInvalidateRequest) {
+            if (!longPressEnabled) return@pointerInput
+            awaitEachGesture {
+                val down = awaitFirstDown(
+                    requireUnconsumed = false,
+                    pass = PointerEventPass.Initial,
+                )
+                suppressClick = false
+                var cancelled = false
+                val finished = withTimeoutOrNull(INVALIDATE_HOLD_MS) {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id }
+                        if (change == null) {
+                            cancelled = true
+                            break
+                        }
+                        val moved = (change.position - down.position)
+                            .getDistance() > viewConfiguration.touchSlop
+                        if (moved) {
+                            cancelled = true
+                            break
+                        }
+                        if (!change.pressed) break
+                    }
+                }
+                if (finished == null && !cancelled) {
+                    suppressClick = true
+                    onInvalidateRequest()
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        change.consume()
+                        if (!change.pressed) break
+                    }
+                }
+            }
+        },
+    ) {
+        Button(
+            onClick = {
+                if (!suppressClick) onSync()
+            },
+            enabled = enabled,
+        ) {
+            Text(stringResource(R.string.sync_now))
+        }
     }
 }
 

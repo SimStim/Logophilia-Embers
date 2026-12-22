@@ -142,8 +142,6 @@
     <string name="sync_disconnect_detail">The saved Amazon sign-in is deleted from this device. Your sales data stays. Reconnecting may need your password and a new verification code.</string>
     <string name="sync_unmetered_only">Sync only available over unmetered connections.</string>
 
-    <string name="sync_invalidate_section">Unconsolidated data</string>
-    <string name="sync_invalidate_data">Invalidate unconsolidated data</string>
     <string name="sync_invalidate_title">Invalidate unconsolidated data?</string>
     <string name="sync_invalidate_detail">All data not fully consolidated by Amazon will be downloaded again with the next sync. This can help when currency fluctuations, Amazon-side caching or other edge cases leave a small difference from the KDP dashboard. Embers settles consolidated KDP data anyway after two months, so no action is really required. This option can only be used once a day and is not recommended for daily use.</string>
     <string name="sync_invalidate_used_today">It has already been used today, so it is not available again until tomorrow.</string>

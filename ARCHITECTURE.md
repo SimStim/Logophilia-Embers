@@ -2086,15 +2086,17 @@ summed across every stored day:
   There is no data-wipe action in Disconnect; the separate hidden Reset app action
   clears everything after confirmation.
 - Local-data summary: number of days and ASINs, with the stored date range.
-- The last card is **Unconsolidated data**, with an error-coloured **Invalidate
-  unconsolidated data** button. It opens a confirmation warning that all
-  unconsolidated data (the open 65-day window plus one overlap day for timezone
-  differences) will be downloaded again on the next sync, that exchange-rate
-  fluctuations, Amazon-side caching and other edge cases can cause minor
-  divergence from the KDP dashboard, and that after 65 days Amazon finalizes
-  royalty payments and the data is settled anyway. It notes the action is not
-  recommended for daily use and is limited to once a day. Confirming calls
-  `SyncScreenViewModel.invalidateUnconsolidatedData()`:
+- The **Invalidate unconsolidated data** action is hidden behind a five-second
+  hold on the Sync page's **Sync now** button (the same gesture pattern as the
+  top-bar reset); the old visible danger card is gone. A normal tap still starts
+  a sync, and the long hold opens the unchanged confirmation dialog without
+  also starting a sync. It warns that all unconsolidated data (the open 65-day
+  window plus one overlap day for timezone differences) will be downloaded
+  again on the next sync, that exchange-rate fluctuations, Amazon-side caching
+  and other edge cases can cause minor divergence from the KDP dashboard, and
+  that after 65 days Amazon finalizes royalty payments and the data is settled
+  anyway. It notes the action is not recommended for daily use and is limited
+  to once a day. Confirming calls `SyncScreenViewModel.invalidateUnconsolidatedData()`:
   `EmbersRepository.invalidateUnconsolidatedData(today)` clears `finalizedAt` and
   `settledAt` in `log_day_state` and `royalty_day_state` for
   `SettlementPolicy.invalidationStart(today)` (`settledThrough`, giving the open
@@ -2105,8 +2107,8 @@ summed across every stored day:
   `planEstimates` includes the pending months so title estimates are refreshed
   even if the month rolls over before the next sync; existing data rows stay in
   place until replacements arrive. The usage date is persisted as
-  `SettingsStore`'s `lastInvalidationDate`. On the same calendar day the button
-  is disabled, and while a sync is running it is disabled like Disconnect.
+  `SettingsStore`'s `lastInvalidationDate`. On the same calendar day the dialog
+  offers only Close; while a sync is running the hidden hold does not trigger.
 - Optional subtasks that fail without failing the run are named in
   `SyncOutcome.Success.incomplete` (`SyncIncomplete`: daily royalties, monthly
   title estimates, sales ranks, book covers). The Sync screen keeps the calm
@@ -4186,3 +4188,9 @@ context does not have to rediscover them.
   started detached in GUI mode and the updated debug build installed with data
   preserved; connected instrumented tests were not run because they uninstall
   the app.
+- Removed the visible **Unconsolidated data** danger card from the Sync page.
+  Its unchanged confirmation modal and once-a-day function now open from a
+  five-second hold on **Sync now**, using the same touch-slop/timeout gesture
+  as the hidden top-bar reset and suppressing the button's normal click on a
+  completed hold. Updated README/ARCHITECTURE and removed the obsolete
+  section/button strings. Unit tests, `lintDebug` and `assembleDebug` pass.

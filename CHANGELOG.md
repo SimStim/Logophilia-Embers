@@ -29,6 +29,10 @@ section, never mixed into an existing release section.
   date/month slice before upserting, inside the same Room transaction. Rows
   removed by a corrected KDP report no longer linger, and an interrupted write
   rolls back atomically.
+- **Hidden unconsolidated-data refresh:** the danger card on the Sync page is
+  removed; the same existing confirmation dialog and once-a-day invalidation
+  function now open from a five-second hold on **Sync now** (the same hidden
+  gesture pattern as the top-bar reset). A normal tap still starts a sync.
 - **Partial-result transparency:** if an optional subtask fails while the rest
   of the sync succeeds, the Sync page keeps the calm **Sync complete** message
   but names the lagging categories (daily royalties, monthly title estimates,

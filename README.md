@@ -72,16 +72,16 @@ complete history.
   next sync cycles; "Exit app" closes the app, while "Return to app" or tapping
   outside dismisses the dialog. If the sync finishes while the dialog is open,
   its message changes to "Sync has finished" and it closes after three seconds if
-  the user does nothing. The last card on the Sync page offers **Invalidate
-  unconsolidated data**. After a red confirmation dialog (not recommended for
-  daily use; at most once a day), it unmarks the open 65-day window plus one
-  overlap day so the next sync re-downloads that range's daily workbooks, daily
-  royalties, title estimates and monthly workbook rollup; existing rows stay
-  visible until refreshed. The dialog explains that currency fluctuations,
-  Amazon-side caching and similar edge cases can cause small differences from
-  the KDP dashboard, and that after 65 days Amazon finalizes royalties and the
-  data is settled anyway, so no action is required. The button is disabled once
-  the action has already been used today (and while a sync is running).
+  the user does nothing. The unconsolidated-data refresh is hidden behind a
+  five-second hold on the Sync page's **Sync now** button (the same hidden
+  gesture as the top-bar reset). After the red confirmation dialog (not
+  recommended for daily use; at most once a day), it unmarks the open 65-day
+  window plus one overlap day so the next sync re-downloads that range's daily
+  workbooks, daily royalties, title estimates and monthly workbook rollup;
+  existing rows stay visible until refreshed. The dialog explains that currency
+  fluctuations, Amazon-side caching and similar edge cases can cause small
+  differences from the KDP dashboard, and that after 65 days Amazon finalizes
+  royalties and the data is settled anyway, so no action is required.
 - Book covers come from Amazon's image CDN by ASIN. They download during sync and
   are read from disk afterwards, so they work offline and never spend mobile data.
   Existing covers are checked against the CDN at most once every 24 hours (a
