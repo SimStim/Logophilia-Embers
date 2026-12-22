@@ -177,7 +177,7 @@ Build both signed release artifacts from the same codebase and signing config
 
 - Signed APK: `app/build/outputs/apk/release/app-release.apk`
 - Signed AAB for Google Play: `app/build/outputs/bundle/release/app-release.aab`
-- Current version: `0.0.8 (8)`.
+- Current version: `0.0.9 (9)`.
 
 The APK/AAB contain no native code. Compose transitively brings
 `androidx.graphics:graphics-path:1.1.0`, whose AAR includes the upstream

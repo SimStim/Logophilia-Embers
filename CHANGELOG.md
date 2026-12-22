@@ -6,7 +6,7 @@ The changelog starts after **0.0.5**, the first version considered reliable and
 useful. Once a release has been cut, later changes belong in a new version
 section, never mixed into an existing release section.
 
-## 0.0.9 — 2026-12-19
+## 0.0.9 — 2026-12-21
 
 ### Changed
 
