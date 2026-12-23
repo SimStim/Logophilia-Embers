@@ -10,7 +10,7 @@ KDP session; the app ships no personal or sales data.
 
 Status: **milestones 1–6 and the added Month and unmetered-sync milestones are
 complete; 7 is code-complete but the Play/business account is external.** Version is
-`0.0.9 (9)`. The full history was live-verified on
+`0.0.10 (10)`. The full history was live-verified on
 2026-12-14; the first sync walks backwards for general distribution. Month carries
 the two monthly-stat tables (current and projected), Day compares the last three
 days, and the log is the daily document.
@@ -4470,3 +4470,29 @@ context does not have to rediscover them.
   with a Bright White thumb. `ThemeTest` now asserts the exact opaque switch
   colours; verified the off state reads as muted on the emulator and uses no
   off-palette shade.
+
+**Release 0.0.10 (2026-12-22)**
+
+- Cut `versionCode` 10 / `versionName` 0.0.10, minSdk 29 (Android 10), targetSdk
+  37. Includes everything since 0.0.9: the Overview card and rolling 30-day
+  Royalties chart on Month/Visual, the `EmbersThemeSpec` palette catalogue,
+  compact sticky Settings layout, Phosphor P3/P31 CRT themes with cover
+  tint/scanlines, Commodore 64 and ZX Spectrum exact palettes with crisp
+  quantized covers, and explicit ZX Spectrum switch-off colours.
+- Test suite reviewed: 243 JVM tests across 39 suites, 0 failures, 0 errors, 0
+  skipped. Instrumented test sources compiled
+  (`:app:compileDebugAndroidTestKotlin`); connected tests were not run because
+  they uninstall the shared emulator's app data. `:app:lintDebug`,
+  `:app:assembleRelease` and `:app:bundleRelease` pass; release APK/AAB contain
+  no `.so` or spreadsheet fixtures and pass the 16 KB zipalign check.
+- `apksigner` verifies V2 with `CN=Embers Release, OU=Mobile, O=Logophilia,
+  C=DE` (certificate SHA-256
+  `980767174f476b7d9d901b0c9cd80a767d38421d7f3cd44566b10aea606ef0b2`, the same
+  release key as 0.0.9); the AAB is signed with the same key.
+- Staged as `Apps/LogophiliaEmbers-0.0.10.apk` (3,796,500 bytes, sha256
+  `d97d8056cc056d9c423bf90b50dae5945125fe4eb04e30eec1b1aeb402980e9b`) and
+  `Apps/LogophiliaEmbers-0.0.10.aab` (4,718,062 bytes, sha256
+  `526fea8da3e26ccdf673280043b5754490da65d0fa1239c30ce9b451ec1a41a9`).
+- The shared emulator remains on the debug build with data preserved. Play
+  submission is deliberately held until the release is observed on the
+  physical device for a few days.
