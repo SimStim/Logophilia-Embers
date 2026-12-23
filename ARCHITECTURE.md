@@ -4478,7 +4478,8 @@ context does not have to rediscover them.
   Royalties chart on Month/Visual, the `EmbersThemeSpec` palette catalogue,
   compact sticky Settings layout, Phosphor P3/P31 CRT themes with cover
   tint/scanlines, Commodore 64 and ZX Spectrum exact palettes with crisp
-  quantized covers, and explicit ZX Spectrum switch-off colours.
+  quantized covers, explicit ZX Spectrum switch-off colours, and the static
+  splash updated to Ultimate Gray with the Rhodamine Red wordmark.
 - Test suite reviewed: 243 JVM tests across 39 suites, 0 failures, 0 errors, 0
   skipped. Instrumented test sources compiled
   (`:app:compileDebugAndroidTestKotlin`); connected tests were not run because
@@ -4489,10 +4490,29 @@ context does not have to rediscover them.
   C=DE` (certificate SHA-256
   `980767174f476b7d9d901b0c9cd80a767d38421d7f3cd44566b10aea606ef0b2`, the same
   release key as 0.0.9); the AAB is signed with the same key.
-- Staged as `Apps/LogophiliaEmbers-0.0.10.apk` (3,796,500 bytes, sha256
-  `d97d8056cc056d9c423bf90b50dae5945125fe4eb04e30eec1b1aeb402980e9b`) and
-  `Apps/LogophiliaEmbers-0.0.10.aab` (4,718,062 bytes, sha256
-  `526fea8da3e26ccdf673280043b5754490da65d0fa1239c30ce9b451ec1a41a9`).
+- Staged as `Apps/LogophiliaEmbers-0.0.10.apk` (3,801,772 bytes, sha256
+  `60e71d494361da4ce7f32e6b9e588b62c42f3916a5bc88d6f48e37a90492399b`) and
+  `Apps/LogophiliaEmbers-0.0.10.aab` (4,723,472 bytes, sha256
+  `84a69db6ff55cd882cc04e4080fb02829a014ce570179350f7480f73b10c60de`).
 - The shared emulator remains on the debug build with data preserved. Play
   submission is deliberately held until the release is observed on the
   physical device for a few days.
+
+**Splash palette update (2026-12-22)**
+
+- Updated the fixed static splash to the company palette: Ultimate Gray
+  `#939597` background and Rhodamine Red `#E44C9A` Logophilia wordmark.
+  `colors.xml` adds `embers_ultimate_gray`; both `values/themes.xml` and
+  `values-night/themes.xml` use it for `windowSplashScreenBackground`;
+  `splash_background.xml` (Android 10/11) layers the new
+  `app_logo_rhodamine.xml` (same paths as `app_logo_ink`, fill `#E44C9A`) over
+  Ultimate Gray; `splash_wordmark.xml` (Android 12+) insets the same Rhodamine
+  wordmark. The launcher icon remains Rhodamine Red with black ink. Kept
+  `versionCode` 10 / `versionName` 0.0.10 as instructed.
+- Verified a cold-start screen recording on the API 29 emulator shows the
+  centred Rhodamine wordmark on Ultimate Gray before the app content appears.
+  Unit tests (243 across 39 suites), `:app:lintDebug`,
+  `:app:compileDebugAndroidTestKotlin`, `:app:assembleRelease` and
+  `:app:bundleRelease` pass; rebuilt APK/AAB were re-staged in `Apps/` with the
+  sizes and hashes above (APK still signed with the same release certificate
+  and passes the 16 KB zipalign check).

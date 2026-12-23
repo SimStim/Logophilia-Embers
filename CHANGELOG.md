@@ -10,6 +10,9 @@ section, never mixed into an existing release section.
 
 ### Changed
 
+- **Static splash palette:** the launch window now uses the company-default
+  Ultimate Gray `#939597` background with the Logophilia wordmark in Rhodamine
+  Red `#E44C9A`; the launcher icon remains Rhodamine Red with black ink.
 - **Theme choice order:** Settings lists **System**, **Light**, **Dark** instead
   of Light, Dark, System so System stays distinguishable at the top and future
   explicit themes can be added below it. Stored theme names are unchanged.

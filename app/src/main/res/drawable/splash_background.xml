@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Launch-window background for Android 10/11: Rhodamine Red with the
-     Logophilia wordmark centred. Android 12+ uses the splash-screen icon
-     attribute in Theme.Embers instead. -->
+<!-- Launch-window background for Android 10/11: Ultimate Gray with the
+     Rhodamine Red Logophilia wordmark centred. Android 12+ uses the
+     splash-screen icon attribute in Theme.Embers instead. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@color/embers_rhodamine" />
+    <item android:drawable="@color/embers_ultimate_gray" />
     <item
-        android:drawable="@drawable/app_logo_ink"
+        android:drawable="@drawable/app_logo_rhodamine"
         android:gravity="center"
         android:width="160dp"
         android:height="160dp" />
