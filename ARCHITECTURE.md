@@ -4516,3 +4516,20 @@ context does not have to rediscover them.
   `:app:bundleRelease` pass; rebuilt APK/AAB were re-staged in `Apps/` with the
   sizes and hashes above (APK still signed with the same release certificate
   and passes the 16 KB zipalign check).
+
+**Pre-submission polish (2026-12-22, version unchanged at 0.0.10)**
+
+- Abbreviated the Settings label for Commodore 64 to **C=64**
+  (`settings_theme_commodore64`) so it stays on one line on narrow physical
+  displays. The theme, palette and documentation name remain Commodore 64.
+- Extended `EmbersThemeSpec` with `trendGrid`, `trendBaseline` and
+  `trendFillAlpha`. `TrendChart` uses those opaque colours/tokens when set;
+  otherwise it keeps the previous `outlineVariant`/`outline` alpha grid and
+  `0.20` translucent fills. Commodore 64 uses `C64Purple` grid,
+  `C64LightBlue` baseline and no fill; ZX Spectrum uses `ZxCyan` grid,
+  `ZxBlue` baseline and no fill. All plot strokes, grid and baseline colours
+  are exact palette codes, and the shaded area is omitted rather than blended.
+  Added `ThemeTest` assertions for the exact opaque chart colours and
+  `trendFillAlpha == 0`.
+- Version remains `0.0.10 (10)` until the Play Store submission bump; no
+  release artifacts were rebuilt for this polish pass.

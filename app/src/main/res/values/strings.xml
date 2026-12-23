@@ -232,7 +232,7 @@
     <string name="settings_theme_system">System</string>
     <string name="settings_theme_phosphor_p3">Phosphor P3</string>
     <string name="settings_theme_phosphor_p31">Phosphor P31</string>
-    <string name="settings_theme_commodore64">Commodore 64</string>
+    <string name="settings_theme_commodore64">C=64</string>
     <string name="settings_theme_zx_spectrum">ZX Spectrum</string>
     <string name="settings_theme_switch_to_light">Switch to light theme</string>
     <string name="settings_theme_switch_to_dark">Switch to dark theme</string>

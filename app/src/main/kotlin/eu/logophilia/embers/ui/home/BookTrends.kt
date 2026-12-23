@@ -64,7 +64,6 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 private val CHART_HEIGHT = 180.dp
-private val FILL_ALPHA = 0.20f
 
 /** Which rolling chart owns the open day popover. */
 internal enum class TrendCard {
@@ -180,8 +179,10 @@ internal fun TrendChart(
     popupContent: @Composable (fraction: Float) -> Unit,
 ) {
     val normalised = series.map { normaliseToPeak(it.values) }
-    val grid = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-    val baseline = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+    val theme = LocalEmbersTheme.current
+    val grid = theme.trendGrid ?: MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    val baseline = theme.trendBaseline ?: MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+    val fillAlpha = theme.trendFillAlpha
     val pointCount = dates.size
     val selectedDay = selected?.let(dates::getOrNull)
     val selectedFraction = if (selectedDay != null && pointCount > 1) {
@@ -262,24 +263,27 @@ internal fun TrendChart(
                 val xStep = if (pointCount > 1) width / (pointCount - 1) else 0f
 
                 // Fills first, then every stroke, so a later translucent fill
-                // cannot wash out an earlier line.
-                normalised.forEachIndexed { index, values ->
-                    if (values.size < 2) return@forEachIndexed
-                    val fill = Path().apply {
-                        moveTo(0f, plotBottom)
-                        values.forEachIndexed { pointIndex, value ->
-                            lineTo(
-                                x = pointIndex * xStep,
-                                y = plotBottom - value.coerceIn(0f, 1f) * plotHeight,
-                            )
+                // cannot wash out an earlier line. Palette themes set the
+                // fill alpha to 0 so no blended off-palette shades appear.
+                if (fillAlpha > 0f) {
+                    normalised.forEachIndexed { index, values ->
+                        if (values.size < 2) return@forEachIndexed
+                        val fill = Path().apply {
+                            moveTo(0f, plotBottom)
+                            values.forEachIndexed { pointIndex, value ->
+                                lineTo(
+                                    x = pointIndex * xStep,
+                                    y = plotBottom - value.coerceIn(0f, 1f) * plotHeight,
+                                )
+                            }
+                            lineTo((values.size - 1) * xStep, plotBottom)
+                            close()
                         }
-                        lineTo((values.size - 1) * xStep, plotBottom)
-                        close()
+                        drawPath(
+                            path = fill,
+                            color = series[index].color.copy(alpha = fillAlpha),
+                        )
                     }
-                    drawPath(
-                        path = fill,
-                        color = series[index].color.copy(alpha = FILL_ALPHA),
-                    )
                 }
 
                 normalised.forEachIndexed { index, values ->

@@ -43,6 +43,27 @@ class ThemeTest {
     }
 
     @Test
+    fun `C64 and ZX Spectrum trend charts use exact opaque palette colours`() {
+        val cases = listOf(
+            EmbersThemes.Commodore64 to C64Palette,
+            EmbersThemes.ZxSpectrum to ZxSpectrumPalette,
+        )
+        for ((theme, palette) in cases) {
+            assertEquals(0f, theme.trendFillAlpha)
+            val allowed = palette.map { it.toArgb() }.toSet()
+            val chartColours = buildList {
+                addAll(theme.trendChart.map { it.toArgb() })
+                add(theme.trendGrid!!.toArgb())
+                add(theme.trendBaseline!!.toArgb())
+            }
+            for (argb in chartColours) {
+                assertEquals(0xFF, argb ushr 24)
+                assertTrue(argb in allowed)
+            }
+        }
+    }
+
+    @Test
     fun `every theme separates selected and muted option ink`() {
         val themes = listOf(
             EmbersThemes.Light,

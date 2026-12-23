@@ -228,6 +228,9 @@ private val C64Theme = EmbersThemeSpec(
         C64LightRed, C64LightBlue, C64Purple, C64Red, C64Orange, C64Gray,
     ),
     trendChart = listOf(C64LightGreen, C64Yellow, C64White),
+    trendGrid = C64Purple,
+    trendBaseline = C64LightBlue,
+    trendFillAlpha = 0f,
     ordersChip = EmbersChipColors(C64Cyan, C64Black),
     kenpChip = EmbersChipColors(C64LightGreen, C64Black),
     positive = C64LightGreen,
@@ -303,6 +306,9 @@ private val ZxSpectrumTheme = EmbersThemeSpec(
         ZxBrightCyan,
     ),
     trendChart = listOf(ZxBlue, ZxRed, ZxBlack),
+    trendGrid = ZxCyan,
+    trendBaseline = ZxBlue,
+    trendFillAlpha = 0f,
     ordersChip = EmbersChipColors(ZxBlue, ZxBrightWhite),
     kenpChip = EmbersChipColors(ZxYellow, ZxBlack),
     positive = ZxBlue,
@@ -329,6 +335,12 @@ internal data class EmbersThemeSpec(
     val colorScheme: ColorScheme,
     val marketplaceChart: List<Color>,
     val trendChart: List<Color>,
+    /** Optional opaque grid colour; null uses the theme outline with alpha. */
+    val trendGrid: Color? = null,
+    /** Optional opaque baseline colour; null uses the theme outline with alpha. */
+    val trendBaseline: Color? = null,
+    /** Area fill opacity; 0 skips the fill entirely so palette themes stay exact. */
+    val trendFillAlpha: Float = 0.20f,
     val ordersChip: EmbersChipColors,
     val kenpChip: EmbersChipColors,
     val positive: Color,

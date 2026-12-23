@@ -13,6 +13,12 @@ section, never mixed into an existing release section.
 - **Static splash palette:** the launch window now uses the company-default
   Ultimate Gray `#939597` background with the Logophilia wordmark in Rhodamine
   Red `#E44C9A`; the launcher icon remains Rhodamine Red with black ink.
+- **Settings and chart polish:** the Settings theme option is abbreviated to
+  **C=64** so it fits narrow devices on one line. Month/Visual's Book trends and
+  Royalties charts use exact opaque palette colours for their grid and
+  baseline in Commodore 64 and ZX Spectrum, with the shaded area omitted there
+  (transparent) instead of blending off-palette shades; other themes keep their
+  translucent fills.
 - **Theme choice order:** Settings lists **System**, **Light**, **Dark** instead
   of Light, Dark, System so System stays distinguishable at the top and future
   explicit themes can be added below it. Stored theme names are unchanged.
