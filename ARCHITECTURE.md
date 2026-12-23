@@ -1802,9 +1802,23 @@ figures — in the account's base currency and including an estimated KENP share
 summed from the per-storefront `table/titles` responses — and that converted
 figure is the ranking key for the Visual carousel.
 
+#### Overview card
+
+The first card on a fresh install is **Overview**, with three stacked sections:
+**Royalties (EUR)** (the current month's converted `royaltyTotal`, base currency
+in parentheses), **Orders** (current `paidEbooks + freeEbooks`) and **KENP**
+(current `kenp`). Section headers use `labelSmall` like the chart axis labels
+and pie country names. The card measures the widest of the three formatted
+numbers and fits it to 75% of its content width, then applies that same font
+size to all three right-aligned numbers. Numbers are drawn on a Canvas via an
+Android Paint using the EB Garamond resource and placed against the tight digit
+text bounds (ignoring the font's taller parenthesis/accent ascent and excess
+line box), so the header-to-number spacing stays compact. Missing royalties show
+`—`; counts use the Detail table's rounded formatting.
+
 #### Rolling Royalties chart
 
-The first card on a fresh install is **Royalties**, a rolling 30-day chart using
+The next card on a fresh install is **Royalties**, a rolling 30-day chart using
 the Book trends template. It plots the daily converted base-currency royalty
 total (`SUM(amount)` from the existing `marketplace_estimate_day` rows over the
 same today−30..today window, zero-filled), computed on Home load by
@@ -1914,8 +1928,8 @@ The carousel reserves the tallest card's height, based on the largest number of
 currency lines in the month, so a two-currency card entering or leaving the
 viewport never pushes the pie up or down.
 
-Every card on the Visual side — Royalties, the carousel, Book trends and both
-pies — carries a grabber at its top-right: a 2×3 grid of small dots, aligned with the card's
+Every card on the Visual side — Overview, Royalties, the carousel, Book trends
+and both pies — carries a grabber at its top-right: a 2×3 grid of small dots, aligned with the card's
 20 dp content padding rather than hugging the border. Dragging the grabber lifts the card, follows the finger and drops it into
 a new position; the other cards slide to close the gap it left and open one where
 it will land. The page scrolls automatically when the finger nears either edge, so
@@ -2389,7 +2403,7 @@ JVM:
   and bundled slice always last.
 - `DefaultViewTest` — current default-view names and legacy value mapping.
 - `VisualOrderTest` — Month and Ever card order normalisation, including the
-  first-install Royalties-first Month order.
+  first-install Overview-first Month order.
 - `RoyaltyTrendTest` — rolling window combining converted daily totals and
   native-currencies maps, sparse zero-filled expansion, and an empty-history
   baseline.
@@ -4273,3 +4287,19 @@ context does not have to rediscover them.
   `medium_phone_29` preserving data, and verified the card renders on Month
   Visual (existing stored order places it at the end); unit tests, `lintDebug`
   and `assembleDebug` pass.
+
+**Overview card (2026-12-22)**
+
+- Added `VisualCard.OVERVIEW` as the first default card on a fresh install and
+  `OverviewCard`: current-month converted Royalties (base currency in
+  parentheses), paid+free Orders and KENP from `MonthlyTotals`, with
+  `labelSmall` headers and right-aligned EB Garamond numbers. The widest
+  formatted number is fitted to 75% of the card content width and the same font
+  size is used for all three. Numbers are drawn via Android Paint against the
+  tight digit bounding box (not the font's full ascent/line box), keeping the
+  header-to-number spacing compact.
+- Added `HomeMathTest` coverage for the Overview formatting; updated
+  `VisualOrderTest` for Overview-first defaults. Verified on the API 29
+  emulator that the card shows Royalties (EUR) / Orders / KENP with compact
+  section boxes and right-aligned numbers; unit tests, `lintDebug` and
+  `assembleDebug` pass.

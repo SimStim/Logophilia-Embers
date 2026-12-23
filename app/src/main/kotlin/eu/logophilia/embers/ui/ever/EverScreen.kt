@@ -96,7 +96,6 @@ private const val VALUE_WEIGHT = 0.72f
 private val CARD_WIDTH = 120.dp
 private val COVER_HEIGHT = CARD_WIDTH * 1.6f
 private val CARD_SPACING = 16.dp
-private val CONTENT_PADDING = 8.dp
 private val CARD_TEXT_SPACING = 8.dp
 private val BSR_LINE_SPACING = 2.dp
 private val ARROW_GUTTER = 48.dp
@@ -373,7 +372,7 @@ private fun EverBsrCarousel(
     val bsrBlockHeight = lineHeight * 2 + BSR_LINE_SPACING
     val captionHeight = carouselCaptionBlockHeight()
     val arrowTop = arrowTop(captionHeight)
-    val carouselHeight = captionHeight + CONTENT_PADDING + COVER_HEIGHT +
+    val carouselHeight = captionHeight + COVER_HEIGHT +
         CARD_TEXT_SPACING + bsrBlockHeight
 
     LaunchedEffect(listState) {
@@ -398,7 +397,6 @@ private fun EverBsrCarousel(
                 start = ARROW_GUTTER,
                 end = ARROW_GUTTER,
                 top = captionHeight,
-                bottom = CONTENT_PADDING,
             ),
             horizontalArrangement = Arrangement.spacedBy(CARD_SPACING),
             modifier = Modifier.fillMaxWidth(),
@@ -455,7 +453,7 @@ private fun EverRoyaltyCarousel(
     }
     val captionHeight = carouselCaptionBlockHeight()
     val arrowTop = arrowTop(captionHeight)
-    val carouselHeight = captionHeight + CONTENT_PADDING + COVER_HEIGHT +
+    val carouselHeight = captionHeight + COVER_HEIGHT +
         CARD_TEXT_SPACING + lineHeight
 
     Box(
@@ -474,7 +472,6 @@ private fun EverRoyaltyCarousel(
                 start = ARROW_GUTTER,
                 end = ARROW_GUTTER,
                 top = captionHeight,
-                bottom = CONTENT_PADDING,
             ),
             horizontalArrangement = Arrangement.spacedBy(CARD_SPACING),
             modifier = Modifier.fillMaxWidth(),
@@ -550,7 +547,7 @@ private fun EverKenpCarousel(
     }
     val captionHeight = carouselCaptionBlockHeight()
     val arrowTop = arrowTop(captionHeight)
-    val carouselHeight = captionHeight + CONTENT_PADDING + COVER_HEIGHT +
+    val carouselHeight = captionHeight + COVER_HEIGHT +
         CARD_TEXT_SPACING + lineHeight
 
     Box(
@@ -569,7 +566,6 @@ private fun EverKenpCarousel(
                 start = ARROW_GUTTER,
                 end = ARROW_GUTTER,
                 top = captionHeight,
-                bottom = CONTENT_PADDING,
             ),
             horizontalArrangement = Arrangement.spacedBy(CARD_SPACING),
             modifier = Modifier.fillMaxWidth(),

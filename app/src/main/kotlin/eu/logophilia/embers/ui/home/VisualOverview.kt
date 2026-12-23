@@ -80,6 +80,7 @@ import androidx.compose.ui.zIndex
 import eu.logophilia.embers.R
 import eu.logophilia.embers.data.BookTrend
 import eu.logophilia.embers.data.MarketplaceRoyalty
+import eu.logophilia.embers.data.MonthlyTotals
 import eu.logophilia.embers.data.RoyaltySplit
 import eu.logophilia.embers.data.RoyaltyTrend
 import eu.logophilia.embers.data.TitleRoyalty
@@ -112,7 +113,6 @@ private val CARD_WIDTH = 120.dp
 /** 1:1.6, the ratio Amazon asks for and the CDN serves (313x500). */
 private val COVER_HEIGHT = CARD_WIDTH * 1.6f
 private val CARD_SPACING = 16.dp
-private val CONTENT_PADDING = 8.dp
 private val CARD_TEXT_SPACING = 8.dp
 private val AMOUNT_LINE_SPACING = 2.dp
 
@@ -175,6 +175,7 @@ private fun arrowTop(captionHeight: Dp): Dp =
  */
 @Composable
 internal fun VisualOverview(
+    currentTotals: MonthlyTotals,
     titleRoyalties: List<TitleRoyalty>,
     marketplaceRoyalties: List<MarketplaceRoyalty>,
     royaltySplit: RoyaltySplit,
@@ -206,6 +207,7 @@ internal fun VisualOverview(
     // A tiny nonzero amount (e.g. Germany's EUR 0.07) is real and stays.
     val positiveMarketplaceRoyalties = marketplaceRoyalties.filter { it.amount > 0.0 }
     val availableCards = buildList {
+        add(VisualCard.OVERVIEW)
         add(VisualCard.ROYALTIES)
         if (titleRoyalties.isNotEmpty()) add(VisualCard.CAROUSEL)
         add(VisualCard.TRENDS)
@@ -253,6 +255,11 @@ internal fun VisualOverview(
                 label = { card -> visualCardLabel(card) },
             ) { card ->
                 when (card) {
+                    VisualCard.OVERVIEW -> OverviewCard(
+                        totals = currentTotals,
+                        baseCurrency = baseCurrency,
+                    )
+
                     VisualCard.ROYALTIES -> RoyaltyTrendsCard(
                         trend = royaltyTrend,
                         baseCurrency = baseCurrency,
@@ -314,6 +321,7 @@ private fun mergeVisibleOrder(
 @Composable
 private fun visualCardLabel(card: VisualCard): String = stringResource(
     when (card) {
+        VisualCard.OVERVIEW -> R.string.home_overview_title
         VisualCard.ROYALTIES -> R.string.home_royalty_trends_title
         VisualCard.CAROUSEL -> R.string.home_carousel_title
         VisualCard.TRENDS -> R.string.home_trends_title
@@ -351,7 +359,7 @@ private fun RoyaltyCarousel(
         AMOUNT_LINE_SPACING * (maxAmountLines - 1).toFloat()
     val captionHeight = carouselCaptionBlockHeight()
     val arrowTop = arrowTop(captionHeight)
-    val carouselHeight = captionHeight + CONTENT_PADDING + COVER_HEIGHT +
+    val carouselHeight = captionHeight + COVER_HEIGHT +
         CARD_TEXT_SPACING + amountBlockHeight
 
     Box(
@@ -370,7 +378,6 @@ private fun RoyaltyCarousel(
                 start = ARROW_GUTTER,
                 end = ARROW_GUTTER,
                 top = captionHeight,
-                bottom = CONTENT_PADDING,
             ),
             horizontalArrangement = Arrangement.spacedBy(CARD_SPACING),
             modifier = Modifier.fillMaxWidth(),

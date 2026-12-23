@@ -10,6 +10,13 @@ section, never mixed into an existing release section.
 
 ### Added
 
+- **Overview card on Month/Visual:** the first card on a fresh install shows the
+  current month's converted **Royalties (EUR)** (base currency in parentheses),
+  combined paid+free **Orders** and **KENP** pages, each with a small label
+  header and a large right-aligned EB Garamond number. The widest number is
+  sized to 75% of the card content width and that font size is shared by all
+  three; numbers are placed by their tight digit bounding box so heading spacing
+  stays compact.
 - **Rolling 30-day Royalties chart on Month/Visual:** a new **Royalties** card
   using the Book trends chart template plots the daily converted base-currency
   royalty total over the last 30 days (today included), computed from the

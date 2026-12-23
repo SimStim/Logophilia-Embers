@@ -150,6 +150,7 @@ fun HomeScreen(
                     )
                 }
                 VisualOverview(
+                    currentTotals = state.overview?.current ?: MonthlyTotals(),
                     titleRoyalties = state.titleRoyalties,
                     marketplaceRoyalties = state.marketplaceRoyalties,
                     royaltySplit = state.royaltySplit,

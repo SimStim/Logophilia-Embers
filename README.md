@@ -276,6 +276,10 @@ When the first sync finishes, Month opens in **Detail** with the monthly tables
 (current and projected). The **Royalties** row leads with the month's total in the
 account's base currency — KDP's own converted figure, orders plus KENP — and then
 lists the native per-currency amounts below it. Its **Visual** side starts with
+**Overview**, showing the current month's converted Royalties (base currency in
+parentheses), total paid+free Orders and KENP pages as three large right-aligned
+EB Garamond numbers beneath small section labels; the widest is fitted to 75%
+of the card width and the same size is used for all three. Next is
 **Royalties**, a rolling 30-day chart of the daily converted base-currency
 royalty total computed from the existing daily snapshots (the y-axis is
 labelled with the account's base currency in lowercase; tapping or swiping a

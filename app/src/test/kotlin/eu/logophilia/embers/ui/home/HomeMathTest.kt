@@ -5,6 +5,7 @@ import eu.logophilia.embers.data.coveredDays
 import eu.logophilia.embers.data.projectedTo
 import java.time.LocalDate
 import java.time.YearMonth
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -142,5 +143,40 @@ class HomeMathTest {
         val partial = MonthlyTotals(paidEbooks = 10.0)
 
         assertEquals(29.0, partial.projectedTo(february, daysCovered = 10)!!.paidEbooks, 0.001)
+    }
+
+    @Test
+    fun `overview numbers combine orders and format the current month values`() {
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.US)
+            val numbers = overviewNumbers(
+                MonthlyTotals(
+                    paidEbooks = 6.0,
+                    freeEbooks = 4.0,
+                    kenp = 1570.0,
+                    royaltyTotal = 62.65,
+                ),
+            )
+            assertEquals("62.65", numbers.royalties)
+            assertEquals("10", numbers.orders)
+            assertEquals("1,570", numbers.kenp)
+        } finally {
+            Locale.setDefault(previous)
+        }
+    }
+
+    @Test
+    fun `overview royalties stay a dash until the monthly estimate arrives`() {
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.US)
+            val numbers = overviewNumbers(MonthlyTotals(paidEbooks = 2.0, freeEbooks = 1.0))
+            assertEquals("—", numbers.royalties)
+            assertEquals("3", numbers.orders)
+            assertEquals("0", numbers.kenp)
+        } finally {
+            Locale.setDefault(previous)
+        }
     }
 }

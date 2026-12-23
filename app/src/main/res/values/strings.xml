@@ -43,6 +43,10 @@
     <string name="home_carousel_previous">Previous title</string>
     <string name="home_carousel_next">Next title</string>
     <string name="home_carousel_title">Royalties, native per marketplace</string>
+    <string name="home_overview_title">Overview</string>
+    <string name="home_overview_royalties_currency">Royalties (%1$s)</string>
+    <string name="home_overview_orders">Orders</string>
+    <string name="home_overview_kenp">KENP</string>
     <string name="home_marketplaces_title">Top marketplaces</string>
     <string name="home_royalty_sources_title">Royalty sources</string>
     <string name="home_royalty_kindle">Kindle+</string>

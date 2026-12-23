@@ -13,6 +13,7 @@ class VisualOrderTest {
             VisualCard.MARKETPLACE,
             VisualCard.TRENDS,
             VisualCard.ROYALTIES,
+            VisualCard.OVERVIEW,
         )
 
         assertEquals(stored, normaliseVisualOrder(stored))
@@ -25,6 +26,7 @@ class VisualOrderTest {
         assertEquals(
             listOf(
                 VisualCard.SOURCE,
+                VisualCard.OVERVIEW,
                 VisualCard.ROYALTIES,
                 VisualCard.CAROUSEL,
                 VisualCard.TRENDS,
@@ -35,9 +37,10 @@ class VisualOrderTest {
     }
 
     @Test
-    fun `an empty order puts Royalties first on a fresh install`() {
+    fun `an empty order puts Overview first on a fresh install`() {
         assertEquals(
             listOf(
+                VisualCard.OVERVIEW,
                 VisualCard.ROYALTIES,
                 VisualCard.CAROUSEL,
                 VisualCard.TRENDS,
