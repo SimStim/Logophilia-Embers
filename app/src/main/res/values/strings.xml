@@ -239,12 +239,6 @@
     <string name="settings_startup">Startup</string>
     <string name="settings_default_view">Default view</string>
     <string name="settings_default_view_detail">Opens when the app starts.</string>
-    <string name="settings_default_day">Day</string>
-    <string name="settings_default_month_detail">Month (Detail)</string>
-    <string name="settings_default_month_visual">Month (Visual)</string>
-    <string name="settings_default_ever_detail">Ever (Detail)</string>
-    <string name="settings_default_ever_visual">Ever (Visual)</string>
-    <string name="settings_default_logs">Log</string>
 
     <string name="settings_sync">Automatic sync</string>
     <string name="settings_auto_sync_title">Sync on app start</string>

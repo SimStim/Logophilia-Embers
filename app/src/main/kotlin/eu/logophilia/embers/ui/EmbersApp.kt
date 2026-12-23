@@ -147,11 +147,11 @@ fun EmbersApp(
     }
     // Hoisted out of HomeScreen so switching tabs does not reset the view.
     var homeVisual by rememberSaveable {
-        mutableStateOf(settings.defaultView == DefaultView.MONTH_VISUAL)
+        mutableStateOf(settings.monthVisual)
     }
     var homeProjected by rememberSaveable { mutableStateOf(false) }
     var everVisual by rememberSaveable {
-        mutableStateOf(settings.defaultView == DefaultView.EVER_VISUAL)
+        mutableStateOf(settings.everVisual)
     }
 
     val logViewModel: LogViewModel = viewModel(

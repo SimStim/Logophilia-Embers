@@ -10,8 +10,11 @@ complete history.
 - No account, no cloud, no telemetry. Everything lives in a local Room database.
 - Settings are local too: the theme choices are ordered **System**, **Light**,
   **Dark**, **Phosphor P3**, **Phosphor P31**, **Commodore 64**, **ZX Spectrum**;
-  the app can open on Day, Month (Detail), Month (Visual), Ever (Detail), Ever
-  (Visual), or Log, and
+  Settings keeps System on its own line and pairs Light/Dark, Phosphor P3/P31
+  and Commodore 64/ZX Spectrum on shared rows. The app can open on Day, Month
+  (Detail or Visual), Ever (Detail or Visual), or Log, with Month and Ever
+  using inline Detail/Visual switches on the Startup card that remember the
+  last Month/Ever sub-view even while the default view is Day or Log, and
   **Sync on app start** can optionally start a sync when the app opens or
   returns to the foreground if connected, unmetered and outside the cooldown
   (off by default). The theme defaults to the system and the startup view to

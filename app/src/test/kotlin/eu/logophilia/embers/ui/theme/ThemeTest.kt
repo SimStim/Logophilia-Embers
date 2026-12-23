@@ -6,6 +6,7 @@ import eu.logophilia.embers.data.settings.ThemeMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -129,6 +130,16 @@ class ThemeTest {
         assertEquals(0xFFD7D7D7.toInt(), EmbersThemes.ZxSpectrum.colorScheme.surface.toArgb())
         assertEquals(0xFF000000.toInt(), EmbersThemes.ZxSpectrum.colorScheme.onSurface.toArgb())
         assertThemeUsesOnlyPalette(EmbersThemes.ZxSpectrum, ZxSpectrumPalette)
+        val switchOff = EmbersThemes.ZxSpectrum.switchOff
+        assertNotNull(switchOff)
+        assertEquals(0xFF0000D7.toInt(), switchOff!!.thumb.toArgb())
+        assertEquals(0xFFD7D7D7.toInt(), switchOff.track.toArgb())
+        assertEquals(0xFF0000D7.toInt(), switchOff.border.toArgb())
+        assertEquals(1f, switchOff.thumb.alpha)
+        assertEquals(1f, switchOff.track.alpha)
+        assertEquals(1f, switchOff.border.alpha)
+        assertNull(EmbersThemes.Light.switchOff)
+        assertNull(EmbersThemes.Commodore64.switchOff)
     }
 
     private fun assertThemeUsesOnlyPalette(theme: EmbersThemeSpec, palette: List<Color>) {

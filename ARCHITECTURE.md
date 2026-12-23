@@ -2578,19 +2578,26 @@ during daily use.
     scaling from the days the sync has covered.
 11. **Default view** — Month (Detail) by default, so the dashboard is the first
     thing seen. Settings can change it to Day, Month (Detail), Month (Visual),
-    Ever (Detail), Ever (Visual), or Log; the choice applies on the next fresh
-    launch. Sync and Settings are not startup choices.
+    Ever (Detail), Ever (Visual), or Log; Day and Log are single radio rows,
+    while Month and Ever each share a radio row with an inline Detail/Visual
+    `BinarySwitch`. The last Month and Ever sub-views persist even while the
+    default view is Day or Log, so returning to Month/Ever restores Visual or
+    Detail rather than resetting. The choice applies on the next fresh launch.
+    Sync and Settings are not startup choices.
 12. **Unmetered-only sync** — report downloads require a validated, unmetered active
     network, mirroring Hermes. Sync now is disabled otherwise; on mobile data the
     Sync screen says why. The gate is re-checked before every request, so a mid-run
     switch stops the run instead of spending data.
-13. **Settings** — the gear in the top app bar opens a dedicated screen with a
-    light/dark/system theme choice and the startup view. Settings is not a bottom
-    tab, but the shared top bar and bottom navigation stay in place; tapping any
-    bottom tab leaves Settings without discarding the current choices. A sun/moon
-    action to the left of the gear shows the theme it will switch to (moon in
-    Light, sun in Dark), toggles between those explicit themes, and persists the
-    choice; System can only be selected on the Settings page.
+13. **Settings** — the gear in the top app bar opens a dedicated screen with the
+    theme choices and the startup view. Appearance keeps System on its own line
+    and pairs Light/Dark, Phosphor P3/P31 and Commodore 64/ZX Spectrum on shared
+    rows; Startup keeps Day and Log as radio rows and pairs Month/Ever with
+    inline Detail/Visual switches. Settings is not a bottom tab, but the shared
+    top bar and bottom navigation stay in place; tapping any bottom tab leaves
+    Settings without discarding the current choices. A sun/moon action to the
+    left of the gear shows the theme it will switch to (moon in Light, sun in
+    Dark), toggles between those explicit themes, and persists the choice;
+    System can only be selected on the Settings page.
 14. **No pull-to-refresh, cancel or automatic retry** — the Sync page is the only
     refresh path, a run is small enough to let finish while the app stays navigable,
     and a failed run leaves `lastSyncAt` untouched so Sync now is immediately
@@ -4425,3 +4432,41 @@ context does not have to rediscover them.
   blue. Added a `ThemeTest` guard that every theme's `primary` differs from
   `onSurfaceVariant`. Verified the ZX Spectrum Detail/Visual switch on the
   emulator.
+- Compacted Settings: Appearance keeps System as a full-width radio row and
+  renders the remaining themes in three two-column rows (`ThemePairRow` +
+  `CompactChoice`): Light/Dark, Phosphor P3/P31, Commodore 64/ZX Spectrum.
+  Startup keeps Day and Log as radio rows and replaces the four separate
+  Month/Ever Detail/Visual rows with two `StartupPairRow`s, each combining the
+  base radio selection with a compact `BinarySwitch` (`Detail`/`Visual`). The
+  base row defaults to Detail only when neither variant was selected; tapping
+  an already-selected Month/Ever row no longer resets Visual to Detail.
+  Removed the now-unused `settings_default_*` strings in favour of the existing
+  tab/Detail/Visual strings. All settings radio rows share the same 12 dp
+  `ChoiceLabelGap` between the radio button and label. Unit tests, lint and
+  `assembleDebug` pass; verified the compact layout in Settings on the
+  emulator.
+- Made the Month/Ever Detail/Visual choices sticky in `AppSettings`:
+  `monthVisual` and `everVisual` store the last sub-view independently of
+  `defaultView`, persisted as `month_visual`/`ever_visual` in SharedPreferences.
+  `withDefaultView` updates the matching flag only when a Month/Ever variant is
+  selected and leaves both flags alone for Day/Log; existing installs without
+  the new keys derive the flags from `default_view`. Startup switches now bind
+  to those flags, tapping a Month/Ever base row restores its remembered
+  variant, and `EmbersApp` initialises its home/ever view from them (so
+  Month/Visual → Day → Month restores Visual without resetting). Added
+  `AppSettingsTest` coverage for default derivation and stickiness; verified
+  the round-trip on the emulator via the stored preferences.
+- Added `EmbersThemeSpec.switchOff` (`EmbersSwitchColors`) to let a theme
+  supply muted unchecked colours for Material `Switch`. ZX Spectrum uses
+  `ZxBlack` at 38% alpha for the thumb/border and `ZxBrightWhite` at 55%
+  alpha for the track, because its default unchecked roles (`outline` Black
+  and `surfaceContainerHighest` Bright White) looked as strong as the checked
+  black track/white thumb. Other themes keep Material defaults. Verified the
+  Sync on app start off switch reads muted in ZX Spectrum on the emulator.
+- Corrected ZX Spectrum's off switch to use only exact palette codes: the
+  alpha blend produced a gray not present in the 15-colour palette. Unchecked
+  thumb/border are now `ZxBlue` `#0000D7` and the track is normal `ZxWhite`
+  `#D7D7D7` (all fully opaque), while the checked state stays primary Black
+  with a Bright White thumb. `ThemeTest` now asserts the exact opaque switch
+  colours; verified the off state reads as muted on the emulator and uses no
+  off-palette shade.

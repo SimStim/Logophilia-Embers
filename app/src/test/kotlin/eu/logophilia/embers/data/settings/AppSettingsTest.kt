@@ -40,6 +40,43 @@ class AppSettingsTest {
     }
 
     @Test
+    fun `month and ever sub-view flags follow their default views`() {
+        val monthVisual = AppSettings(defaultView = DefaultView.MONTH_VISUAL)
+        assertTrue(monthVisual.monthVisual)
+        assertFalse(monthVisual.everVisual)
+
+        val everVisual = AppSettings(defaultView = DefaultView.EVER_VISUAL)
+        assertFalse(everVisual.monthVisual)
+        assertTrue(everVisual.everVisual)
+    }
+
+    @Test
+    fun `switching default view keeps the last month and ever sub-view`() {
+        var settings = AppSettings()
+            .withDefaultView(DefaultView.MONTH_VISUAL)
+            .withDefaultView(DefaultView.EVER_DETAIL)
+        assertTrue(settings.monthVisual)
+        assertFalse(settings.everVisual)
+
+        settings = settings.withDefaultView(DefaultView.DAY)
+        assertEquals(DefaultView.DAY, settings.defaultView)
+        assertTrue(settings.monthVisual)
+        assertFalse(settings.everVisual)
+
+        settings = settings.withDefaultView(DefaultView.EVER_VISUAL)
+        assertTrue(settings.monthVisual)
+        assertTrue(settings.everVisual)
+
+        settings = settings.withDefaultView(DefaultView.LOGS)
+        assertTrue(settings.monthVisual)
+        assertTrue(settings.everVisual)
+
+        settings = settings.withDefaultView(DefaultView.MONTH_DETAIL)
+        assertFalse(settings.monthVisual)
+        assertTrue(settings.everVisual)
+    }
+
+    @Test
     fun `data invalidation is first available with no recorded date`() {
         assertTrue(canInvalidateData(null, LocalDate.of(2026, 12, 19)))
     }

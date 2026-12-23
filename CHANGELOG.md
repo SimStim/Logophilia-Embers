@@ -20,6 +20,13 @@ section, never mixed into an existing release section.
   system setting; only `System` resolves to Light/Dark. The top-bar sun/moon
   toggle remains a Light/Dark quick switch, and the in-app wordmark uses the
   theme's ink colour. Splash remains the fixed brand launch screen.
+- **Compact Settings layout:** Appearance keeps System on its own line and
+  pairs Light/Dark, Phosphor P3/P31 and Commodore 64/ZX Spectrum on shared
+  rows. Startup keeps Day and Log as radio rows and puts Month and Ever on one
+  row each with an inline Detail/Visual binary switch, reducing Startup from
+  six rows to four. The Month and Ever switches remember their last
+  Detail/Visual state across changes to the default view (for example,
+  Month/Visual → Day → Month restores Visual).
 
 ### Added
 
@@ -39,7 +46,9 @@ section, never mixed into an existing release section.
   background, blue cards, white/yellow/green ink). ZX Spectrum is a light
   theme based on the start screen: pure black primary/body ink on a white
   background, Spectrum blue for muted ink, light cards in normal Spectrum
-  white and bright Spectrum accents. Covers in these
+  white and bright Spectrum accents; the off state of the auto-sync Switch
+  uses exact palette Blue and normal White so it reads as muted like the
+  other themes without introducing off-palette shades. Covers in these
   two themes are reduced in memory to the nearest exact palette colour per
   pixel (squared sRGB distance) and drawn crisp without scanlines, like an
   emulator on a modern display, including the full-screen viewer; the source

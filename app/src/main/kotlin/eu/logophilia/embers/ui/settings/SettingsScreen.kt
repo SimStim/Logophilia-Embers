@@ -18,6 +18,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -30,9 +31,11 @@ import eu.logophilia.embers.R
 import eu.logophilia.embers.data.settings.AppSettings
 import eu.logophilia.embers.data.settings.DefaultView
 import eu.logophilia.embers.data.settings.ThemeMode
+import eu.logophilia.embers.ui.components.BinarySwitch
 import eu.logophilia.embers.ui.components.RowDivider
 import eu.logophilia.embers.ui.theme.EmbersTheme
 import eu.logophilia.embers.ui.theme.EmbersThemes
+import eu.logophilia.embers.ui.theme.LocalEmbersTheme
 
 @Composable
 fun SettingsScreen(
@@ -57,12 +60,18 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Column(modifier = Modifier.selectableGroup()) {
-                ThemeMode.entries.forEachIndexed { index, mode ->
-                    if (index > 0) RowDivider()
-                    ChoiceRow(
-                        label = stringResource(mode.labelRes()),
-                        selected = settings.theme == mode,
-                        onClick = { onThemeChange(mode) },
+                ChoiceRow(
+                    label = stringResource(ThemeMode.SYSTEM.labelRes()),
+                    selected = settings.theme == ThemeMode.SYSTEM,
+                    onClick = { onThemeChange(ThemeMode.SYSTEM) },
+                )
+                ThemePairs.forEach { (left, right) ->
+                    RowDivider()
+                    ThemePairRow(
+                        left = left,
+                        right = right,
+                        selected = settings.theme,
+                        onThemeChange = onThemeChange,
                     )
                 }
             }
@@ -81,14 +90,53 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Column(modifier = Modifier.selectableGroup()) {
-                DefaultView.entries.forEachIndexed { index, view ->
-                    if (index > 0) RowDivider()
-                    ChoiceRow(
-                        label = stringResource(view.labelRes()),
-                        selected = settings.defaultView == view,
-                        onClick = { onDefaultViewChange(view) },
-                    )
-                }
+                ChoiceRow(
+                    label = stringResource(R.string.tab_day),
+                    selected = settings.defaultView == DefaultView.DAY,
+                    onClick = { onDefaultViewChange(DefaultView.DAY) },
+                )
+                RowDivider()
+                StartupPairRow(
+                    label = stringResource(R.string.tab_month),
+                    selected = settings.defaultView == DefaultView.MONTH_DETAIL ||
+                        settings.defaultView == DefaultView.MONTH_VISUAL,
+                    rightSelected = settings.monthVisual,
+                    onSelect = {
+                        onDefaultViewChange(
+                            if (settings.monthVisual) {
+                                DefaultView.MONTH_VISUAL
+                            } else {
+                                DefaultView.MONTH_DETAIL
+                            },
+                        )
+                    },
+                    onDetail = { onDefaultViewChange(DefaultView.MONTH_DETAIL) },
+                    onVisual = { onDefaultViewChange(DefaultView.MONTH_VISUAL) },
+                )
+                RowDivider()
+                StartupPairRow(
+                    label = stringResource(R.string.tab_ever),
+                    selected = settings.defaultView == DefaultView.EVER_DETAIL ||
+                        settings.defaultView == DefaultView.EVER_VISUAL,
+                    rightSelected = settings.everVisual,
+                    onSelect = {
+                        onDefaultViewChange(
+                            if (settings.everVisual) {
+                                DefaultView.EVER_VISUAL
+                            } else {
+                                DefaultView.EVER_DETAIL
+                            },
+                        )
+                    },
+                    onDetail = { onDefaultViewChange(DefaultView.EVER_DETAIL) },
+                    onVisual = { onDefaultViewChange(DefaultView.EVER_VISUAL) },
+                )
+                RowDivider()
+                ChoiceRow(
+                    label = stringResource(R.string.tab_logs),
+                    selected = settings.defaultView == DefaultView.LOGS,
+                    onClick = { onDefaultViewChange(DefaultView.LOGS) },
+                )
             }
         }
 
@@ -120,9 +168,18 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                val switchOff = LocalEmbersTheme.current.switchOff
+                val switchColors = switchOff?.let {
+                    SwitchDefaults.colors(
+                        uncheckedThumbColor = it.thumb,
+                        uncheckedTrackColor = it.track,
+                        uncheckedBorderColor = it.border,
+                    )
+                } ?: SwitchDefaults.colors()
                 Switch(
                     checked = settings.autoSyncOnStart,
                     onCheckedChange = null,
+                    colors = switchColors,
                 )
             }
         }
@@ -156,6 +213,15 @@ private fun SectionLabel(text: String) {
     )
 }
 
+private val ThemePairs = listOf(
+    ThemeMode.LIGHT to ThemeMode.DARK,
+    ThemeMode.PHOSPHOR_P3 to ThemeMode.PHOSPHOR_P31,
+    ThemeMode.COMMODORE_64 to ThemeMode.ZX_SPECTRUM,
+)
+
+/** Same radio-to-label gap on one-line and paired settings rows. */
+private val ChoiceLabelGap = 12.dp
+
 @Composable
 private fun ChoiceRow(
     label: String,
@@ -170,9 +236,9 @@ private fun ChoiceRow(
                 role = Role.RadioButton,
                 onClick = onClick,
             )
-            .padding(vertical = 8.dp),
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(ChoiceLabelGap),
     ) {
         RadioButton(selected = selected, onClick = null)
         Text(
@@ -180,6 +246,103 @@ private fun ChoiceRow(
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+@Composable
+private fun ThemePairRow(
+    left: ThemeMode,
+    right: ThemeMode,
+    selected: ThemeMode,
+    onThemeChange: (ThemeMode) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        CompactChoice(
+            label = stringResource(left.labelRes()),
+            selected = selected == left,
+            onClick = { onThemeChange(left) },
+            modifier = Modifier.weight(1f),
+        )
+        CompactChoice(
+            label = stringResource(right.labelRes()),
+            selected = selected == right,
+            onClick = { onThemeChange(right) },
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun CompactChoice(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .selectable(
+                selected = selected,
+                role = Role.RadioButton,
+                onClick = onClick,
+            )
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(ChoiceLabelGap),
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Text(
+            text = label,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+@Composable
+private fun StartupPairRow(
+    label: String,
+    selected: Boolean,
+    rightSelected: Boolean,
+    onSelect: () -> Unit,
+    onDetail: () -> Unit,
+    onVisual: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .selectable(
+                    selected = selected,
+                    role = Role.RadioButton,
+                    onClick = onSelect,
+                )
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(ChoiceLabelGap),
+        ) {
+            RadioButton(selected = selected, onClick = null)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
+        }
+        BinarySwitch(
+            leftLabel = stringResource(R.string.home_view_detail),
+            rightLabel = stringResource(R.string.home_view_visual),
+            rightSelected = rightSelected,
+            onSelect = { if (it) onVisual() else onDetail() },
+            compact = true,
         )
     }
 }
@@ -192,15 +355,6 @@ private fun ThemeMode.labelRes(): Int = when (this) {
     ThemeMode.PHOSPHOR_P31 -> R.string.settings_theme_phosphor_p31
     ThemeMode.COMMODORE_64 -> R.string.settings_theme_commodore64
     ThemeMode.ZX_SPECTRUM -> R.string.settings_theme_zx_spectrum
-}
-
-private fun DefaultView.labelRes(): Int = when (this) {
-    DefaultView.DAY -> R.string.settings_default_day
-    DefaultView.MONTH_DETAIL -> R.string.settings_default_month_detail
-    DefaultView.MONTH_VISUAL -> R.string.settings_default_month_visual
-    DefaultView.EVER_DETAIL -> R.string.settings_default_ever_detail
-    DefaultView.EVER_VISUAL -> R.string.settings_default_ever_visual
-    DefaultView.LOGS -> R.string.settings_default_logs
 }
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)

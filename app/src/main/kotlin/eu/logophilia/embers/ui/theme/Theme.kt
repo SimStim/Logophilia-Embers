@@ -86,6 +86,12 @@ internal data class EmbersChipColors(
     val content: Color,
 )
 
+internal data class EmbersSwitchColors(
+    val thumb: Color,
+    val track: Color,
+    val border: Color,
+)
+
 private fun phosphorColors(hue: Float, base: Color): ColorScheme = darkColorScheme(
     primary = base,
     onPrimary = phosphorShade(hue, 4f),
@@ -301,6 +307,15 @@ private val ZxSpectrumTheme = EmbersThemeSpec(
     kenpChip = EmbersChipColors(ZxYellow, ZxBlack),
     positive = ZxBlue,
     coverPalette = ZxSpectrumPalette,
+    // Material's default unchecked Switch uses outline (Black) and
+    // surfaceContainerHighest (Bright White) in this palette, which looks as
+    // strong as the checked state. Use the exact palette's muted blue ink and
+    // normal white instead, with no alpha shading.
+    switchOff = EmbersSwitchColors(
+        thumb = ZxBlue,
+        track = ZxWhite,
+        border = ZxBlue,
+    ),
 )
 
 /**
@@ -321,6 +336,8 @@ internal data class EmbersThemeSpec(
     val coverPhosphor: Color? = null,
     /** Non-null enables exact nearest-palette cover quantization. */
     val coverPalette: List<Color>? = null,
+    /** Optional muted colours for a Material Switch in its off state. */
+    val switchOff: EmbersSwitchColors? = null,
 ) {
     /**
      * Scanlines belong to the phosphor monitor themes only. The C64/Spectrum

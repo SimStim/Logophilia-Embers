@@ -89,6 +89,13 @@ internal fun normaliseEverOrder(order: List<EverCard>): List<EverCard> {
 data class AppSettings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val defaultView: DefaultView = DefaultView.MONTH_DETAIL,
+    /**
+     * Last chosen Detail/Visual sub-view for Month and Ever. Kept even while
+     * the default view is Day or Log, so the Startup switches and returning to
+     * Month/Ever restore the last state instead of resetting to Detail.
+     */
+    val monthVisual: Boolean = defaultView == DefaultView.MONTH_VISUAL,
+    val everVisual: Boolean = defaultView == DefaultView.EVER_VISUAL,
     val visualOrder: List<VisualCard> = VisualCard.entries.toList(),
     val everOrder: List<EverCard> = EverCard.entries.toList(),
     /** When true, a foreground app start/resume may start a sync if allowed. */
@@ -96,6 +103,25 @@ data class AppSettings(
     /** Local date on which the data invalidation action was last used. */
     val lastInvalidationDate: LocalDate? = null,
 )
+
+/** Selects a startup view while retaining the last Month/Ever sub-view. */
+internal fun AppSettings.withDefaultView(view: DefaultView): AppSettings {
+    val nextMonthVisual = when (view) {
+        DefaultView.MONTH_DETAIL -> false
+        DefaultView.MONTH_VISUAL -> true
+        else -> monthVisual
+    }
+    val nextEverVisual = when (view) {
+        DefaultView.EVER_DETAIL -> false
+        DefaultView.EVER_VISUAL -> true
+        else -> everVisual
+    }
+    return copy(
+        defaultView = view,
+        monthVisual = nextMonthVisual,
+        everVisual = nextEverVisual,
+    )
+}
 
 /** The data-invalidation action is available at most once per calendar day. */
 internal fun canInvalidateData(lastInvalidated: LocalDate?, today: LocalDate): Boolean =
@@ -118,7 +144,7 @@ class SettingsStore(context: Context) {
     }
 
     fun setDefaultView(view: DefaultView) {
-        update { it.copy(defaultView = view) }
+        update { it.withDefaultView(view) }
     }
 
     fun setVisualOrder(order: List<VisualCard>) {
@@ -150,6 +176,8 @@ class SettingsStore(context: Context) {
         prefs.edit()
             .putString(KEY_THEME, next.theme.name)
             .putString(KEY_DEFAULT_VIEW, next.defaultView.name)
+            .putBoolean(KEY_MONTH_VISUAL, next.monthVisual)
+            .putBoolean(KEY_EVER_VISUAL, next.everVisual)
             .putString(KEY_VISUAL_ORDER, next.visualOrder.joinToString(",") { it.name })
             .putString(KEY_EVER_ORDER, next.everOrder.joinToString(",") { it.name })
             .putBoolean(KEY_AUTO_SYNC_ON_START, next.autoSyncOnStart)
@@ -157,28 +185,43 @@ class SettingsStore(context: Context) {
             .apply()
     }
 
-    private fun read(): AppSettings = AppSettings(
-        theme = parseThemeMode(prefs.getString(KEY_THEME, null)),
-        defaultView = parseDefaultView(prefs.getString(KEY_DEFAULT_VIEW, null)),
-        visualOrder = prefs.getString(KEY_VISUAL_ORDER, null)
-            ?.split(',')
-            ?.mapNotNull { name -> VisualCard.entries.firstOrNull { it.name == name } }
-            ?.let(::normaliseVisualOrder)
-            ?: VisualCard.entries.toList(),
-        everOrder = prefs.getString(KEY_EVER_ORDER, null)
-            ?.split(',')
-            ?.mapNotNull { name -> EverCard.entries.firstOrNull { it.name == name } }
-            ?.let(::normaliseEverOrder)
-            ?: EverCard.entries.toList(),
-        autoSyncOnStart = prefs.getBoolean(KEY_AUTO_SYNC_ON_START, false),
-        lastInvalidationDate = prefs.getString(KEY_LAST_INVALIDATION, null)
-            ?.let { stored -> runCatching { LocalDate.parse(stored) }.getOrNull() },
-    )
+    private fun read(): AppSettings {
+        val defaultView = parseDefaultView(prefs.getString(KEY_DEFAULT_VIEW, null))
+        return AppSettings(
+            theme = parseThemeMode(prefs.getString(KEY_THEME, null)),
+            defaultView = defaultView,
+            monthVisual = if (prefs.contains(KEY_MONTH_VISUAL)) {
+                prefs.getBoolean(KEY_MONTH_VISUAL, false)
+            } else {
+                defaultView == DefaultView.MONTH_VISUAL
+            },
+            everVisual = if (prefs.contains(KEY_EVER_VISUAL)) {
+                prefs.getBoolean(KEY_EVER_VISUAL, false)
+            } else {
+                defaultView == DefaultView.EVER_VISUAL
+            },
+            visualOrder = prefs.getString(KEY_VISUAL_ORDER, null)
+                ?.split(',')
+                ?.mapNotNull { name -> VisualCard.entries.firstOrNull { it.name == name } }
+                ?.let(::normaliseVisualOrder)
+                ?: VisualCard.entries.toList(),
+            everOrder = prefs.getString(KEY_EVER_ORDER, null)
+                ?.split(',')
+                ?.mapNotNull { name -> EverCard.entries.firstOrNull { it.name == name } }
+                ?.let(::normaliseEverOrder)
+                ?: EverCard.entries.toList(),
+            autoSyncOnStart = prefs.getBoolean(KEY_AUTO_SYNC_ON_START, false),
+            lastInvalidationDate = prefs.getString(KEY_LAST_INVALIDATION, null)
+                ?.let { stored -> runCatching { LocalDate.parse(stored) }.getOrNull() },
+        )
+    }
 
     private companion object {
         const val PREFS = "embers_settings"
         const val KEY_THEME = "theme"
         const val KEY_DEFAULT_VIEW = "default_view"
+        const val KEY_MONTH_VISUAL = "month_visual"
+        const val KEY_EVER_VISUAL = "ever_visual"
         const val KEY_VISUAL_ORDER = "visual_order"
         const val KEY_EVER_ORDER = "ever_order"
         const val KEY_AUTO_SYNC_ON_START = "auto_sync_on_start"
