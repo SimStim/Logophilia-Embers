@@ -11,9 +11,27 @@ class AppSettingsTest {
     @Test
     fun `theme choices start with System then the explicit themes`() {
         assertEquals(
-            listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK),
+            listOf(
+                ThemeMode.SYSTEM,
+                ThemeMode.LIGHT,
+                ThemeMode.DARK,
+                ThemeMode.PHOSPHOR_P3,
+                ThemeMode.PHOSPHOR_P31,
+                ThemeMode.COMMODORE_64,
+                ThemeMode.ZX_SPECTRUM,
+            ),
             ThemeMode.entries,
         )
+    }
+
+    @Test
+    fun `stored theme names migrate the pre-release CRT names`() {
+        assertEquals(ThemeMode.PHOSPHOR_P3, parseThemeMode("AMBER"))
+        assertEquals(ThemeMode.PHOSPHOR_P31, parseThemeMode("GREEN"))
+        assertEquals(ThemeMode.COMMODORE_64, parseThemeMode("COMMODORE_64"))
+        assertEquals(ThemeMode.ZX_SPECTRUM, parseThemeMode("ZX_SPECTRUM"))
+        assertEquals(ThemeMode.SYSTEM, parseThemeMode(null))
+        assertEquals(ThemeMode.SYSTEM, parseThemeMode("UNKNOWN"))
     }
 
     @Test

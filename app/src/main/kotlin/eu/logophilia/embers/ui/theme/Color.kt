@@ -154,3 +154,76 @@ val TrendChartDark = listOf(
     Color(0xFFE0A07E),
     Color(0xFF9CC49A),
 )
+
+/*
+ * Phosphor CRT themes. The measured base phosphors are P3 amber (#FFB000) and
+ * P31 green (#33FF33). Every role, chart slice and chip in each CRT theme is a
+ * shade of that one hue (saturation kept at 1.0; darkness only for the CRT
+ * black/surface ladder, lightened shades for foregrounds and containers), so
+ * no foreign hue enters either set.
+ */
+internal val PhosphorP3Base = Color(0xFFFFB000)
+internal val PhosphorP31Base = Color(0xFF33FF33)
+internal const val PhosphorP3Hue = 41.4117647f
+internal const val PhosphorP31Hue = 120f
+
+internal fun phosphorShade(hue: Float, lightnessPercent: Float): Color =
+    Color.hsl(
+        hue = hue,
+        saturation = 1f,
+        lightness = (lightnessPercent / 100f).coerceIn(0f, 1f),
+    )
+
+/*
+ * Commodore 64: Pepto palette (16 exact VIC-II colours), used without any
+ * shading or lightening.
+ */
+internal val C64Black = Color(0xFF000000)
+internal val C64White = Color(0xFFFFFFFF)
+internal val C64Red = Color(0xFF68372B)
+internal val C64Cyan = Color(0xFF70A4B2)
+internal val C64Purple = Color(0xFF6F3D86)
+internal val C64Green = Color(0xFF588D43)
+internal val C64Blue = Color(0xFF352879)
+internal val C64Yellow = Color(0xFFB8C76F)
+internal val C64Orange = Color(0xFF6F4F25)
+internal val C64Brown = Color(0xFF433900)
+internal val C64LightRed = Color(0xFF9A6759)
+internal val C64DarkGray = Color(0xFF444444)
+internal val C64Gray = Color(0xFF6C6C6C)
+internal val C64LightGreen = Color(0xFF9AD284)
+internal val C64LightBlue = Color(0xFF6C5EB5)
+internal val C64LightGray = Color(0xFF959595)
+
+internal val C64Palette = listOf(
+    C64Black, C64White, C64Red, C64Cyan, C64Purple, C64Green, C64Blue, C64Yellow,
+    C64Orange, C64Brown, C64LightRed, C64DarkGray, C64Gray, C64LightGreen,
+    C64LightBlue, C64LightGray,
+)
+
+/*
+ * ZX Spectrum: the 15 distinct colours from the PixelSynth palette (eight
+ * normal + eight bright, with bright black identical to black). Exact values;
+ * no shading or lightening.
+ */
+internal val ZxBlack = Color(0xFF000000)
+internal val ZxBlue = Color(0xFF0000D7)
+internal val ZxRed = Color(0xFFD70000)
+internal val ZxMagenta = Color(0xFFD700D7)
+internal val ZxGreen = Color(0xFF00D700)
+internal val ZxCyan = Color(0xFF00D7D7)
+internal val ZxYellow = Color(0xFFD7D700)
+internal val ZxWhite = Color(0xFFD7D7D7)
+internal val ZxBrightBlue = Color(0xFF0000FF)
+internal val ZxBrightRed = Color(0xFFFF0000)
+internal val ZxBrightMagenta = Color(0xFFFF00FF)
+internal val ZxBrightGreen = Color(0xFF00FF00)
+internal val ZxBrightCyan = Color(0xFF00FFFF)
+internal val ZxBrightYellow = Color(0xFFFFFF00)
+internal val ZxBrightWhite = Color(0xFFFFFFFF)
+
+internal val ZxSpectrumPalette = listOf(
+    ZxBlack, ZxBlue, ZxRed, ZxMagenta, ZxGreen, ZxCyan, ZxYellow, ZxWhite,
+    ZxBrightBlue, ZxBrightRed, ZxBrightMagenta, ZxBrightGreen, ZxBrightCyan,
+    ZxBrightYellow, ZxBrightWhite,
+)

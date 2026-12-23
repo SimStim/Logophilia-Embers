@@ -15,8 +15,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import eu.logophilia.embers.R
 import eu.logophilia.embers.ui.theme.LocalEmbersTheme
-import eu.logophilia.embers.ui.theme.OnOrdersCopper
-import eu.logophilia.embers.ui.theme.OrdersCopper
 
 @Composable
 fun MetricChip(
@@ -64,10 +62,11 @@ fun OrdersChip(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
+    val chip = LocalEmbersTheme.current.ordersChip
     MetricChip(
         text = text,
-        background = OrdersCopper,
-        contentColor = OnOrdersCopper,
+        background = chip.background,
+        contentColor = chip.content,
         modifier = modifier,
         onClick = onClick,
     )

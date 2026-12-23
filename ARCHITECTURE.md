@@ -2194,8 +2194,8 @@ primary buttons); Ultimate Gray is the muted-text grey, lifted slightly to `#A9A
 it still passes AA on the cobalt surfaces. Douglas Fir stays as the light theme's growth
 accent.
 
-Metric chips encode data, so they keep fixed colours in both themes rather than swapping
-roles:
+Metric chips encode data, so their colours live in the active `EmbersThemeSpec`
+rather than hard-coded branches:
 
 - **KENP chip** — light mode: fill `secondary` (`#416392`), text `#FFFFFF`
   (**6.13**). Dark mode: fill `#C8DEF8` (the website's light cobalt) with `#1E2E46`
@@ -2203,6 +2203,49 @@ roles:
   Custom tokens: `DarkKenpChip` / `OnDarkKenpChip`.
 - **Orders chip** — fill Orders Copper `#C47E5A`, text `#24211C` (**4.95**). This is a
   custom token, not `tertiary` (which is the darker text colour).
+- **CRT themes** — four complete fixed palettes, with no light/dark polarity
+  field, so an explicit theme never changes with Android's system setting:
+  - **Phosphor P3 / P31** — colours are generated from the single phosphor hue:
+    P3 amber `h=41.41°` (`#FFB000`) and P31 green `h=120°` (`#33FF33`), with
+    saturation fixed at 1.0. Surfaces use near-black shades of that hue;
+    foregrounds use the base or lighter shades. Key checked ratios on
+    background/surface: P3 primary 10.49, onSurface 12.91, onSurfaceVariant
+    7.34, tertiary 6.75, outline 5.24; P31 primary 14.08, onSurface 13.00,
+    onSurfaceVariant 9.35, tertiary 8.76, outline 6.70. KENP/Orders chips,
+    marketplace pie slices (12 lightness shades), trend lines and
+    error/growth roles all stay in that one hue.
+  - **Commodore 64** — the exact 16-colour Pepto VIC-II palette with no shading
+    or lightening, arranged around the blue BASIC 2.0 start screen. Background
+    (border/chrome) Light Blue `#6C5EB5`, surface (cards) Blue `#352879`,
+    onBackground/onSurface/primary White `#FFFFFF`, onSurfaceVariant/error
+    Yellow `#B8C76F`, secondary/positive Light Green `#9AD284`,
+    surfaceVariant/surfaceContainerHighest Dark Gray `#444444`, outline Light
+    Gray `#959595`, outlineVariant/primaryContainer/secondaryContainer Light
+    Blue, errorContainer Red `#68372B` with White text. Light Blue on Blue is
+    only 2.26:1, so Light Blue carries the frame, dividers and containers
+    while readable ink uses White/Yellow/Light Green; the palette has no
+    bright red, so Yellow is also the error/decline ink. Chips are Cyan/Light
+    Green on Black. Key checked ratios (background/surface): primary White
+    5.38/12.13, onSurface 12.13, onSurfaceVariant 6.61/5.30, secondary
+    3.05/6.89, error 2.93/6.61, onPrimaryContainer White on Light Blue 5.38,
+    onErrorContainer White on Red 9.68. Charts, chips and every M3 role use
+    only exact palette codes.
+  - **ZX Spectrum** — the exact 15 distinct PixelSynth colours (bright black is
+    still black) with no shading or lightening, arranged as a light theme from
+    the start screen. Background Bright White `#FFFFFF`, onBackground/onSurface
+    and primary Black `#000000`, surface (cards) normal White `#D7D7D7`,
+    onSurfaceVariant Blue `#0000D7`, secondary Bright Blue `#0000FF`, selected
+    nav container Bright Cyan `#00FFFF` with Black ink, surfaceVariant Cyan
+    `#00D7D7`, error Red `#D70000` with Bright White text, positive Blue.
+    Cards use normal White so they separate from the pure-white background.
+    Primary is Black and muted ink is Blue so two-state controls
+    (`BinarySwitch`) show the active option in black and the inactive option
+    in blue instead of collapsing to one colour. Key checked ratios
+    (background/surface): onBackground 21.00, onSurface 14.59, primary
+    21.00/14.59, onSurfaceVariant 10.60/7.36, secondary 8.59/5.97,
+    surfaceVariant Blue 5.91, error 5.40/3.75, selected indicator Black on
+    Bright Cyan 16.75. Chips are Blue with Bright White text and Yellow with
+    Black text. Charts and every M3 role use only exact palette codes.
 - **Free-units marker** — Rich Gold `#C8B273` fill with `#24211C` text (**7.69**), used
   only when a title has free units and we need to distinguish them.
 - **Growth text** — change percentages at or above 100% use Douglas Fir `#36482E` on
@@ -4325,3 +4368,60 @@ context does not have to rediscover them.
   before Compose/Settings load and API 31+ reads
   `windowSplashScreenBackground` from the manifest theme; no runtime/alias
   workaround is justified.
+- Added **Amber (Standard)** (`#FFB000`, P3) and **Green (Classic/IBM)**
+  (`#33FF33`, P31) to `ThemeMode` after Dark, with `phosphorTheme` generating
+  every scheme/chart/chip shade from the base hue (orders-chip token added to
+  `EmbersThemeSpec` so data chips stay monochrome too). Theme strings added;
+  `ThemeTest` checks explicit resolution and exact base phosphor values.
+  Unit tests, `lintDebug` and `assembleDebug` pass.
+- Added CRT cover rendering for the two phosphor themes only:
+  `EmbersThemeSpec.coverPhosphor` is null for Light/Dark and the base phosphor
+  for Amber/Green. `BookCover` and `CoverViewerDialog` apply
+  `phosphorCoverFilter` (Rec. 709 luminance -> phosphor RGB ColorMatrix) to the
+  Image at draw time plus `Modifier.crtScanlines` (0.25-alpha black hairlines at
+  2.5 dp spacing). Cached bitmaps are untouched; theme switching is immediate.
+  Unit tests/lint/build pass.
+- Renamed the two phosphor themes to **Phosphor P3** and **Phosphor P31**
+  (`ThemeMode.PHOSPHOR_P3` / `PHOSPHOR_P31`); `parseThemeMode` migrates the
+  short-lived stored names `AMBER`/`GREEN`, and Settings labels use the new
+  names. Added **Commodore 64** (`COMMODORE_64`) and **ZX Spectrum**
+  (`ZX_SPECTRUM`) using the exact PixelSynth research codes: 16 Pepto VIC-II
+  colours for C64 and 15 distinct codes for ZX Spectrum (the page's bright
+  black equals black), with no generated shading/lightening in any role, chart
+  or chip. `ThemeTest` checks the exact RGB lists and palettes; `ThemeMode`
+  test covers the new order and migration.
+- Extended covers for palette themes without touching files: added
+  `EmbersThemeSpec.coverPalette` (null on Light/Dark/phosphor themes; exact
+  lists on C64/ZX Spectrum). `quantizePixelsToPalette` in `CrtCover.kt` maps
+  each pixel to the nearest palette colour by squared sRGB distance (alpha
+  preserved); `quantizeImageToPalette` creates an in-memory copy.
+  `CoverCache` keys the quantized bitmap by `asin|palette=<argb list>` in the
+  same 64 MB LRU as originals, so theme switching never rewrites cached source
+  bitmaps or JPEGs. `BookCover` and `CoverViewerDialog` draw the quantized
+  bitmap with `Modifier.crtScanlines`, just like the two phosphor themes.
+  Added `CrtCoverTest` for exact mapping, nearest-match, palette-only output
+  and alpha preservation. Unit tests, `lintDebug` and `assembleDebug` pass.
+- Retuned the C64 and ZX Spectrum palettes and limited cover scanlines:
+  `EmbersThemeSpec.usesCrtScanlines` is now derived from `coverPhosphor !=
+  null`, so only Phosphor P3/P31 draw `crtScanlines`; C64/ZX Spectrum keep
+  their quantized covers crisp and scanline-free like emulator output on a
+  modern display. C64 now follows the BASIC 2.0 start screen: Light Blue
+  `#6C5EB5` border/background, Blue `#352879` cards, White primary/body ink,
+  Yellow muted/error ink and Light Green secondary/positive; Light Blue on
+  Blue is only 2.26:1, so Light Blue stays on the frame, dividers, selected
+  nav container and containers while text uses high-contrast palette ink.
+  ZX Spectrum is now the light start-screen theme: Bright White `#FFFFFF`
+  background, Black ink, cards in normal White `#D7D7D7`, Blue muted ink,
+  Bright Cyan selection, Yellow chips and Red error (3.75:1 on cards,
+  5.40:1 on white). Every role remains an exact palette code; `ThemeTest`
+  checks the new backgrounds/surfaces, scanline scope and palette-only roles.
+  Unit tests pass; verified C64, ZX Spectrum and Light themes on the API 29
+  emulator (crisp covers, no palette scanlines).
+- Fixed ZX Spectrum's `BinarySwitch`: the first light mapping used Blue for
+  both `primary` and `onSurfaceVariant`, so active and inactive option labels
+  looked identical. `primary` is now Black (21.00:1 on white, 14.59:1 on the
+  normal-white card) while `onSurfaceVariant` stays Blue (10.60:1/7.36:1);
+  active labels/track are black with a white thumb and inactive labels are
+  blue. Added a `ThemeTest` guard that every theme's `primary` differs from
+  `onSurfaceVariant`. Verified the ZX Spectrum Detail/Visual switch on the
+  emulator.

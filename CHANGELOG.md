@@ -23,6 +23,27 @@ section, never mixed into an existing release section.
 
 ### Added
 
+- **Phosphor CRT themes:** Settings adds **Phosphor P3** (`#FFB000`, P3) and
+  **Phosphor P31** (`#33FF33`, P31). Both are monochrome dark palettes derived
+  from the single base hue: CRT-black tinted surfaces, base or lightened
+  foregrounds and containers, same-hue chart palettes, KENP/Orders chips and
+  error/growth roles. No foreign hue is mixed into either theme. Covers are
+  rendered through a draw-time phosphor-luminance colour matrix with subtle
+  horizontal scanlines (full-screen viewer included); Light/Dark keep
+  full-colour covers, and the cached cover bitmaps are never modified.
+- **Commodore 64 and ZX Spectrum themes:** Settings adds **Commodore 64**
+  (the exact 16-colour Pepto VIC-II palette) and **ZX Spectrum** (the exact 15
+  distinct PixelSynth colours; bright black is still black). Every app role,
+  chart palette and chip uses only exact source codes; no colour is shaded or
+  lightened. C64 follows the blue BASIC 2.0 start screen (light-blue border
+  background, blue cards, white/yellow/green ink). ZX Spectrum is a light
+  theme based on the start screen: pure black primary/body ink on a white
+  background, Spectrum blue for muted ink, light cards in normal Spectrum
+  white and bright Spectrum accents. Covers in these
+  two themes are reduced in memory to the nearest exact palette colour per
+  pixel (squared sRGB distance) and drawn crisp without scanlines, like an
+  emulator on a modern display, including the full-screen viewer; the source
+  cover files and full-colour bitmaps are untouched.
 - **Overview card on Month/Visual:** the first card on a fresh install shows the
   current month's converted **Royalties (EUR)** (base currency in parentheses),
   combined paid+free **Orders** and **KENP** pages, each with a small label

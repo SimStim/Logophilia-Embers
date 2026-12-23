@@ -9,16 +9,34 @@ complete history.
 
 - No account, no cloud, no telemetry. Everything lives in a local Room database.
 - Settings are local too: the theme choices are ordered **System**, **Light**,
-  **Dark**, the app can open on Day, Month (Detail), Month (Visual), Ever
-  (Detail), Ever (Visual), or Log, and **Sync on app start** can optionally start
-  a sync when the app opens or returns to the foreground if connected, unmetered
-  and outside the cooldown (off by default). The theme defaults to the system and
-  the startup view to Month (Detail). A sun/moon
+  **Dark**, **Phosphor P3**, **Phosphor P31**, **Commodore 64**, **ZX Spectrum**;
+  the app can open on Day, Month (Detail), Month (Visual), Ever (Detail), Ever
+  (Visual), or Log, and
+  **Sync on app start** can optionally start a sync when the app opens or
+  returns to the foreground if connected, unmetered and outside the cooldown
+  (off by default). The theme defaults to the system and the startup view to
+  Month (Detail). A sun/moon
   button in the top bar toggles directly between explicit light and dark (moon in
-  light mode, sun in dark mode); System is available only on the Settings page.
+  light mode, sun in dark mode); System and the CRT themes are available only on
+  the Settings page.
 - Dark mode follows the website's cobalt palette: Rich Gold marks active and selected
   controls, Ultimate Gray marks muted text, and Douglas Fir remains the light theme's
-  growth accent.
+  growth accent. Four retro CRT-style themes preserve their source palettes:
+  **Phosphor P3** and **Phosphor P31** are built around the measured amber
+  `#FFB000` and green `#33FF33` phosphors, with every role, chart shade and chip
+  staying in that base hue (black/surface shades use the same hue darker,
+  foregrounds use the base or lighter); **Commodore 64** uses the exact
+  16-colour Pepto VIC-II palette arranged around the blue BASIC 2.0 start
+  screen (light-blue border/background, blue cards, white/yellow/green ink);
+  **ZX Spectrum** uses the exact 15 distinct PixelSynth colours (bright black
+  is still black) as a light theme with pure black ink on white, light cards
+  in the palette's normal white and bright Spectrum accents. The C64 and
+  Spectrum themes use those codes with no shading or lightening. Cover images
+  are reduced in memory to the nearest exact palette colour for those two
+  themes and kept crisp and scanline-free, like an emulator on a modern
+  display; the phosphor themes tint covers to their single hue at draw time
+  with subtle scanlines. Cover files stay untouched; Light/Dark keep the
+  original full-colour art.
 - The Day card takes KENP pages and paid/free orders from the daily Log workbooks
   and daily royalties from one-day `marketplaceOverviewV2` snapshots, which
   include KENP. The Royalties row carries the day's converted total in the

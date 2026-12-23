@@ -14,6 +14,17 @@ enum class ThemeMode {
     SYSTEM,
     LIGHT,
     DARK,
+    PHOSPHOR_P3,
+    PHOSPHOR_P31,
+    COMMODORE_64,
+    ZX_SPECTRUM,
+}
+
+/** Reads the stored theme name, migrating the two short-lived pre-release names. */
+internal fun parseThemeMode(stored: String?): ThemeMode = when (stored) {
+    "AMBER" -> ThemeMode.PHOSPHOR_P3
+    "GREEN" -> ThemeMode.PHOSPHOR_P31
+    else -> ThemeMode.entries.firstOrNull { it.name == stored } ?: ThemeMode.SYSTEM
 }
 
 /** The view the app opens on when it is launched fresh. */
@@ -147,9 +158,7 @@ class SettingsStore(context: Context) {
     }
 
     private fun read(): AppSettings = AppSettings(
-        theme = prefs.getString(KEY_THEME, null)
-            ?.let { stored -> ThemeMode.entries.firstOrNull { it.name == stored } }
-            ?: ThemeMode.SYSTEM,
+        theme = parseThemeMode(prefs.getString(KEY_THEME, null)),
         defaultView = parseDefaultView(prefs.getString(KEY_DEFAULT_VIEW, null)),
         visualOrder = prefs.getString(KEY_VISUAL_ORDER, null)
             ?.split(',')

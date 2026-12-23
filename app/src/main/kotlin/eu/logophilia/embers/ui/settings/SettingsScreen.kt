@@ -188,6 +188,10 @@ private fun ThemeMode.labelRes(): Int = when (this) {
     ThemeMode.LIGHT -> R.string.settings_theme_light
     ThemeMode.DARK -> R.string.settings_theme_dark
     ThemeMode.SYSTEM -> R.string.settings_theme_system
+    ThemeMode.PHOSPHOR_P3 -> R.string.settings_theme_phosphor_p3
+    ThemeMode.PHOSPHOR_P31 -> R.string.settings_theme_phosphor_p31
+    ThemeMode.COMMODORE_64 -> R.string.settings_theme_commodore64
+    ThemeMode.ZX_SPECTRUM -> R.string.settings_theme_zx_spectrum
 }
 
 private fun DefaultView.labelRes(): Int = when (this) {

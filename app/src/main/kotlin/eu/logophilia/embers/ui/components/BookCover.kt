@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -43,6 +44,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import eu.logophilia.embers.R
 import eu.logophilia.embers.data.cover.CoverStore
+import eu.logophilia.embers.ui.theme.LocalEmbersTheme
+import eu.logophilia.embers.ui.theme.crtScanlines
+import eu.logophilia.embers.ui.theme.phosphorCoverFilter
+import eu.logophilia.embers.ui.theme.quantizeImageToPalette
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -70,11 +75,17 @@ internal fun BookCover(
     contentDescription: String? = null,
 ) {
     val context = LocalContext.current
-    var image by remember(asin) { mutableStateOf(CoverCache.get(asin)) }
+    val theme = LocalEmbersTheme.current
+    val coverPhosphor = theme.coverPhosphor
+    val coverPalette = theme.coverPalette
+    val scanlines = theme.usesCrtScanlines
+    var image by remember(asin, coverPalette) {
+        mutableStateOf(CoverCache.get(asin, coverPalette))
+    }
     var expanded by rememberSaveable(asin) { mutableStateOf(false) }
 
-    LaunchedEffect(asin) {
-        if (image == null) image = CoverCache.load(context, asin)
+    LaunchedEffect(asin, coverPalette) {
+        if (image == null) image = CoverCache.load(context, asin, coverPalette)
     }
 
     val shape = RoundedCornerShape(5.dp)
@@ -111,7 +122,10 @@ internal fun BookCover(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 filterQuality = FilterQuality.High,
-                modifier = Modifier.fillMaxSize(),
+                colorFilter = coverPhosphor?.let(::phosphorCoverFilter),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (scanlines) Modifier.crtScanlines() else Modifier),
             )
         } else {
             Text(
@@ -128,6 +142,8 @@ internal fun BookCover(
         CoverViewerDialog(
             asin = asin,
             title = title,
+            coverPhosphor = coverPhosphor,
+            coverPalette = coverPalette,
             onDismiss = { expanded = false },
         )
     }
@@ -141,12 +157,17 @@ internal fun BookCover(
 private fun CoverViewerDialog(
     asin: String,
     title: String,
+    coverPhosphor: Color?,
+    coverPalette: List<Color>?,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    var image by remember(asin) { mutableStateOf(CoverCache.get(asin)) }
-    LaunchedEffect(asin) {
-        if (image == null) image = CoverCache.load(context, asin)
+    val scanlines = coverPhosphor != null
+    var image by remember(asin, coverPalette) {
+        mutableStateOf(CoverCache.get(asin, coverPalette))
+    }
+    LaunchedEffect(asin, coverPalette) {
+        if (image == null) image = CoverCache.load(context, asin, coverPalette)
     }
 
     Dialog(
@@ -178,7 +199,10 @@ private fun CoverViewerDialog(
                     contentDescription = title,
                     contentScale = ContentScale.Fit,
                     filterQuality = FilterQuality.High,
-                    modifier = Modifier.fillMaxSize(),
+                    colorFilter = coverPhosphor?.let(::phosphorCoverFilter),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (scanlines) Modifier.crtScanlines() else Modifier),
                 )
             } else {
                 Text(
@@ -207,20 +231,46 @@ private object CoverCache {
             value.width * value.height * 4
     }
 
-    fun get(asin: String): ImageBitmap? = cache.get(asin)
+    fun get(asin: String, palette: List<Color>? = null): ImageBitmap? =
+        cache.get(cacheKey(asin, palette))
 
     fun clear() {
         cache.evictAll()
     }
 
-    suspend fun load(context: Context, asin: String): ImageBitmap? = withContext(Dispatchers.IO) {
-        cache.get(asin)?.let { return@withContext it }
+    suspend fun load(
+        context: Context,
+        asin: String,
+        palette: List<Color>? = null,
+    ): ImageBitmap? = withContext(Dispatchers.IO) {
+        val key = cacheKey(asin, palette)
+        cache.get(key)?.let { return@withContext it }
 
         val file = File(File(context.filesDir, CoverStore.COVER_DIR), "$asin.jpg")
         if (!file.isFile) return@withContext null
 
-        BitmapFactory.decodeFile(file.path)?.asImageBitmap()?.also { cache.put(asin, it) }
+        // Palette themes produce a separate in-memory bitmap and leave both
+        // the decoded source and the JPEG on disk untouched.
+        val source = cache.get(asin)
+            ?: BitmapFactory.decodeFile(file.path)?.asImageBitmap()
+            ?: return@withContext null
+        val result = if (palette == null) {
+            source
+        } else {
+            withContext(Dispatchers.Default) {
+                quantizeImageToPalette(source, palette)
+            }
+        }
+        cache.put(key, result)
+        result
     }
+
+    private fun cacheKey(asin: String, palette: List<Color>?): String =
+        if (palette == null) {
+            asin
+        } else {
+            "$asin|palette=" + palette.joinToString(",") { it.value.toString(16) }
+        }
 }
 
 internal fun clearCoverCache() {
