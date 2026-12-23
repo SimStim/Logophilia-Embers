@@ -62,9 +62,10 @@ private const val LABEL_WEIGHT = 1.05f
 private const val MONTH_WEIGHT = 0.72f
 private const val CHANGE_WEIGHT = 0.75f
 
-/** Plain holder for the plot's window bounds, refreshed on every layout pass. */
+/** Plain holder for each plot's window bounds, refreshed on every layout pass. */
 private class PlotWindowBounds {
-    var value: IntRect? = null
+    var royalties: IntRect? = null
+    var book: IntRect? = null
 }
 
 /*
@@ -86,7 +87,7 @@ fun HomeScreen(
     onVisualOrderChange: (List<VisualCard>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var trendSelection by remember { mutableStateOf<Int?>(null) }
+    var trendSelection by remember { mutableStateOf<TrendSelection?>(null) }
     val rootCoordinates = remember { WindowCoordinates() }
     val plotBounds = remember { PlotWindowBounds() }
 
@@ -105,11 +106,14 @@ fun HomeScreen(
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         if (event.type != PointerEventType.Press) continue
-                        if (trendSelection == null) continue
+                        val selection = trendSelection ?: continue
                         val position = event.changes.firstOrNull()?.position ?: continue
                         val windowPosition =
                             rootCoordinates.value?.localToWindow(position) ?: continue
-                        val bounds = plotBounds.value ?: continue
+                        val bounds = when (selection.card) {
+                            TrendCard.ROYALTIES -> plotBounds.royalties
+                            TrendCard.BOOK -> plotBounds.book
+                        } ?: continue
                         val onPlot = windowPosition.x >= bounds.left &&
                             windowPosition.x <= bounds.right &&
                             windowPosition.y >= bounds.top &&
@@ -150,12 +154,15 @@ fun HomeScreen(
                     marketplaceRoyalties = state.marketplaceRoyalties,
                     royaltySplit = state.royaltySplit,
                     bookTrend = state.bookTrend,
+                    royaltyTrend = state.royaltyTrend,
+                    baseCurrency = state.overview?.baseCurrency,
                     visualOrder = visualOrder,
                     onVisualOrderChange = onVisualOrderChange,
                     trendSelection = trendSelection,
                     onTrendSelect = { trendSelection = it },
                     onTrendDismiss = { trendSelection = null },
-                    onPlotBounds = { plotBounds.value = it },
+                    onRoyaltyPlotBounds = { plotBounds.royalties = it },
+                    onBookPlotBounds = { plotBounds.book = it },
                     loading = state.loading,
                     modifier = Modifier.weight(1f),
                 )

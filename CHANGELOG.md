@@ -6,6 +6,19 @@ The changelog starts after **0.0.5**, the first version considered reliable and
 useful. Once a release has been cut, later changes belong in a new version
 section, never mixed into an existing release section.
 
+## 0.0.10 — 2026-12-22
+
+### Added
+
+- **Rolling 30-day Royalties chart on Month/Visual:** a new **Royalties** card
+  using the Book trends chart template plots the daily converted base-currency
+  royalty total over the last 30 days (today included), computed from the
+  existing `marketplace_estimate_day` daily rows with no new storage or schema
+  migration. The y-axis label is the account base currency in lowercase;
+  tapping or swiping the chart opens a popover with the long-form date and that
+  day's native local-currency amounts. It is the first card on a fresh install
+  and persists in the reorderable Visual order.
+
 ## 0.0.9 — 2026-12-21
 
 ### Changed

@@ -8,6 +8,7 @@ import eu.logophilia.embers.data.EmbersRepository
 import eu.logophilia.embers.data.MarketplaceRoyalty
 import eu.logophilia.embers.data.MonthlyOverview
 import eu.logophilia.embers.data.RoyaltySplit
+import eu.logophilia.embers.data.RoyaltyTrend
 import eu.logophilia.embers.data.TitleRoyalty
 import eu.logophilia.embers.data.bookTrend
 import eu.logophilia.embers.data.monthlyOverview
@@ -26,6 +27,7 @@ data class HomeUiState(
     val marketplaceRoyalties: List<MarketplaceRoyalty> = emptyList(),
     val royaltySplit: RoyaltySplit = RoyaltySplit(0.0, 0.0),
     val bookTrend: BookTrend = BookTrend(),
+    val royaltyTrend: RoyaltyTrend = RoyaltyTrend(),
     /**
      * True when the current month has workbook activity but KDP's royalty
      * estimate never arrived. The two estimate-driven pies are hidden in that
@@ -71,6 +73,7 @@ class HomeViewModel(
                 marketplaceRoyalties = marketplaces,
                 royaltySplit = currentSnapshot?.royaltySplit ?: RoyaltySplit(0.0, 0.0),
                 bookTrend = payload.bookTrend(today),
+                royaltyTrend = repository.royaltyTrend(today),
                 estimatesMissing = !overview.current.isEmpty && marketplaces.isEmpty(),
             )
         }

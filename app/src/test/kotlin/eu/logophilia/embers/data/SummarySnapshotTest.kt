@@ -140,4 +140,5 @@ class SummarySnapshotTest {
         assertEquals(0.0, trend.days.last().kindlePages, 0.0)
         assertEquals(0.0, trend.days.last().paidOrders, 0.0)
     }
+
 }

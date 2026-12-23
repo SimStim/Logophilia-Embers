@@ -81,6 +81,7 @@ import eu.logophilia.embers.R
 import eu.logophilia.embers.data.BookTrend
 import eu.logophilia.embers.data.MarketplaceRoyalty
 import eu.logophilia.embers.data.RoyaltySplit
+import eu.logophilia.embers.data.RoyaltyTrend
 import eu.logophilia.embers.data.TitleRoyalty
 import eu.logophilia.embers.data.marketplaceCountryName
 import eu.logophilia.embers.data.settings.VisualCard
@@ -164,11 +165,11 @@ private fun arrowTop(captionHeight: Dp): Dp =
     captionHeight + (COVER_HEIGHT - ARROW_SIZE) / 2
 
 /**
- * The Visual Home view: one horizontally scrolling card per title, ranked by
- * this month's absolute royalty sum, followed by the 30-day Book trends chart
- * and then a pie of the month's royalties by marketplace and a second pie
- * splitting them into order sales and KENP reads. Each card shows only the
- * cached cover and the per-currency amounts; there is no exchange-rate
+ * The Visual Home view: the rolling 30-day total-royalty chart first, then one
+ * horizontally scrolling card per title ranked by this month's absolute
+ * royalty sum, the 30-day Book trends chart, and then pies of the month's
+ * royalties by marketplace and by order/KENP source. Each title card shows only
+ * the cached cover and per-currency amounts; there is no exchange-rate
  * conversion. The cards can be reordered with their top-right grabbers, and the
  * chosen order is stored with the app's settings.
  */
@@ -178,12 +179,15 @@ internal fun VisualOverview(
     marketplaceRoyalties: List<MarketplaceRoyalty>,
     royaltySplit: RoyaltySplit,
     bookTrend: BookTrend,
+    royaltyTrend: RoyaltyTrend,
+    baseCurrency: String?,
     visualOrder: List<VisualCard>,
     onVisualOrderChange: (List<VisualCard>) -> Unit,
-    trendSelection: Int?,
-    onTrendSelect: (Int) -> Unit,
+    trendSelection: TrendSelection?,
+    onTrendSelect: (TrendSelection) -> Unit,
     onTrendDismiss: () -> Unit,
-    onPlotBounds: (IntRect) -> Unit,
+    onRoyaltyPlotBounds: (IntRect) -> Unit,
+    onBookPlotBounds: (IntRect) -> Unit,
     loading: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -202,6 +206,7 @@ internal fun VisualOverview(
     // A tiny nonzero amount (e.g. Germany's EUR 0.07) is real and stays.
     val positiveMarketplaceRoyalties = marketplaceRoyalties.filter { it.amount > 0.0 }
     val availableCards = buildList {
+        add(VisualCard.ROYALTIES)
         if (titleRoyalties.isNotEmpty()) add(VisualCard.CAROUSEL)
         add(VisualCard.TRENDS)
         if (positiveMarketplaceRoyalties.isNotEmpty()) add(VisualCard.MARKETPLACE)
@@ -248,6 +253,17 @@ internal fun VisualOverview(
                 label = { card -> visualCardLabel(card) },
             ) { card ->
                 when (card) {
+                    VisualCard.ROYALTIES -> RoyaltyTrendsCard(
+                        trend = royaltyTrend,
+                        baseCurrency = baseCurrency,
+                        selected = trendSelection
+                            ?.takeIf { it.card == TrendCard.ROYALTIES }
+                            ?.index,
+                        onSelect = { onTrendSelect(TrendSelection(TrendCard.ROYALTIES, it)) },
+                        onDismiss = onTrendDismiss,
+                        onPlotBounds = onRoyaltyPlotBounds,
+                    )
+
                     VisualCard.CAROUSEL -> RoyaltyCarousel(
                         titleRoyalties = titleRoyalties,
                         caption = visualCardLabel(card),
@@ -256,10 +272,12 @@ internal fun VisualOverview(
 
                     VisualCard.TRENDS -> BookTrendsCard(
                         trend = bookTrend,
-                        selected = trendSelection,
-                        onSelect = onTrendSelect,
+                        selected = trendSelection
+                            ?.takeIf { it.card == TrendCard.BOOK }
+                            ?.index,
+                        onSelect = { onTrendSelect(TrendSelection(TrendCard.BOOK, it)) },
                         onDismiss = onTrendDismiss,
-                        onPlotBounds = onPlotBounds,
+                        onPlotBounds = onBookPlotBounds,
                     )
 
                     VisualCard.MARKETPLACE -> MarketplacePie(
@@ -296,6 +314,7 @@ private fun mergeVisibleOrder(
 @Composable
 private fun visualCardLabel(card: VisualCard): String = stringResource(
     when (card) {
+        VisualCard.ROYALTIES -> R.string.home_royalty_trends_title
         VisualCard.CAROUSEL -> R.string.home_carousel_title
         VisualCard.TRENDS -> R.string.home_trends_title
         VisualCard.MARKETPLACE -> R.string.home_marketplaces_title

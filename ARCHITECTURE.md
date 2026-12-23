@@ -1213,8 +1213,10 @@ free rank without losing the paid rank. Room v18 adds `lastRankCheckAt` to
 
 The Month payload holds one `MonthSnapshot` per stored `YYYY-MM` (totals, title
 royalties, marketplace pie rows and royalty split), plus the last fetched
-`coverageEnd`, base currency and every dated daily activity total for the trend
-window. The Ever payload holds the all-time totals, BSR/KENP/royalty carousel
+`coverageEnd`, base currency and every dated daily activity total for the Book
+trends window. The rolling Royalties chart is computed on demand from the
+existing daily `marketplace_estimate_day` rows over its 31-day window instead of
+duplicating those values into the snapshot. The Ever payload holds the all-time totals, BSR/KENP/royalty carousel
 lists, marketplace pie rows and royalty split. Keys are real dates/months, never
 "today"; the views call `LocalDate.now()` when loading and select the current and
 previous system month and last 31 days. Opening the app on a new day/month before
@@ -1800,6 +1802,22 @@ figures — in the account's base currency and including an estimated KENP share
 summed from the per-storefront `table/titles` responses — and that converted
 figure is the ranking key for the Visual carousel.
 
+#### Rolling Royalties chart
+
+The first card on a fresh install is **Royalties**, a rolling 30-day chart using
+the Book trends template. It plots the daily converted base-currency royalty
+total (`SUM(amount)` from the existing `marketplace_estimate_day` rows over the
+same today−30..today window, zero-filled), computed on Home load by
+`EmbersRepository.royaltyTrend(today)` with no new storage or schema migration.
+The y-axis label is the account's base currency in lowercase small label text
+where Book trends says "units". Tapping or swiping a day opens the shared
+non-focusable popover with the long-form date, then that day's native
+local-currency amounts in alphabetical code order (`GBP 1.20`, `USD 6.83`, or
+`—` when the day has no native rows). The card is always present, shares the
+outside-tap/page-scroll dismissal with Book trends, and is reorderable like the
+other cards; an existing stored order keeps its sequence and appends the new
+card at the end, while the default order lists it first.
+
 #### The Visual carousel
 
 Visual ranks this month's titles by KDP's converted estimate and presents them as a
@@ -1896,8 +1914,8 @@ The carousel reserves the tallest card's height, based on the largest number of
 currency lines in the month, so a two-currency card entering or leaving the
 viewport never pushes the pie up or down.
 
-Every card on the Visual side — the carousel, Book trends and both pies — carries
-a grabber at its top-right: a 2×3 grid of small dots, aligned with the card's
+Every card on the Visual side — Royalties, the carousel, Book trends and both
+pies — carries a grabber at its top-right: a 2×3 grid of small dots, aligned with the card's
 20 dp content padding rather than hugging the border. Dragging the grabber lifts the card, follows the finger and drops it into
 a new position; the other cards slide to close the gap it left and open one where
 it will land. The page scrolls automatically when the finger nears either edge, so
@@ -2370,7 +2388,13 @@ JVM:
 - `RoyaltyPieTest` — Top marketplaces sub-1% bundling, country-list label order,
   and bundled slice always last.
 - `DefaultViewTest` — current default-view names and legacy value mapping.
-- `VisualOrderTest` — Month and Ever card order normalisation.
+- `VisualOrderTest` — Month and Ever card order normalisation, including the
+  first-install Royalties-first Month order.
+- `RoyaltyTrendTest` — rolling window combining converted daily totals and
+  native-currencies maps, sparse zero-filled expansion, and an empty-history
+  baseline.
+- `SummarySnapshotTest` — Month/Ever JSON round trips and the system-date trend
+  window.
 
 - `TitleRoyaltyTest` — native grouping in alphabetical currency order,
   converted-estimate ranking, KENP-only titles shown in the base currency, and
@@ -4229,3 +4253,23 @@ context does not have to rediscover them.
 - The Play submission is deliberately held until the release is observed on the
   physical device for a few days; the shared emulator remains on the debug build
   with data preserved.
+
+**Rolling 30-day Royalties card (2026-12-22)**
+
+- Added `RoyaltyTrend` data and `EmbersRepository.royaltyTrend(today)`, which
+  computes the rolling 30-day chart directly from the existing
+  `marketplace_estimate_day` range queries (`dailyRoyaltyTotals` and
+  `nativeRows` -> the existing storefront-currency grouping). No Room schema
+  migration, new table, or extra snapshot payload field was introduced; the
+  chart is just ~31 day additions per Home load from data already stored.
+- Added `RoyaltyTrendsCard` as the first `VisualCard` enum entry on fresh install
+  (existing stored orders keep their sequence and append it). It reuses the
+  Book trends chart template with a single normalised line, lowercase
+  base-currency y-axis label, shared popover positioning/outside-tap/scroll
+  dismissal, and a popover listing the selected day's native currencies
+  alphabetically (`—` if none). HomeScreen tracks separate plot bounds per chart
+  and one shared `TrendSelection` so only one day popover is open.
+- Added `RoyaltyTrendTest`, extended `VisualOrderTest`. Built debug, installed on
+  `medium_phone_29` preserving data, and verified the card renders on Month
+  Visual (existing stored order places it at the end); unit tests, `lintDebug`
+  and `assembleDebug` pass.

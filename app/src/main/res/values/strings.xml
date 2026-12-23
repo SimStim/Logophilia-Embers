@@ -47,6 +47,9 @@
     <string name="home_royalty_sources_title">Royalty sources</string>
     <string name="home_royalty_kindle">Kindle+</string>
     <string name="home_royalty_orders">Orders</string>
+    <string name="home_royalty_trends_title">Royalties</string>
+    <string name="home_royalty_trends_description">Royalties over the last %1$d days in %2$s. Peak %3$s.</string>
+    <string name="home_royalty_trends_description_no_currency">Royalties over the last %1$d days. Peak %2$s.</string>
     <string name="home_trends_title">Book trends</string>
     <string name="home_trends_units">units</string>
     <string name="home_trends_days">days</string>

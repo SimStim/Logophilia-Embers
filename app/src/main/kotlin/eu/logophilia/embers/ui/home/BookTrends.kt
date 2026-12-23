@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,6 +59,7 @@ import eu.logophilia.embers.ui.components.formatCount
 import eu.logophilia.embers.ui.theme.LocalEmbersDarkTheme
 import eu.logophilia.embers.ui.theme.TrendChartDark
 import eu.logophilia.embers.ui.theme.TrendChartLight
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
@@ -66,8 +68,20 @@ import kotlin.math.roundToInt
 private val CHART_HEIGHT = 180.dp
 private val FILL_ALPHA = 0.20f
 
+/** Which rolling chart owns the open day popover. */
+internal enum class TrendCard {
+    ROYALTIES,
+    BOOK,
+}
+
+/** The selected day on one of the Visual trend cards. */
+internal data class TrendSelection(
+    val card: TrendCard,
+    val index: Int,
+)
+
 /** One line on the chart. [values] are chronological, one per day. */
-private data class TrendSeries(
+internal data class TrendSeries(
     val label: String,
     val values: List<Double>,
     val color: Color,
@@ -110,6 +124,7 @@ internal fun BookTrendsCard(
             color = palette[2],
         ),
     )
+    val peaks = series.map { it.values.maxOrNull() ?: 0.0 }
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -129,41 +144,48 @@ internal fun BookTrendsCard(
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            BookTrendChart(
+            TrendChart(
                 series = series,
-                days = trend.days,
+                dates = trend.days.map { it.date },
                 selected = selected,
                 onSelect = onSelect,
                 onDismiss = onDismiss,
                 onPlotBounds = onPlotBounds,
-            )
+                yAxisLabel = stringResource(R.string.home_trends_units),
+                description = stringResource(
+                    R.string.home_trends_description,
+                    BOOK_TREND_DAYS,
+                    formatCount(peaks[0]),
+                    formatCount(peaks[1]),
+                    formatCount(peaks[2]),
+                ),
+            ) { fraction ->
+                selected?.let(trend.days::getOrNull)?.let { day ->
+                    TrendDayPopup(day, fraction, onDismiss)
+                }
+            }
             BookTrendLegend(series)
         }
     }
 }
 
 @Composable
-private fun BookTrendChart(
+internal fun TrendChart(
     series: List<TrendSeries>,
-    days: List<TrendDay>,
+    dates: List<LocalDate>,
     selected: Int?,
     onSelect: (Int) -> Unit,
     onDismiss: () -> Unit,
     onPlotBounds: (IntRect) -> Unit,
+    yAxisLabel: String,
+    description: String,
+    popupContent: @Composable (fraction: Float) -> Unit,
 ) {
     val normalised = series.map { normaliseToPeak(it.values) }
-    val peaks = series.map { it.values.maxOrNull() ?: 0.0 }
     val grid = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
     val baseline = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-    val description = stringResource(
-        R.string.home_trends_description,
-        BOOK_TREND_DAYS,
-        formatCount(peaks[0]),
-        formatCount(peaks[1]),
-        formatCount(peaks[2]),
-    )
-    val pointCount = days.size
-    val selectedDay = selected?.let(days::getOrNull)
+    val pointCount = dates.size
+    val selectedDay = selected?.let(dates::getOrNull)
     val selectedFraction = if (selectedDay != null && pointCount > 1) {
         selected.toFloat() / (pointCount - 1)
     } else {
@@ -286,7 +308,7 @@ private fun BookTrendChart(
             }
             // The y-axis caption sits inside the plot, above the shapes.
             Text(
-                text = stringResource(R.string.home_trends_units),
+                text = yAxisLabel,
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(start = 2.dp, top = 2.dp),
@@ -294,11 +316,7 @@ private fun BookTrendChart(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (selectedDay != null) {
-                TrendDayPopup(
-                    day = selectedDay,
-                    fraction = selectedFraction,
-                    onDismiss = onDismiss,
-                )
+                popupContent(selectedFraction)
             }
         }
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -345,6 +363,43 @@ private fun indexAt(x: Float, width: Float, count: Int): Int? {
  */
 @Composable
 private fun TrendDayPopup(day: TrendDay, fraction: Float, onDismiss: () -> Unit) {
+    TrendPopup(
+        date = day.date,
+        fraction = fraction,
+        onDismiss = onDismiss,
+    ) {
+        TrendPopupLine(
+            pluralStringResource(
+                R.plurals.log_kenp_reads,
+                day.kindlePages.toInt(),
+                formatCount(day.kindlePages),
+            ),
+        )
+        TrendPopupLine(
+            pluralStringResource(
+                R.plurals.log_paid_orders,
+                day.paidOrders.toInt(),
+                formatCount(day.paidOrders),
+            ),
+        )
+        TrendPopupLine(
+            pluralStringResource(
+                R.plurals.log_free_orders,
+                day.freeOrders.toInt(),
+                formatCount(day.freeOrders),
+            ),
+        )
+    }
+}
+
+/** Shared non-focusable day popover with a long-form date and caller lines. */
+@Composable
+internal fun TrendPopup(
+    date: LocalDate,
+    fraction: Float,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val density = LocalDensity.current
     val positionProvider = remember(fraction, density) {
         TrendPopupPositionProvider(
@@ -353,8 +408,8 @@ private fun TrendDayPopup(day: TrendDay, fraction: Float, onDismiss: () -> Unit)
             margin = with(density) { 8.dp.roundToPx() },
         )
     }
-    val date = remember(day.date) {
-        day.date.format(
+    val formattedDate = remember(date) {
+        date.format(
             DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG)
                 .withLocale(Locale.getDefault()),
         )
@@ -384,35 +439,15 @@ private fun TrendDayPopup(day: TrendDay, fraction: Float, onDismiss: () -> Unit)
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                TrendPopupLine(date)
-                TrendPopupLine(
-                    pluralStringResource(
-                        R.plurals.log_kenp_reads,
-                        day.kindlePages.toInt(),
-                        formatCount(day.kindlePages),
-                    ),
-                )
-                TrendPopupLine(
-                    pluralStringResource(
-                        R.plurals.log_paid_orders,
-                        day.paidOrders.toInt(),
-                        formatCount(day.paidOrders),
-                    ),
-                )
-                TrendPopupLine(
-                    pluralStringResource(
-                        R.plurals.log_free_orders,
-                        day.freeOrders.toInt(),
-                        formatCount(day.freeOrders),
-                    ),
-                )
+                TrendPopupLine(formattedDate)
+                content()
             }
         }
     }
 }
 
 @Composable
-private fun TrendPopupLine(text: String) {
+internal fun TrendPopupLine(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodyMedium,

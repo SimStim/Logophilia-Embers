@@ -39,6 +39,7 @@ internal fun parseDefaultView(stored: String?): DefaultView = when (stored) {
  * user preference: the grabber on each card can move it up or down.
  */
 enum class VisualCard {
+    ROYALTIES,
     CAROUSEL,
     TRENDS,
     MARKETPLACE,

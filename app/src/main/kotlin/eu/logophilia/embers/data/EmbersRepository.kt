@@ -502,6 +502,24 @@ class EmbersRepository(val database: EmbersDatabase) {
     }
 
     /**
+     * The rolling 30-day royalty chart, computed directly from the existing
+     * daily marketplace snapshots over that window. The converted total is
+     * summed per day in base currency; native amounts stay grouped by local
+     * currency for the popover. No extra storage is introduced for this view.
+     */
+    suspend fun royaltyTrend(today: LocalDate = LocalDate.now()): RoyaltyTrend {
+        val start = today.minusDays(BOOK_TREND_DAYS.toLong())
+        val startDate = start.toString()
+        val endDate = today.toString()
+        val daily = database.marketplaceEstimateDayDao()
+        return buildRoyaltyTrend(
+            start = start,
+            totals = daily.dailyRoyaltyTotals(startDate, endDate),
+            native = dailyRoyaltiesByCurrency(daily.nativeRows(startDate, endDate)),
+        )
+    }
+
+    /**
      * The three-day window ending today for the Day table. Counts come from the
      * daily Log workbooks; royalties come from the one-day marketplace
      * snapshots, which include KENP, both as the converted base-currency total

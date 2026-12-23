@@ -275,7 +275,11 @@ extra compatibility checks; the Android 37 image crashes on this machine.
 When the first sync finishes, Month opens in **Detail** with the monthly tables
 (current and projected). The **Royalties** row leads with the month's total in the
 account's base currency — KDP's own converted figure, orders plus KENP — and then
-lists the native per-currency amounts below it. Its **Visual** side is a carousel
+lists the native per-currency amounts below it. Its **Visual** side starts with
+**Royalties**, a rolling 30-day chart of the daily converted base-currency
+royalty total computed from the existing daily snapshots (the y-axis is
+labelled with the account's base currency in lowercase; tapping or swiping a
+day lists that day's native local-currency amounts in the popover). Below it is a carousel
 of this month's titles, ranked by KDP's base-currency estimate (orders plus KENP).
 The native per-currency amounts under each cover are in alphabetical currency order, display-only, and do not affect the
 order; they are the royalties page's own storefront totals, including KENP, so a
