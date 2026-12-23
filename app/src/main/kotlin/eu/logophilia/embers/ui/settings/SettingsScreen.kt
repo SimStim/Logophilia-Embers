@@ -32,6 +32,7 @@ import eu.logophilia.embers.data.settings.DefaultView
 import eu.logophilia.embers.data.settings.ThemeMode
 import eu.logophilia.embers.ui.components.RowDivider
 import eu.logophilia.embers.ui.theme.EmbersTheme
+import eu.logophilia.embers.ui.theme.EmbersThemes
 
 @Composable
 fun SettingsScreen(
@@ -201,7 +202,7 @@ private fun DefaultView.labelRes(): Int = when (this) {
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 private fun SettingsLightPreview() {
-    EmbersTheme(darkTheme = false) {
+    EmbersTheme(theme = EmbersThemes.Light) {
         SettingsScreen(
             settings = AppSettings(),
             onThemeChange = {},
@@ -214,7 +215,7 @@ private fun SettingsLightPreview() {
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 private fun SettingsDarkPreview() {
-    EmbersTheme(darkTheme = true) {
+    EmbersTheme(theme = EmbersThemes.Dark) {
         SettingsScreen(
             settings = AppSettings(theme = ThemeMode.DARK, defaultView = DefaultView.LOGS),
             onThemeChange = {},

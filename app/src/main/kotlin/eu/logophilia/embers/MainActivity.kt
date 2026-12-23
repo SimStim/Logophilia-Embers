@@ -7,9 +7,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import eu.logophilia.embers.data.settings.ThemeMode
 import eu.logophilia.embers.ui.EmbersApp
 import eu.logophilia.embers.ui.theme.EmbersTheme
+import eu.logophilia.embers.ui.theme.EmbersThemes
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -18,12 +18,11 @@ class MainActivity : ComponentActivity() {
         val app = application as EmbersApplication
         setContent {
             val settings by app.settingsStore.settings.collectAsStateWithLifecycle()
-            val darkTheme = when (settings.theme) {
-                ThemeMode.LIGHT -> false
-                ThemeMode.DARK -> true
-                ThemeMode.SYSTEM -> isSystemInDarkTheme()
-            }
-            EmbersTheme(darkTheme = darkTheme) {
+            val theme = EmbersThemes.resolve(
+                mode = settings.theme,
+                systemDark = isSystemInDarkTheme(),
+            )
+            EmbersTheme(theme = theme) {
                 EmbersApp(
                     repository = app.repository,
                     cookieStore = app.cookieStore,

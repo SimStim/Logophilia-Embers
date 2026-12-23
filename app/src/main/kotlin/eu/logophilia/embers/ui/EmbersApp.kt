@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -91,7 +92,7 @@ import eu.logophilia.embers.ui.sync.SyncScreenViewModel
 import eu.logophilia.embers.ui.sync.SyncViewModel
 import eu.logophilia.embers.ui.sync.cooldownActive
 import eu.logophilia.embers.ui.sync.syncIndicatorState
-import eu.logophilia.embers.ui.theme.LocalEmbersDarkTheme
+import eu.logophilia.embers.ui.theme.LocalEmbersTheme
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val RESET_HOLD_MS = 5_000L
@@ -122,7 +123,7 @@ fun EmbersApp(
     settingsStore: SettingsStore,
 ) {
     val settings by settingsStore.settings.collectAsStateWithLifecycle()
-    val darkTheme = LocalEmbersDarkTheme.current
+    val darkTheme = LocalEmbersTheme.current.isDarkBackground
     val context = LocalContext.current
 
     var showLogin by rememberSaveable { mutableStateOf(false) }
@@ -528,13 +529,8 @@ private fun EmbersTopBar(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Image(
-                    painter = painterResource(
-                        if (LocalEmbersDarkTheme.current) {
-                            R.drawable.app_logo_dark
-                        } else {
-                            R.drawable.app_logo_light
-                        },
-                    ),
+                    painter = painterResource(R.drawable.app_logo_ink),
+                    colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onBackground),
                     contentDescription = null,
                     modifier = Modifier.size(40.dp),
                 )

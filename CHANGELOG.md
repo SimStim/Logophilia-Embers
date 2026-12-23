@@ -8,6 +8,19 @@ section, never mixed into an existing release section.
 
 ## 0.0.10 — 2026-12-22
 
+### Changed
+
+- **Theme choice order:** Settings lists **System**, **Light**, **Dark** instead
+  of Light, Dark, System so System stays distinguishable at the top and future
+  explicit themes can be added below it. Stored theme names are unchanged.
+- **Theme palette catalogue:** replaced the binary `darkTheme` flag and
+  `LocalEmbersDarkTheme` with a resolved `EmbersThemeSpec` carrying each theme's
+  Material `ColorScheme` plus its chart/data tokens (marketplace pie palette,
+  trend lines, KENP chip, growth colour). Explicit themes ignore Android's
+  system setting; only `System` resolves to Light/Dark. The top-bar sun/moon
+  toggle remains a Light/Dark quick switch, and the in-app wordmark uses the
+  theme's ink colour. Splash remains the fixed brand launch screen.
+
 ### Added
 
 - **Overview card on Month/Visual:** the first card on a fresh install shows the

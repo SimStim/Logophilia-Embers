@@ -19,9 +19,7 @@ import eu.logophilia.embers.data.BOOK_TREND_DAYS
 import eu.logophilia.embers.data.RoyaltyTrend
 import eu.logophilia.embers.data.RoyaltyTrendDay
 import eu.logophilia.embers.ui.components.formatMoney
-import eu.logophilia.embers.ui.theme.LocalEmbersDarkTheme
-import eu.logophilia.embers.ui.theme.TrendChartDark
-import eu.logophilia.embers.ui.theme.TrendChartLight
+import eu.logophilia.embers.ui.theme.LocalEmbersTheme
 import java.util.Locale
 
 /**
@@ -39,7 +37,7 @@ internal fun RoyaltyTrendsCard(
     onPlotBounds: (IntRect) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val palette = if (LocalEmbersDarkTheme.current) TrendChartDark else TrendChartLight
+    val palette = LocalEmbersTheme.current.trendChart
     val series = listOf(
         TrendSeries(
             label = stringResource(R.string.home_row_royalties),

@@ -8,12 +8,12 @@ last month's, plus a linear full-month projection, and an Ever view summing the
 complete history.
 
 - No account, no cloud, no telemetry. Everything lives in a local Room database.
-- Settings are local too: the theme can be light, dark, or follow the system, the
-  app can open on Day, Month (Detail), Month (Visual), Ever (Detail), Ever
-  (Visual), or Log, and **Sync on app start** can optionally start a sync when
-  the app opens or returns to the foreground if connected, unmetered and outside
-  the cooldown (off by default). The theme defaults to the system and the startup
-  view to Month (Detail). A sun/moon
+- Settings are local too: the theme choices are ordered **System**, **Light**,
+  **Dark**, the app can open on Day, Month (Detail), Month (Visual), Ever
+  (Detail), Ever (Visual), or Log, and **Sync on app start** can optionally start
+  a sync when the app opens or returns to the foreground if connected, unmetered
+  and outside the cooldown (off by default). The theme defaults to the system and
+  the startup view to Month (Detail). A sun/moon
   button in the top bar toggles directly between explicit light and dark (moon in
   light mode, sun in dark mode); System is available only on the Settings page.
 - Dark mode follows the website's cobalt palette: Rich Gold marks active and selected

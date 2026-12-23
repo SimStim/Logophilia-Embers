@@ -56,9 +56,7 @@ import eu.logophilia.embers.data.BOOK_TREND_DAYS
 import eu.logophilia.embers.data.BookTrend
 import eu.logophilia.embers.data.TrendDay
 import eu.logophilia.embers.ui.components.formatCount
-import eu.logophilia.embers.ui.theme.LocalEmbersDarkTheme
-import eu.logophilia.embers.ui.theme.TrendChartDark
-import eu.logophilia.embers.ui.theme.TrendChartLight
+import eu.logophilia.embers.ui.theme.LocalEmbersTheme
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -106,7 +104,7 @@ internal fun BookTrendsCard(
     onPlotBounds: (IntRect) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val palette = if (LocalEmbersDarkTheme.current) TrendChartDark else TrendChartLight
+    val palette = LocalEmbersTheme.current.trendChart
     val series = listOf(
         TrendSeries(
             label = stringResource(R.string.home_royalty_kindle),

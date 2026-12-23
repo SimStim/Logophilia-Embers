@@ -99,9 +99,6 @@ import eu.logophilia.embers.ui.components.carouselCaptionBlockHeight
 import eu.logophilia.embers.ui.components.carouselCaptionHandleTop
 import eu.logophilia.embers.ui.components.formatMoney
 import eu.logophilia.embers.ui.components.formatPercent
-import eu.logophilia.embers.ui.theme.LocalEmbersDarkTheme
-import eu.logophilia.embers.ui.theme.MarketplaceChartDark
-import eu.logophilia.embers.ui.theme.MarketplaceChartLight
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive

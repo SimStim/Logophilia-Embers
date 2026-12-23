@@ -27,9 +27,7 @@ import eu.logophilia.embers.R
 import eu.logophilia.embers.data.MarketplaceRoyalty
 import eu.logophilia.embers.data.RoyaltySplit
 import eu.logophilia.embers.data.marketplaceCountryName
-import eu.logophilia.embers.ui.theme.LocalEmbersDarkTheme
-import eu.logophilia.embers.ui.theme.MarketplaceChartDark
-import eu.logophilia.embers.ui.theme.MarketplaceChartLight
+import eu.logophilia.embers.ui.theme.LocalEmbersTheme
 
 private data class PieSlice(
     val label: String,
@@ -88,11 +86,7 @@ internal fun MarketplacePie(
     royalties: List<MarketplaceRoyalty>,
     modifier: Modifier = Modifier,
 ) {
-    val palette = if (LocalEmbersDarkTheme.current) {
-        MarketplaceChartDark
-    } else {
-        MarketplaceChartLight
-    }
+    val palette = LocalEmbersTheme.current.marketplaceChart
     val fallbackName = stringResource(R.string.home_marketplace_unknown)
     val entries = bundleMarketplacePieEntries(
         royalties.map { royalty ->
@@ -123,11 +117,7 @@ internal fun RoyaltySourcePie(
     split: RoyaltySplit,
     modifier: Modifier = Modifier,
 ) {
-    val palette = if (LocalEmbersDarkTheme.current) {
-        MarketplaceChartDark
-    } else {
-        MarketplaceChartLight
-    }
+    val palette = LocalEmbersTheme.current.marketplaceChart
     val slices = listOf(
         PieSlice(
             label = stringResource(R.string.home_royalty_kindle),

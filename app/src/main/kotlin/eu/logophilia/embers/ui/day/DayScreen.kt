@@ -50,6 +50,7 @@ import eu.logophilia.embers.ui.components.TitleActivityRow
 import eu.logophilia.embers.ui.components.formatCount
 import eu.logophilia.embers.ui.components.formatMoney
 import eu.logophilia.embers.ui.theme.EmbersTheme
+import eu.logophilia.embers.ui.theme.EmbersThemes
 import java.time.LocalDate
 import java.time.format.TextStyle
 import kotlin.math.round
@@ -531,7 +532,7 @@ private fun previewTitles(): List<TitleActivity> = listOf(
 @Composable
 private fun DayLightPreview() {
     val overview = previewOverview()
-    EmbersTheme(darkTheme = false) {
+    EmbersTheme(theme = EmbersThemes.Light) {
         DayScreen(
             state = DayUiState(
                 loading = false,

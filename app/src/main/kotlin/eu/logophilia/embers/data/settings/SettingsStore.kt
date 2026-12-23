@@ -6,11 +6,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** The app's three theme choices; SYSTEM follows the device setting. */
+/**
+ * The app's three theme choices in Settings display order; SYSTEM follows the
+ * device setting and stays first so future themes can follow it.
+ */
 enum class ThemeMode {
+    SYSTEM,
     LIGHT,
     DARK,
-    SYSTEM,
 }
 
 /** The view the app opens on when it is launched fresh. */

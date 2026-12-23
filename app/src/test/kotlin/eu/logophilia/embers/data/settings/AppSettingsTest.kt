@@ -1,11 +1,20 @@
 package eu.logophilia.embers.data.settings
 
 import java.time.LocalDate
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppSettingsTest {
+
+    @Test
+    fun `theme choices start with System then the explicit themes`() {
+        assertEquals(
+            listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK),
+            ThemeMode.entries,
+        )
+    }
 
     @Test
     fun `automatic sync on start is off by default`() {

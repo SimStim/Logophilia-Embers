@@ -48,6 +48,7 @@ import eu.logophilia.embers.data.sync.SyncIncomplete
 import eu.logophilia.embers.data.sync.SyncPhase
 import eu.logophilia.embers.data.sync.SyncProgress
 import eu.logophilia.embers.ui.theme.EmbersTheme
+import eu.logophilia.embers.ui.theme.EmbersThemes
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -644,7 +645,7 @@ private fun previewState(days: Int = 43, titles: Int = 29) = SyncScreenState(
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 private fun SyncLightPreview() {
-    EmbersTheme(darkTheme = false) {
+    EmbersTheme(theme = EmbersThemes.Light) {
         SyncScreen(
             state = previewState(),
             progress = null,
@@ -663,7 +664,7 @@ private fun SyncLightPreview() {
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 private fun SyncDarkPreview() {
-    EmbersTheme(darkTheme = true) {
+    EmbersTheme(theme = EmbersThemes.Dark) {
         SyncScreen(
             state = previewState(),
             progress = null,

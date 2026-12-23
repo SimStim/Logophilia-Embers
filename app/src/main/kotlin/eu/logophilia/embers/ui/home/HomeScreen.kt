@@ -46,10 +46,9 @@ import eu.logophilia.embers.ui.components.RowDivider
 import eu.logophilia.embers.ui.components.formatCount
 import eu.logophilia.embers.ui.components.formatMoney
 import eu.logophilia.embers.ui.components.formatPercent
-import eu.logophilia.embers.ui.theme.DarkPositive
 import eu.logophilia.embers.ui.theme.EmbersTheme
-import eu.logophilia.embers.ui.theme.LightPositive
-import eu.logophilia.embers.ui.theme.LocalEmbersDarkTheme
+import eu.logophilia.embers.ui.theme.EmbersThemes
+import eu.logophilia.embers.ui.theme.LocalEmbersTheme
 import java.time.YearMonth
 import java.time.format.TextStyle
 import kotlin.math.round
@@ -536,7 +535,7 @@ private fun AmountValue(value: Double?, modifier: Modifier) {
 
 @Composable
 private fun changeColor(ratio: Double?): Color {
-    val positive = if (LocalEmbersDarkTheme.current) DarkPositive else LightPositive
+    val positive = LocalEmbersTheme.current.positive
     return when {
         ratio == null -> MaterialTheme.colorScheme.onSurfaceVariant
         isGrowth(ratio) -> positive
@@ -635,7 +634,7 @@ private fun previewOverview(
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 private fun HomeLightPreview() {
-    EmbersTheme(darkTheme = false) {
+    EmbersTheme(theme = EmbersThemes.Light) {
         HomeScreen(
             state = HomeUiState(loading = false, overview = previewOverview()),
             connected = true,
@@ -652,7 +651,7 @@ private fun HomeLightPreview() {
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 private fun HomeDarkPreview() {
-    EmbersTheme(darkTheme = true) {
+    EmbersTheme(theme = EmbersThemes.Dark) {
         HomeScreen(
             state = HomeUiState(loading = false, overview = previewOverview()),
             connected = true,
@@ -669,7 +668,7 @@ private fun HomeDarkPreview() {
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 private fun HomeGrowthPreview() {
-    EmbersTheme(darkTheme = false) {
+    EmbersTheme(theme = EmbersThemes.Light) {
         HomeScreen(
             state = HomeUiState(
                 loading = false,

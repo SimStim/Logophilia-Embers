@@ -83,6 +83,7 @@ import eu.logophilia.embers.ui.components.carouselCaptionHandleTop
 import eu.logophilia.embers.ui.components.formatCount
 import eu.logophilia.embers.ui.components.formatMoney
 import eu.logophilia.embers.ui.theme.EmbersTheme
+import eu.logophilia.embers.ui.theme.EmbersThemes
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -965,7 +966,7 @@ private fun previewTotals(): AllTimeTotals = AllTimeTotals(
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 private fun EverLightPreview() {
-    EmbersTheme(darkTheme = false) {
+    EmbersTheme(theme = EmbersThemes.Light) {
         EverScreen(
             state = EverUiState(loading = false, totals = previewTotals()),
             visualSelected = false,

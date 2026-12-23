@@ -10,12 +10,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import eu.logophilia.embers.BuildConfig
 import eu.logophilia.embers.R
-import eu.logophilia.embers.ui.theme.LocalEmbersDarkTheme
 
 @Composable
 fun AboutDialog(onDismiss: () -> Unit) {
@@ -23,13 +23,8 @@ fun AboutDialog(onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         icon = {
             Image(
-                painter = painterResource(
-                    if (LocalEmbersDarkTheme.current) {
-                        R.drawable.app_logo_dark
-                    } else {
-                        R.drawable.app_logo_light
-                    },
-                ),
+                painter = painterResource(R.drawable.app_logo_ink),
+                colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onBackground),
                 contentDescription = null,
                 modifier = Modifier.size(96.dp),
             )

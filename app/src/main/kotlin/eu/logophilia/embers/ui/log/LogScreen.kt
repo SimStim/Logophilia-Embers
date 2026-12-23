@@ -68,6 +68,7 @@ import eu.logophilia.embers.ui.components.RowDivider
 import eu.logophilia.embers.ui.components.TitleActivity
 import eu.logophilia.embers.ui.components.TitleActivityRow
 import eu.logophilia.embers.ui.theme.EmbersTheme
+import eu.logophilia.embers.ui.theme.EmbersThemes
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -601,7 +602,7 @@ private fun previewState(): LogUiState = LogUiState(
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 private fun LogScreenLightPreview() {
-    EmbersTheme(darkTheme = false) {
+    EmbersTheme(theme = EmbersThemes.Light) {
         LogScreen(
             state = previewState(),
             connected = true,
@@ -615,7 +616,7 @@ private fun LogScreenLightPreview() {
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 private fun LogScreenDarkPreview() {
-    EmbersTheme(darkTheme = true) {
+    EmbersTheme(theme = EmbersThemes.Dark) {
         LogScreen(
             state = previewState(),
             connected = true,
@@ -629,7 +630,7 @@ private fun LogScreenDarkPreview() {
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 private fun LogScreenEmptyPreview() {
-    EmbersTheme(darkTheme = false) {
+    EmbersTheme(theme = EmbersThemes.Light) {
         LogScreen(
             state = LogUiState(loading = false),
             connected = false,

@@ -4303,3 +4303,25 @@ context does not have to rediscover them.
   emulator that the card shows Royalties (EUR) / Orders / KENP with compact
   section boxes and right-aligned numbers; unit tests, `lintDebug` and
   `assembleDebug` pass.
+
+**Theme order, palette catalogue and splash decision (2026-12-22)**
+
+- Reordered `ThemeMode` to `SYSTEM, LIGHT, DARK`; Settings renders the enum
+  entries directly, so System is first and future themes can be appended after
+  it without changing stored preference names. Added `AppSettingsTest` coverage.
+- Replaced the binary `darkTheme: Boolean` / `LocalEmbersDarkTheme` model with
+  `EmbersThemeSpec`: a Material `ColorScheme` plus that theme's marketplace
+  chart palette, trend chart palette, KENP chip colours and growth colour.
+  `EmbersThemes.resolve(mode, systemDark)` resolves only `SYSTEM` against the
+  Android setting; explicit themes are complete fixed palettes with no
+  polarity. `LocalEmbersTheme` exposes the active spec. The top-bar sun/moon
+  control now picks the Light/Dark alternatives from the active background's
+  luminance and still only switches between explicit Light and Dark; system
+  bar icon contrast uses the same derived luminance. The in-app wordmark uses
+  one `app_logo_ink` asset tinted with the theme's `onBackground` ink value.
+  Previews use `EmbersThemes.Light/Dark`; added `ThemeTest` for resolution.
+- Splash decision: dynamic per-theme splash background was dropped. The launch
+  window remains the fixed rhodamine/black-wordmark XML because it is drawn
+  before Compose/Settings load and API 31+ reads
+  `windowSplashScreenBackground` from the manifest theme; no runtime/alias
+  workaround is justified.

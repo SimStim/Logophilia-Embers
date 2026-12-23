@@ -14,11 +14,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import eu.logophilia.embers.R
-import eu.logophilia.embers.ui.theme.DarkKenpChip
-import eu.logophilia.embers.ui.theme.KenpCobalt
-import eu.logophilia.embers.ui.theme.LocalEmbersDarkTheme
-import eu.logophilia.embers.ui.theme.OnDarkKenpChip
-import eu.logophilia.embers.ui.theme.OnKenpCobalt
+import eu.logophilia.embers.ui.theme.LocalEmbersTheme
 import eu.logophilia.embers.ui.theme.OnOrdersCopper
 import eu.logophilia.embers.ui.theme.OrdersCopper
 
@@ -83,11 +79,11 @@ fun KenpChip(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
-    val dark = LocalEmbersDarkTheme.current
+    val chip = LocalEmbersTheme.current.kenpChip
     MetricChip(
         text = text,
-        background = if (dark) DarkKenpChip else KenpCobalt,
-        contentColor = if (dark) OnDarkKenpChip else OnKenpCobalt,
+        background = chip.background,
+        contentColor = chip.content,
         modifier = modifier,
         onClick = onClick,
     )
