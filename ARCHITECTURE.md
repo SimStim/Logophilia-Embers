@@ -4601,3 +4601,65 @@ context does not have to rediscover them.
   `submission-checklist.md`) to version 0.1.0 / versionCode 11 and the new AAB
   path. The shared emulator remains on the debug build with its data preserved;
   the release artifacts were not installed there.
+
+**Hidden offline demo data loader (2026-12-23, version unchanged at 0.1.0)**
+
+- Added a hidden five-second hold on the Sync page's **Connect KDP**/Reconnect
+  button (`ConnectButton` in `SyncScreen`). A short tap still opens the Amazon
+  login; a completed hold opens `DemoLoadDialog`, a warning modal explaining
+  that loading demo data permanently wipes existing local data and that the
+  app must be fully reset (five-second wordmark hold) before connecting a real
+  KDP account. Cancel leaves everything untouched.
+- `DemoDataLoader` ships a gzip-compressed SQLite snapshot from the seeded
+  emulator data in `assets/demo/embers-demo.bin` (242,374 bytes; 1,486,848
+  bytes decompressed, ~238 KB in the APK). The snapshot contains only the Room
+  database with `summary_snapshot` and `sync_state` empty; no covers, archives,
+  settings or session cookies are included. On confirm the loader clears
+  app-owned files/covers/cache and database tables, imports all demo tables
+  into Room matched by column name (the old seeded DB has a different
+  `title_bsr` column order), clears stale summaries/sync state, and adds
+  synthetic activity/marketplace/title-estimate rows for any missing dates in
+  the three-day window ending today (per-title historical active-day averages
+  with deterministic date-seeded jitter; existing dates are preserved).
+- After the import and synthetic days, `rebuildSnapshotsIfNeeded()` rebuilds
+  the Month and Ever snapshots from the imported raw tables, then
+  `CoverStore.syncCovers(repository.trackedAsins())` fetches the 29 covers from
+  Amazon's public image CDN best-effort when unmetered/online, bounded by a
+  20-second timeout. The Activity task is restarted fresh; settings and the
+  Amazon session are deliberately untouched. No sync planning behavior was
+  changed; the modal warns that a full reset is required before connecting a
+  real account. Added `demo_*` strings and updated
+  `play-store/app-access-reviewer-notes.md`, `submission-checklist.md` and
+  `play-store/README.md` for the reviewer demo instructions.
+- Verified on a disposable API 29 emulator (main shared emulator untouched):
+  modal Cancel leaves data unchanged; short tap still opens Amazon login; an
+  online load imported the database, rebuilt both snapshots, created the
+  synthetic day and fetched all 29 covers; an offline load (airplane mode +
+  Wi-Fi/data off) still loaded the database/snapshots with placeholder covers;
+  and setting the test device date to 2027-01-05 created Jan 3–5 demonstration
+  days with working Day/Month snapshots. Unit tests and lint pass.
+- The bundled snapshot is the user's local sales data kept as a hidden
+  reviewer demo by explicit request; it contains no session cookies or source
+  archives. Version remains 0.1.0 (11); release artifacts were not rebuilt or
+  re-staged.
+
+**Demo data moved to Cloudflare Pages CDN (2026-12-23, version unchanged at 0.1.0)**
+
+- Removed `app/src/main/assets/demo/embers-demo.bin` from the APK/AAB; the
+  242,374-byte gzip-compressed SQLite snapshot now lives at
+  `website/static/files/embers-demo.bin` and is expected at
+  `https://logophilia.eu/files/embers-demo.bin` (Cloudflare Pages). The
+  offline-demo guarantee is deliberately dropped so the demo snapshot can be
+  refreshed on the website without cutting a new Play Store release.
+- `DemoDataLoader` now checks the unmetered gate, downloads the URL with a
+  short-timeout OkHttp client before touching local data, accepts either the
+  gzipped `.bin` or a transparently decompressed SQLite response, enforces
+  download/decompressed size limits, validates the `SQLite format 3` header,
+  then clears local files and imports the database as before. A download or
+  validation failure leaves existing local data intact. Synthetic days,
+  snapshot rebuild and best-effort cover fetch are unchanged.
+- Updated the demo strings, reviewer notes, Play Store README/checklist,
+  privacy policy and data-safety notes for the network requirement and the
+  `logophilia.eu` static host. Rebuilt the Hugo site locally so
+  `website/public/files/embers-demo.bin` is present for deployment. Version
+  remains 0.1.0 (11); release artifacts were not rebuilt or re-staged.

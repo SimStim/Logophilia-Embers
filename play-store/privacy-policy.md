@@ -45,7 +45,10 @@ or supported by Amazon.
 
 ## Information sent over the network
 
-Embers makes network requests only to Amazon services:
+Embers normally makes network requests only to Amazon services. If you
+trigger the hidden demonstration loader, it also downloads a static
+demonstration dataset from `logophilia.eu` (hosted on Cloudflare Pages) with
+no cookies and without sending any of your data:
 
 - `www.amazon.com`, `kdp.amazon.com` and `kdpreports.amazon.com` during the
   embedded Amazon sign-in flow;
@@ -53,17 +56,22 @@ Embers makes network requests only to Amazon services:
 - `author.amazon.com` for title metadata and historical Bestseller ranks;
 - `m.media-amazon.com` for cover images by ASIN, with no cookies;
 - the Amazon-returned S3 URL for downloading a report workbook, with no
-  cookies.
+  cookies;
+- `logophilia.eu` for the static demonstration dataset, only when the hidden
+  demo loader is used and over an unmetered connection.
 
 Requests to KDP and Author Central carry only the session cookie headers for
 the host being called and standard HTTP headers needed by the service. Reports,
-royalty JSON and cover files are downloaded over HTTPS. The app does not send
-your data to a Logophilia API or to any developer-operated server.
+royalty JSON, cover files and the demonstration dataset are downloaded over
+HTTPS. The app does not send your data to a Logophilia API or to any
+developer-operated server.
 
 As with any internet service, Amazon and its hosting providers may process
 technical request information such as your IP address, request time and HTTP
 headers to provide the service and protect their systems. That processing is
-governed by Amazon's own privacy policy and terms, not by this policy.
+governed by Amazon's own privacy policy and terms, not by this policy. Cloudflare
+may similarly process technical request information when the static demo file
+is downloaded from `logophilia.eu`.
 
 ## Data stored on your device
 

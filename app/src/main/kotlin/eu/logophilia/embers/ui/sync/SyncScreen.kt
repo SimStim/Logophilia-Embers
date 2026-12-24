@@ -58,6 +58,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val INVALIDATE_HOLD_MS = 5_000L
+private const val DEMO_HOLD_MS = 5_000L
 
 @Composable
 fun SyncScreen(
@@ -73,6 +74,7 @@ fun SyncScreen(
     onSync: () -> Unit,
     onSignOut: () -> Unit,
     onInvalidateData: () -> Unit,
+    onLoadDemo: () -> Unit,
 ) {
     val remaining = cooldownRemaining(nextSyncAt)
     val coolingDown = remaining > 0L
@@ -143,13 +145,19 @@ fun SyncScreen(
                     )
                 }
             } else if (sessionExpired) {
-                Button(onClick = onConnect) {
-                    Text(stringResource(R.string.sync_reconnect_action))
-                }
+                ConnectButton(
+                    label = stringResource(R.string.sync_reconnect_action),
+                    longPressEnabled = progress == null && !syncing,
+                    onClick = onConnect,
+                    onDemoRequest = onLoadDemo,
+                )
             } else {
-                Button(onClick = onConnect) {
-                    Text(stringResource(R.string.empty_action))
-                }
+                ConnectButton(
+                    label = stringResource(R.string.empty_action),
+                    longPressEnabled = progress == null && !syncing,
+                    onClick = onConnect,
+                    onDemoRequest = onLoadDemo,
+                )
             }
 
             if (progress != null) {
@@ -245,6 +253,69 @@ fun SyncScreen(
                 onInvalidateData()
             },
         )
+    }
+}
+
+/**
+ * The Connect KDP/Reconnect button, with demo-data loading hidden behind a
+ * five-second hold. A normal tap still opens the Amazon login; a completed hold
+ * opens the demo confirmation modal without opening the login.
+ */
+@Composable
+private fun ConnectButton(
+    label: String,
+    longPressEnabled: Boolean,
+    onClick: () -> Unit,
+    onDemoRequest: () -> Unit,
+) {
+    var suppressClick by remember { mutableStateOf(false) }
+    Box(
+        modifier = Modifier.pointerInput(longPressEnabled, onDemoRequest) {
+            if (!longPressEnabled) return@pointerInput
+            awaitEachGesture {
+                val down = awaitFirstDown(
+                    requireUnconsumed = false,
+                    pass = PointerEventPass.Initial,
+                )
+                suppressClick = false
+                var cancelled = false
+                val finished = withTimeoutOrNull(DEMO_HOLD_MS) {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id }
+                        if (change == null) {
+                            cancelled = true
+                            break
+                        }
+                        val moved = (change.position - down.position)
+                            .getDistance() > viewConfiguration.touchSlop
+                        if (moved) {
+                            cancelled = true
+                            break
+                        }
+                        if (!change.pressed) break
+                    }
+                }
+                if (finished == null && !cancelled) {
+                    suppressClick = true
+                    onDemoRequest()
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        change.consume()
+                        if (!change.pressed) break
+                    }
+                }
+            }
+        },
+    ) {
+        Button(
+            onClick = {
+                if (!suppressClick) onClick()
+            },
+        ) {
+            Text(label)
+        }
     }
 }
 
@@ -657,6 +728,7 @@ private fun SyncLightPreview() {
             onSync = {},
             onSignOut = {},
             onInvalidateData = {},
+            onLoadDemo = {},
         )
     }
 }
@@ -676,6 +748,7 @@ private fun SyncDarkPreview() {
             onSync = {},
             onSignOut = {},
             onInvalidateData = {},
+            onLoadDemo = {},
         )
     }
 }

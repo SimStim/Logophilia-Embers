@@ -2,6 +2,7 @@ package eu.logophilia.embers
 
 import android.app.Application
 import android.content.Intent
+import android.util.Log
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import eu.logophilia.embers.data.EmbersRepository
@@ -10,6 +11,7 @@ import eu.logophilia.embers.data.auth.CookieStore
 import eu.logophilia.embers.data.author.AuthorCentralClient
 import eu.logophilia.embers.data.cover.CoverStore
 import eu.logophilia.embers.data.db.EmbersDatabase
+import eu.logophilia.embers.data.demo.DemoDataLoader
 import eu.logophilia.embers.data.kdp.KdpClient
 import eu.logophilia.embers.data.kdp.ReportArchive
 import eu.logophilia.embers.data.net.ConnectivityManagerGate
@@ -90,6 +92,39 @@ class EmbersApplication : Application() {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
+                onFailure()
+            }
+        }
+    }
+
+    /**
+     * Hidden demo-data entry point: waits for active local work, replaces the
+     * local sales data with the bundled demonstration snapshot, rebuilds
+     * summaries, fetches covers best-effort, then opens a fresh task.
+     */
+    fun requestDemoLoad(
+        waitForIdle: suspend () -> Unit,
+        onFailure: () -> Unit,
+    ) {
+        resetScope.launch {
+            try {
+                waitForIdle()
+                DemoDataLoader.load(
+                    context = this@EmbersApplication,
+                    database = database,
+                    repository = repository,
+                    coverStore = coverStore,
+                    networkGate = networkGate::isUnmetered,
+                )
+                startActivity(
+                    Intent(this@EmbersApplication, MainActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                    },
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.e("EmbersDemo", "Demo data load failed", error)
                 onFailure()
             }
         }

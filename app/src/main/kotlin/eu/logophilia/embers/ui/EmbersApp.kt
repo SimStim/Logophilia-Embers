@@ -134,6 +134,9 @@ fun EmbersApp(
     var showResetDialog by rememberSaveable { mutableStateOf(false) }
     var resetInProgress by rememberSaveable { mutableStateOf(false) }
     var resetFailed by rememberSaveable { mutableStateOf(false) }
+    var showDemoDialog by rememberSaveable { mutableStateOf(false) }
+    var demoInProgress by rememberSaveable { mutableStateOf(false) }
+    var demoFailed by rememberSaveable { mutableStateOf(false) }
     var section by rememberSaveable {
         mutableStateOf(settings.defaultView.section())
     }
@@ -372,6 +375,12 @@ fun EmbersApp(
                             onSync = syncViewModel::sync,
                             onSignOut = syncViewModel::signOut,
                             onInvalidateData = syncScreenViewModel::invalidateUnconsolidatedData,
+                            onLoadDemo = {
+                                if (!demoInProgress) {
+                                    demoFailed = false
+                                    showDemoDialog = true
+                                }
+                            },
                         )
 
                         EmbersSection.Settings -> SettingsScreen(
@@ -425,6 +434,29 @@ fun EmbersApp(
                         onFailure = {
                             resetInProgress = false
                             resetFailed = true
+                        },
+                    )
+                },
+            )
+        }
+        if (showDemoDialog) {
+            DemoLoadDialog(
+                inProgress = demoInProgress,
+                failed = demoFailed,
+                onDismiss = {
+                    if (!demoInProgress) {
+                        showDemoDialog = false
+                        demoFailed = false
+                    }
+                },
+                onConfirm = {
+                    demoInProgress = true
+                    demoFailed = false
+                    (context.applicationContext as EmbersApplication).requestDemoLoad(
+                        waitForIdle = { syncViewModel.awaitIdleForReset() },
+                        onFailure = {
+                            demoInProgress = false
+                            demoFailed = true
                         },
                     )
                 },

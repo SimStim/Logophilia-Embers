@@ -178,6 +178,16 @@
     <string name="reset_failed_title">Reset did not finish</string>
     <string name="reset_failed_detail">Something interrupted the reset. Your data may be partially cleared; try the reset again.</string>
 
+    <!-- Hidden demo data (5-second hold on Connect KDP). -->
+    <string name="demo_title">Load demo data?</string>
+    <string name="demo_detail">This permanently wipes all existing local sales data, archived downloads, covers and saved summaries, then loads a bundled demonstration dataset with three demonstration days for today. This cannot be undone. After using demo data, fully reset the app (hold the top-bar wordmark for five seconds) before connecting a real Amazon KDP account, otherwise real data would be mixed with demonstration data.</string>
+    <string name="demo_note">Loading demo data downloads it from logophilia.eu and book covers from Amazon\'s public image CDN; an unmetered connection is required. No Amazon sign-in is used.</string>
+    <string name="demo_confirm">Load demo data</string>
+    <string name="demo_progress_title">Loading demo data</string>
+    <string name="demo_progress_detail">Downloading demonstration data, replacing local data and fetching covers…</string>
+    <string name="demo_failed_title">Demo data did not load</string>
+    <string name="demo_failed_detail">Could not download or load the demonstration data. Check that an unmetered connection is available and try again. Existing local data is only replaced after the download succeeds; if loading failed after that, use Reset app to clear it.</string>
+
     <string name="sync_connected">Connected</string>
     <string name="sync_connected_detail">Session saved on this device</string>
     <string name="sync_connect_detail">Sign in to pull your KDP reports</string>

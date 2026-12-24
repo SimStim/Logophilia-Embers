@@ -66,6 +66,10 @@ to show publicly before uploading.
 - Review the declarations in `data-safety.md`, `content-rating.md` and
   `app-access-reviewer-notes.md`; they describe Embers' actual behaviour, but
   the developer is responsible for the final Play Console answers.
+- Reviewer access uses the hidden demonstration loader (hold **Connect KDP**
+  on the Sync page for five seconds), which downloads the demo data from
+  `logophilia.eu` over an unmetered connection as described in
+  `app-access-reviewer-notes.md`; no reviewer KDP credentials are needed.
 - Upload the **Play AAB**, not the website APK:
   `Logophilia.eu/Apps/LogophiliaEmbers-0.1.0.aab`
   (`/home/Ed/Nextcloud-Logophilia/Logophilia.eu/Apps/LogophiliaEmbers-0.1.0.aab`).

@@ -26,9 +26,10 @@ Complete each section:
 
 - [ ] **Privacy policy:** host `privacy-policy.md` at a public HTTPS URL; paste
   the URL and replace `⟨placeholders⟩`.
-- [ ] **App access:** select restricted access; provide reviewer KDP account
-  credentials/instructions from `app-access-reviewer-notes.md` in Play Console
-  (never commit real credentials).
+- [ ] **App access:** select restricted access (live sync needs the reviewer's
+  own KDP account); paste the hidden demo-loader reviewer instructions from
+  `app-access-reviewer-notes.md` in Play Console (no reviewer credentials are
+  needed; never commit real credentials).
 - [ ] **Ads:** No ads.
 - [ ] **Content rating:** complete the IARC questionnaire using
   `content-rating.md` and apply the resulting rating.
@@ -73,6 +74,9 @@ Complete each section:
   access and an Amazon KDP account; verify Amazon sign-in, Sync now, Day,
   Month Detail/Visual, Ever Detail/Visual, Log covers, all seven theme choices,
   Settings persistence, About and Disconnect.
+- [ ] Verify the hidden demo loader: hold **Connect KDP** for five seconds,
+  confirm the warning, check the download/import over Wi-Fi and cover fetch,
+  then run **Reset app** and verify the data and sign-in are cleared.
 - [ ] Verify the release upgrade path; if moving from the website APK to a
   differently signed Play build, remember data must be exported/backed up
   first because reinstall deletes local app data.

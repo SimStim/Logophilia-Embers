@@ -8,11 +8,14 @@ is responsible for the final declaration.
 
 - **Does your app collect or share any of the required user data types?**
   **No.** The developer does not receive or store any user data. Embers
-  processes the user's own KDP reports locally and talks only to Amazon hosts
-  using the user's own Amazon session.
+  processes the user's own KDP reports locally and normally talks only to
+  Amazon hosts using the user's own Amazon session. The hidden demonstration
+  loader may download a static demo file from `logophilia.eu`; it sends no user
+  data or cookies.
 - **Is all of the user data collected by your app encrypted in transit?**
   **Yes.** Network requests use HTTPS to Amazon hosts (KDP, Author Central,
-  Amazon image CDN and Amazon-returned presigned S3 URLs).
+  Amazon image CDN and Amazon-returned presigned S3 URLs) and, only when the
+  hidden demo loader is used, to the static file at `logophilia.eu`.
 - **Do you provide a way for users to request that their data is deleted?**
   **Not applicable / no developer-held data.** Uninstalling the app removes
   local app data; the hidden **Reset app** action clears the local database,
@@ -22,8 +25,9 @@ is responsible for the final declaration.
 - **Has your app been independently validated against a global security
   standard?** **No.**
 - **Ads:** Does the app contain ads? **No.**
-- **App access:** Functionality requires the user's own Amazon KDP account;
-  see `app-access-reviewer-notes.md`.
+- **App access:** Live sync requires the user's own Amazon KDP account; the
+  hidden demonstration loader allows review without credentials. See
+  `app-access-reviewer-notes.md`.
 
 ## Data types
 
@@ -68,7 +72,8 @@ Leave every "collected" and "shared" data-type checkbox **off**:
 
 ## Network detail
 
-Embers' only network destinations are Amazon services:
+Embers normally contacts only Amazon services; the hidden demo loader adds one
+static asset host:
 
 - `www.amazon.com`, `kdp.amazon.com`, `kdpreports.amazon.com` — embedded
   Amazon sign-in redirect chain;
@@ -76,15 +81,20 @@ Embers' only network destinations are Amazon services:
   download requests;
 - `author.amazon.com` — title metadata and historical Bestseller ranks;
 - `m.media-amazon.com` — cover images by ASIN, sent without cookies;
-- the Amazon-returned S3 URL — order workbook download, sent without cookies.
+- the Amazon-returned S3 URL — order workbook download, sent without cookies;
+- `logophilia.eu` — static demonstration dataset download only when the hidden
+  demo loader is triggered, sent without cookies or user data.
 
 There is no Logophilia developer API, no analytics endpoint and no crash-report
 upload. Requests to KDP and Author Central use the user's own Amazon session
-cookies for the relevant host only; the S3 and cover requests carry no cookies.
+cookies for the relevant host only; the S3, cover and demo-download requests
+carry no cookies.
 
 ## Hosting/server logs
 
 Amazon and its hosting providers may process standard technical request data
 (such as IP address, request time and HTTP headers) to provide KDP Reports and
 related services. That is governed by Amazon's own privacy policy and terms.
-Embers itself does not operate a server that receives user data.
+Cloudflare, which hosts the static demo file on `logophilia.eu`, may similarly
+process technical request data for that download. Embers itself does not
+operate a server that receives user data.
