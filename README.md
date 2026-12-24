@@ -71,6 +71,13 @@ complete history.
   it waits for any running sync to finish, then clears the database, archived
   downloads, covers, settings, session, WebView cookies/storage and the Keystore
   key, and opens a fresh app task. A normal tap on the wordmark still opens About.
+  The Sync page's **Connect KDP**/Reconnect button has a hidden five-second hold
+  for Play Store review: after a warning confirmation it replaces local data
+  with the demonstration dataset downloaded from
+  `https://logophilia.eu/files/embers-demo.bin` over an unmetered connection,
+  adds three demonstration days ending today, rebuilds the summaries and
+  fetches covers from Amazon's public image CDN. The warning says to fully reset
+  before connecting a real KDP account; normal sync behavior is unchanged.
 - Manual sync only by default; the control is rate-limited after a successful
   run (debug builds: 1 minute; release builds: 10 minutes). Nothing
   syncs on its own when the app opens or after sign-in unless **Sync on app

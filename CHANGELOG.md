@@ -8,12 +8,24 @@ section, never mixed into an existing release section.
 
 ## 0.1.0 — 2026-12-23
 
+### Added
+
+- **Hidden demonstration data for Play Store review:** holding **Connect KDP**
+  on the Sync page for five seconds opens a warning modal. Confirming it wipes
+  local sales data, covers and summaries, downloads the compressed
+  demonstration database from `https://logophilia.eu/files/embers-demo.bin` over
+  an unmetered connection, adds three near-average demonstration days ending
+  today, rebuilds the Month and Ever summaries, and fetches the 29 covers from
+  Amazon's public image CDN. The modal warns that the app must be fully reset
+  before connecting a real Amazon KDP account; normal sync behavior is
+  unchanged.
+
 ### Changed
 
-- **Maintenance version:** bumped to `0.1.0` (`versionCode` 11) so existing
-  sideloaded APK installs upgrade cleanly. There is no new core behaviour; the
-  release packages the current 0.0.10 codebase with the launch/icon palette and
-  pre-submission polish for the Play Store submission.
+- **Version 0.1.0:** bumped to `0.1.0` (`versionCode` 11) for the first Play
+  Store release and to let existing sideloaded APK installs upgrade cleanly.
+  Packages the launch/icon palette, C=64 Settings label, exact-palette chart
+  polish and the demo loader with the Play Store submission.
 
 ## 0.0.10 — 2026-12-22
 

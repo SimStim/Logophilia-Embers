@@ -4663,3 +4663,32 @@ context does not have to rediscover them.
   `logophilia.eu` static host. Rebuilt the Hugo site locally so
   `website/public/files/embers-demo.bin` is present for deployment. Version
   remains 0.1.0 (11); release artifacts were not rebuilt or re-staged.
+
+**Final 0.1.0 Play Store release with CDN demo loader (2026-12-23)**
+
+- Re-cut `0.1.0` (`versionCode` 11) without a version bump for the first Play
+  Store submission. The build now includes the hidden five-second hold on
+  **Connect KDP**, the warning modal, the CDN-fetched demonstration dataset
+  from `https://logophilia.eu/files/embers-demo.bin` (live, HTTP 200), the
+  three synthetic days and public-CDN cover fetch. Updated `CHANGELOG.md`
+  (0.1.0 section now lists the demo feature and first-Play-release packaging)
+  and `README.md` (hidden demo loader description). The earlier 0.1.0 release
+  entry above records the previous staging before the demo feature.
+- Test suite reviewed: 244 JVM tests across 39 suites, 0 failures, 0 errors, 0
+  skipped. Instrumented test sources compiled
+  (`:app:compileDebugAndroidTestKotlin`); `:app:lintDebug` passed with 0 errors,
+  41 warnings and 3 hints; `:app:assembleRelease` and `:app:bundleRelease`
+  pass. Release APK/AAB contain no `.so` libraries, spreadsheet fixtures or
+  bundled demo asset; the APK passes the 16 KB zipalign check
+  (`zipalign -c -P 16 -v 4`).
+- `apksigner` verifies V2 with `CN=Embers Release, OU=Mobile, O=Logophilia,
+  C=DE` (certificate SHA-256
+  `980767174f476b7d9d901b0c9cd80a767d38421d7f3cd44566b10aea606ef0b2`, the same
+  release key); `jarsigner -verify` confirms the AAB is signed with the same
+  key and DN.
+- Staged as `Apps/LogophiliaEmbers-0.1.0.apk` (3,829,464 bytes, sha256
+  `bb892382e2cf36478c6ef2f7f64101ca7461603bc9500cff5d3397812a0eec89`) and
+  `Apps/LogophiliaEmbers-0.1.0.aab` (4,750,512 bytes, sha256
+  `f5bb5219f271ed42c27f8925ea3e2c8e9fd5e381c5673b65156adcc702621235`),
+  replacing the earlier 0.1.0 staged artifacts. The shared emulator remains on
+  its debug build with the user's restored real data.
