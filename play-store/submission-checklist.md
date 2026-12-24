@@ -1,10 +1,10 @@
-# Play Console submission checklist — Logophilia Embers 0.0.10
+# Play Console submission checklist — Logophilia Embers 0.1.0
 
 ## Artifact
 
-- **Upload this file:** `Logophilia.eu/Apps/LogophiliaEmbers-0.0.10.aab`
-  (`/home/Ed/Nextcloud-Logophilia/Logophilia.eu/Apps/LogophiliaEmbers-0.0.10.aab`)
-- Package: `eu.logophilia.embers`; versionName `0.0.10`; versionCode `10`.
+- **Upload this file:** `Logophilia.eu/Apps/LogophiliaEmbers-0.1.0.aab`
+  (`/home/Ed/Nextcloud-Logophilia/Logophilia.eu/Apps/LogophiliaEmbers-0.1.0.aab`)
+- Package: `eu.logophilia.embers`; versionName `0.1.0`; versionCode `11`.
 - Signing: the AAB is signed with the release/upload key from the ignored
   `keystore.properties` (`CN=Embers Release, OU=Mobile, O=Logophilia, C=DE`).
   Play App Signing manages the installed app signing key. If the Play app
@@ -17,7 +17,7 @@
     `android:allowBackup="false"`.
   - No native `.so` libraries are packaged; the release APK passes the 16 KB
     zipalign check (`zipalign -c -P 16 -v 4`).
-  - Unit tests, lint and release builds passed for 0.0.10 (see
+  - Unit tests, lint and release builds passed for 0.1.0 (see
     `ARCHITECTURE.md` release entry).
 
 ## Play Console — App content

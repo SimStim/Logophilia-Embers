@@ -1,8 +1,8 @@
-# Play Store submission materials — Logophilia Embers 0.0.10
+# Play Store submission materials — Logophilia Embers 0.1.0
 
 This folder collects the assets needed to prepare a Google Play listing for
-**Logophilia Embers** (`eu.logophilia.embers`), version **0.0.10 (versionCode
-10)**. Everything here is based on Embers' own code and documentation and on
+**Logophilia Embers** (`eu.logophilia.embers`), version **0.1.0 (versionCode
+11)**. Everything here is based on Embers' own code and documentation and on
 screen captures of the running app on the API 29 emulator.
 
 ## Contents
@@ -67,8 +67,8 @@ to show publicly before uploading.
   `app-access-reviewer-notes.md`; they describe Embers' actual behaviour, but
   the developer is responsible for the final Play Console answers.
 - Upload the **Play AAB**, not the website APK:
-  `Logophilia.eu/Apps/LogophiliaEmbers-0.0.10.aab`
-  (`/home/Ed/Nextcloud-Logophilia/Logophilia.eu/Apps/LogophiliaEmbers-0.0.10.aab`).
+  `Logophilia.eu/Apps/LogophiliaEmbers-0.1.0.aab`
+  (`/home/Ed/Nextcloud-Logophilia/Logophilia.eu/Apps/LogophiliaEmbers-0.1.0.aab`).
 - Embers is an independent app and is not affiliated with, endorsed by or
   supported by Amazon. It requires the user's own Amazon KDP account and a
   validated unmetered connection for syncing.

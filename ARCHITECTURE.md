@@ -10,7 +10,7 @@ KDP session; the app ships no personal or sales data.
 
 Status: **milestones 1–6 and the added Month and unmetered-sync milestones are
 complete; 7 is code-complete but the Play/business account is external.** Version is
-`0.0.10 (10)`. The full history was live-verified on
+`0.1.0 (11)`. The full history was live-verified on
 2026-12-14; the first sync walks backwards for general distribution. Month carries
 the two monthly-stat tables (current and projected), Day compares the last three
 days, and the log is the daily document.
@@ -4570,3 +4570,34 @@ context does not have to rediscover them.
   Red ink. Built and installed the debug APK on the API 29 emulator and
   confirmed the launcher icon renders with the new palette; unit tests pass.
   Version remains `0.0.10 (10)` and no release artifacts were rebuilt.
+
+**Release 0.1.0 (2026-12-23)**
+
+- Cut `versionCode` 11 / `versionName` 0.1.0, minSdk 29 (Android 10), targetSdk
+  37. Maintenance version with no new core behaviour: raised the version so
+  existing sideloaded APK installs upgrade cleanly, and packages the current
+  0.0.10 codebase with the launch/icon palette (Ultimate Gray background,
+  Rhodamine Red wordmark), C=64 Settings label, exact palette chart
+  grid/baseline polish and Play Store assets for the submission build.
+- Test suite reviewed: 244 JVM tests across 39 suites, 0 failures, 0 errors, 0
+  skipped. Instrumented test sources compiled
+  (`:app:compileDebugAndroidTestKotlin`); connected tests were not run because
+  they uninstall the shared emulator's app data. `:app:lintDebug` passed (0
+  errors); `:app:assembleRelease` and `:app:bundleRelease` pass. Release APK/AAB
+  contain no `.so` or spreadsheet fixtures, and the APK passes the 16 KB
+  zipalign check (`zipalign -c -P 16 -v 4`).
+- `apksigner` verifies V2 with `CN=Embers Release, OU=Mobile, O=Logophilia,
+  C=DE` (certificate SHA-256
+  `980767174f476b7d9d901b0c9cd80a767d38421d7f3cd44566b10aea606ef0b2`, the same
+  release key as 0.0.10); `jarsigner -verify` confirms the AAB is signed with
+  the same key and DN. `aapt`/`apkanalyzer` confirm package
+  `eu.logophilia.embers`, versionCode 11, versionName 0.1.0.
+- Staged as `Apps/LogophiliaEmbers-0.1.0.apk` (3,802,384 bytes, sha256
+  `d1d6fd604bc3eb859945790497b87129921fba100af45208ed44a4ee940c4c8d`) and
+  `Apps/LogophiliaEmbers-0.1.0.aab` (4,724,864 bytes, sha256
+  `5a369dc4e7dbefce449d13955f71823d7c4a985f01ed08d1f83fccf391afbe52`).
+- Updated `README.md` (current version), `CHANGELOG.md` (0.1.0 section), and
+  the Play Store docs (`README.md`, `store-listing.md`, `data-safety.md`,
+  `submission-checklist.md`) to version 0.1.0 / versionCode 11 and the new AAB
+  path. The shared emulator remains on the debug build with its data preserved;
+  the release artifacts were not installed there.

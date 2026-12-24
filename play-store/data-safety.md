@@ -1,7 +1,7 @@
 # Play Console — Data safety answers
 
-These answers describe Logophilia Embers 0.0.10 (`eu.logophilia.embers`,
-versionCode 10). Review them in Play Console before submitting; the developer
+These answers describe Logophilia Embers 0.1.0 (`eu.logophilia.embers`,
+versionCode 11). Review them in Play Console before submitting; the developer
 is responsible for the final declaration.
 
 ## Summary

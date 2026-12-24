@@ -1,4 +1,4 @@
-# Play Store listing copy — Logophilia Embers 0.0.10
+# Play Store listing copy — Logophilia Embers 0.1.0
 
 Use one option per field. Character counts are given for Play Console limits.
 
@@ -6,7 +6,7 @@ Use one option per field. Character counts are given for Play Console limits.
 
 - **App name (30 characters max):** `Logophilia Embers` (17 characters)
 - **Package name:** `eu.logophilia.embers`
-- **Version for this upload:** `0.0.10` (`versionCode 10`)
+- **Version for this upload:** `0.1.0` (`versionCode 11`)
 - **Category suggestion:** `Business` (alternative: `Productivity`)
 - **Price:** Free. No ads, no in-app purchases.
 - **Support email:** `⟨support email address⟩`

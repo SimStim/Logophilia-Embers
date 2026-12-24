@@ -6,6 +6,15 @@ The changelog starts after **0.0.5**, the first version considered reliable and
 useful. Once a release has been cut, later changes belong in a new version
 section, never mixed into an existing release section.
 
+## 0.1.0 — 2026-12-23
+
+### Changed
+
+- **Maintenance version:** bumped to `0.1.0` (`versionCode` 11) so existing
+  sideloaded APK installs upgrade cleanly. There is no new core behaviour; the
+  release packages the current 0.0.10 codebase with the launch/icon palette and
+  pre-submission polish for the Play Store submission.
+
 ## 0.0.10 — 2026-12-22
 
 ### Changed
