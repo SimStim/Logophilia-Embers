@@ -48,7 +48,8 @@ Complete each section:
   `store-listing.md`.
 - [ ] **Full description:** choose one of the three options (≤4000 chars) in
   `store-listing.md`.
-- [ ] **App icon:** upload `graphics/app-icon-512.png` (512×512, 32-bit RGBA).
+- [ ] **App icon:** upload `graphics/app-icon-512.png` (512×512, 32-bit
+  RGBA, Ultimate Gray background with the Rhodamine Red wordmark).
 - [ ] **Feature graphic:** upload `graphics/feature-graphic-1024x500.png`
   (1024×500, 24-bit RGB).
 - [ ] **Phone screenshots:** choose up to 8 from `screenshots/`. The

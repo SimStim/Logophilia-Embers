@@ -4554,3 +4554,19 @@ context does not have to rediscover them.
   Commodore 64 string. Updated `play-store/README.md`,
   `store-listing.md`, `submission-checklist.md` and the reviewer notes for the
   new folder layout, captions and C=64 naming.
+
+**Launcher icon palette update (2026-12-23, version unchanged at 0.0.10)**
+
+- Swapped the adaptive launcher icon to match the splash palette: both
+  `mipmap-anydpi-v26/ic_launcher.xml` and `ic_launcher_round.xml` now use
+  `@color/embers_ultimate_gray` (`#939597`) as the background, and
+  `ic_launcher_foreground.xml` uses `@drawable/app_logo_rhodamine` (`#E44C9A`)
+  instead of `app_logo_ink`. The 25% foreground inset and vector paths are
+  unchanged, so only the colours changed. Updated comments in the logo
+  drawables, `ic_launcher_foreground.xml`, `play-store/README.md`,
+  `submission-checklist.md` and the current 0.0.10 changelog bullet.
+- Regenerated `play-store/graphics/app-icon-512.png` from the same wordmark
+  paths at 512×512 RGBA (32-bit, opaque alpha) on Ultimate Gray with Rhodamine
+  Red ink. Built and installed the debug APK on the API 29 emulator and
+  confirmed the launcher icon renders with the new palette; unit tests pass.
+  Version remains `0.0.10 (10)` and no release artifacts were rebuilt.

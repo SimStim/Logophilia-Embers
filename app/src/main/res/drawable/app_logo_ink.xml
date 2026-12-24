@@ -1,9 +1,9 @@
 <!-- The Logophilia wordmark: "λογο" / "φιλία" set in EB Garamond at
      weight 500 (Medium), upright and centered. Generated from the font
      (HarfBuzz shaping, fontTools outlines), so it is resolution-
-     independent. This ink variant is the launcher foreground on the
-     rhodamine icon background; the gold and purple variants are for the
-     in-app top bar and About dialog. -->
+     independent. This ink variant is the base path for the in-app top bar
+     and About dialog (tinted to the active theme's ink); the rhodamine
+     variant is the launcher and splash wordmark. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="120dp"
     android:height="120dp"

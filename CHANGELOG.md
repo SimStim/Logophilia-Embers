@@ -10,9 +10,9 @@ section, never mixed into an existing release section.
 
 ### Changed
 
-- **Static splash palette:** the launch window now uses the company-default
-  Ultimate Gray `#939597` background with the Logophilia wordmark in Rhodamine
-  Red `#E44C9A`; the launcher icon remains Rhodamine Red with black ink.
+- **Brand launch palette:** the launch window and launcher icon now use the
+  company-default Ultimate Gray `#939597` background with the Logophilia
+  wordmark in Rhodamine Red `#E44C9A`.
 - **Settings and chart polish:** the Settings theme option is abbreviated to
   **C=64** so it fits narrow devices on one line. Month/Visual's Book trends and
   Royalties charts use exact opaque palette colours for their grid and

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Launcher foreground: the black Logophilia wordmark inset into the
-     adaptive-icon safe zone over the rhodamine background. Black on
-     rhodamine is 5.8:1; white would be 3.6:1. -->
+<!-- Launcher foreground: the Rhodamine Red Logophilia wordmark inset into
+     the adaptive-icon safe zone over the Ultimate Gray background, matching
+     the launch-window splash palette. -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:drawable="@drawable/app_logo_ink"
+    android:drawable="@drawable/app_logo_rhodamine"
     android:insetBottom="25%"
     android:insetLeft="25%"
     android:insetRight="25%"

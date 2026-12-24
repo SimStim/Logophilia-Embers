@@ -15,7 +15,7 @@ screen captures of the running app on the API 29 emulator.
 | `content-rating.md` | Suggested IARC content-rating answers and audience notes |
 | `app-access-reviewer-notes.md` | App-access declaration and reviewer instructions (Amazon KDP sign-in is required) |
 | `submission-checklist.md` | Ordered Play Console checklist, including the AAB path and technical checks |
-| `graphics/app-icon-512.png` | 512×512 32-bit RGBA app icon (Rhodamine Red background, black Logophilia wordmark) |
+| `graphics/app-icon-512.png` | 512×512 32-bit RGBA app icon (Ultimate Gray background, Rhodamine Red Logophilia wordmark) |
 | `graphics/feature-graphic-1024x500.png` | 1024×500 24-bit RGB feature graphic (Pearled Ivory, Embers palette and fonts) |
 | `screenshots/features/phone-*.png` | 11 Dark-theme feature screenshots, 1080×1920 (9:16) RGB PNG, with designed frames |
 | `screenshots/themes/phone-*.png` | 18 theme-showcase screenshots (3 views × 6 themes), 1080×1920 (9:16) RGB PNG, with designed frames |
@@ -72,9 +72,10 @@ to show publicly before uploading.
 - Embers is an independent app and is not affiliated with, endorsed by or
   supported by Amazon. It requires the user's own Amazon KDP account and a
   validated unmetered connection for syncing.
-- The app icon uses Embers' launcher identity (Rhodamine Red with black
-  wordmark). The feature graphic uses Embers' Pearled Ivory/cobalt/Rich Gold
-  palette and the app's bundled Comfortaa and EB Garamond typefaces.
+- The app icon uses Embers' launcher identity (Ultimate Gray with the
+  Rhodamine Red wordmark, matching the splash palette). The feature graphic
+  uses Embers' Pearled Ivory/cobalt/Rich Gold palette and the app's bundled
+  Comfortaa and EB Garamond typefaces.
 
 ## Asset specifications checked
 
