@@ -35,7 +35,7 @@
 >    grabber for reordering; charts support tap/drag popovers; tapping a cover
 >    opens the full-screen viewer.
 > 4. Open **Settings** (gear in the top bar) to choose System, Light, Dark,
->    Phosphor P3, Phosphor P31, Commodore 64 or ZX Spectrum; change the
+>    Phosphor P3, Phosphor P31, C=64 (Commodore 64) or ZX Spectrum; change the
 >    startup view; or toggle **Sync on app start** (off by default). A tap on
 >    the Logophilia wordmark in the top bar opens **About**.
 > 5. **Disconnect** on the Sync page clears the Amazon session while keeping

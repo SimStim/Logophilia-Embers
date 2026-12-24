@@ -51,9 +51,12 @@ Complete each section:
 - [ ] **App icon:** upload `graphics/app-icon-512.png` (512×512, 32-bit RGBA).
 - [ ] **Feature graphic:** upload `graphics/feature-graphic-1024x500.png`
   (1024×500, 24-bit RGB).
-- [ ] **Phone screenshots:** choose up to 8 from `screenshots/` (18 candidates:
-  Settings, Month/Visual and Log for each of six themes). Review the seeded
-  emulator data shown in the captures before publishing.
+- [ ] **Phone screenshots:** choose up to 8 from `screenshots/`. The
+  `features/` folder has a complete eight-shot Dark feature tour (Day,
+  Month/Detail, Month/Visual, Ever/Detail, Ever/Visual, Log, Sync, Settings)
+  plus three detail candidates; `themes/` has Settings, Month/Visual and Log
+  for each of six themes. Review the seeded emulator data shown in the
+  captures before publishing.
 - [ ] **Category:** Business (alternative: Productivity).
 - [ ] **Contact details:** replace `⟨support email address⟩` and
   `⟨website URL⟩`.
@@ -82,6 +85,6 @@ Complete each section:
   affiliated with, endorsed by or supported by Amazon.
 - KDP figures are Amazon's own estimates; the app cannot change the KDP
   account or place orders.
-- The screenshots were captured from the API 29 emulator with its locally
-  seeded data. Confirm that no figure or title needs removing before public
-  upload.
+- The screenshots were captured fresh from the API 29 emulator with its
+  locally seeded data (Settings shows the current **C=64** label). Confirm that
+  no figure or title needs removing before public upload.

@@ -4533,3 +4533,24 @@ context does not have to rediscover them.
   `trendFillAlpha == 0`.
 - Version remains `0.0.10 (10)` until the Play Store submission bump; no
   release artifacts were rebuilt for this polish pass.
+
+**Play Store screenshot refresh (2026-12-23, version unchanged at 0.0.10)**
+
+- Replaced the earlier raw emulator captures in `play-store/screenshots/` with
+  29 designed 1080×1920 (9:16) 24-bit RGB PNGs, using the same Pearled Ivory,
+  deep cobalt and copper palette and Comfortaa/EB Garamond typefaces as the
+  feature graphic. Each capture has a brand eyebrow, a view or palette-matched
+  theme pill, a headline and a one-line description above a rounded cobalt
+  device frame.
+- `play-store/screenshots/features/` holds 11 Dark-theme captures: Day,
+  Month/Detail, Month/Visual, Ever/Detail, Ever/Visual, Log, Sync and Settings
+  (a complete eight-shot listing tour), plus Month/Detail projected,
+  Month/Visual Book trends/Top marketplaces and the Log legend popover.
+  `play-store/screenshots/themes/` holds 18 captures: Settings, Month/Visual
+  and Log for Light, Dark, Phosphor P3, Phosphor P31, C=64 and ZX Spectrum.
+- Captured fresh on the API 29 emulator with its locally seeded data at a
+  temporary 1080×1920 display size (restored to 1080×2400 afterwards). Every
+  Settings capture now shows the current **C=64** label, replacing the old
+  Commodore 64 string. Updated `play-store/README.md`,
+  `store-listing.md`, `submission-checklist.md` and the reviewer notes for the
+  new folder layout, captions and C=64 naming.

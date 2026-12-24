@@ -17,28 +17,43 @@ screen captures of the running app on the API 29 emulator.
 | `submission-checklist.md` | Ordered Play Console checklist, including the AAB path and technical checks |
 | `graphics/app-icon-512.png` | 512×512 32-bit RGBA app icon (Rhodamine Red background, black Logophilia wordmark) |
 | `graphics/feature-graphic-1024x500.png` | 1024×500 24-bit RGB feature graphic (Pearled Ivory, Embers palette and fonts) |
-| `screenshots/phone-*.png` | 18 phone screenshots, 1080×1920 (9:16) RGB PNG: 3 views × 6 themes |
+| `screenshots/features/phone-*.png` | 11 Dark-theme feature screenshots, 1080×1920 (9:16) RGB PNG, with designed frames |
+| `screenshots/themes/phone-*.png` | 18 theme-showcase screenshots (3 views × 6 themes), 1080×1920 (9:16) RGB PNG, with designed frames |
+
+## Screenshot design
+
+All 29 screenshots are composed in the feature graphic's Pearled Ivory, deep
+cobalt and copper palette with the app's bundled Comfortaa and EB Garamond
+typefaces. Each has a brand eyebrow, a palette-matched view or theme pill, a
+headline and a one-line description above the app screen, which sits inside a
+rounded cobalt device frame with a soft shadow. The design is deliberately the
+same across the series so the app content stays readable.
 
 ## Choosing screenshots
 
-The 18 screenshots cover the six selectable look-and-feel themes, with three
-views each:
+Play accepts at most **8 phone screenshots** for the listing. There are two
+series to choose from:
 
-- **Standard themes:** Light and Dark — Settings, Month/Visual, Log
-- **CRT/retro themes:** Phosphor P3, Phosphor P31, Commodore 64 and ZX Spectrum
-  — Settings, Month/Visual, Log
+- **`screenshots/features/` — 11 captures in Dark mode.** The first eight are a
+  complete feature tour in one theme: Day, Month/Detail, Month/Visual,
+  Ever/Detail, Ever/Visual, Log, Sync and Settings. Using Dark for the whole
+  series makes the different views easy to compare. Three extra candidates
+  cover the projected Month table, Month/Visual's Book trends and marketplace
+  pie, and the Log legend popover.
+- **`screenshots/themes/` — 18 captures covering the six concrete themes.**
+  Each of Light, Dark, Phosphor P3, Phosphor P31, C=64 (Commodore 64) and ZX
+  Spectrum has Settings, Month/Visual and Log captures with a matching theme
+  pill. The Settings captures show the selected theme, the current **C=64**
+  label and the compact Startup controls. The retro captures show monochrome
+  phosphor covers with scanlines and exact-palette covers in C=64 and ZX
+  Spectrum.
 
-Play accepts at most **8 phone screenshots** for the listing. The four standard
-screenshots form a safe base, and you can pick retro candidates from the
-remaining files. The retro set shows the monochrome phosphor covers with
-scanlines and the exact-palette covers in Commodore 64 and ZX Spectrum. The
-Settings captures show the selected theme and the compact Startup controls;
-the Log captures show the palette-filtered cover thumbnails and order/KENP
-chips.
+A natural listing is the eight `features/` captures, optionally swapping in
+theme candidates to show the retro look and feel.
 
-The screenshots were captured directly from the running emulator app with its
-locally seeded data. Review them for any figures or titles you do not want to
-show publicly before uploading.
+The screenshots were captured fresh from the running API 29 emulator app with
+its locally seeded data. Review them for any figures or titles you do not want
+to show publicly before uploading.
 
 ## Before submitting
 
@@ -65,5 +80,6 @@ show publicly before uploading.
 
 - **App icon:** 512×512 PNG, 32-bit RGBA, opaque background.
 - **Feature graphic:** 1024×500 PNG, 24-bit RGB, no alpha.
-- **Phone screenshots:** 1080×1920 PNG, 24-bit RGB, no alpha; 18 candidates
-  (Play allows 2–8 per device type).
+- **Phone screenshots:** 1080×1920 PNG, 24-bit RGB, no alpha; 29 candidates
+  (11 Dark-theme feature captures + 18 theme captures; Play allows 2–8 per
+  device type).

@@ -72,8 +72,8 @@ Use one option per field. Character counts are given for Play Console limits.
 >
 > **Make it yours**
 >
-> Choose System, Light, Dark, Phosphor P3, Phosphor P31, Commodore 64 or
-> ZX Spectrum in Settings. The two phosphor themes tint covers to their single
+> Choose System, Light, Dark, Phosphor P3, Phosphor P31, C=64 (Commodore 64)
+> or ZX Spectrum in Settings. The two phosphor themes tint covers to their single
 > amber or green hue with subtle scanlines; the C64 and Spectrum themes reduce
 > covers in memory to their exact 16-colour and 15-colour hardware palettes and
 > keep them crisp, like an emulator on a modern display. The compact Startup card
@@ -105,9 +105,9 @@ Use one option per field. Character counts are given for Play Console limits.
 >   royalties, KENP, marketplaces and sources in Visual.
 > - **Log:** a newest-first daily document with covers, titles, best paid BSR
 >   and Order/KENP chips.
-> - **Themes:** System, Light, Dark, Phosphor P3, Phosphor P31, Commodore 64
->   and ZX Spectrum — including monochrome CRT covers and exact-palette retro
->   themes.
+> - **Themes:** System, Light, Dark, Phosphor P3, Phosphor P31, C=64 (Commodore
+>   64) and ZX Spectrum — including monochrome CRT covers and exact-palette
+>   retro themes.
 > - **Sync on your terms:** manual Sync now by default; optional foreground
 >   Sync on app start; validated unmetered connections only; 10-minute release
 >   cooldown; progress, cooldown and partial-result reporting.
@@ -127,7 +127,8 @@ Use one option per field. Character counts are given for Play Console limits.
 > into Day, Month and Ever comparisons plus a daily Log with covers, orders
 > and KENP chips. Month/Visual adds an Overview, a rolling 30-day royalties
 > chart, book carousels, Book trends and royalty pies. Choose System, Light,
-> Dark, Phosphor P3, Phosphor P31, Commodore 64 or ZX Spectrum in Settings.
+> Dark, Phosphor P3, Phosphor P31, C=64 (Commodore 64) or ZX Spectrum in
+> Settings.
 >
 > Sync is manual by default and only uses a validated unmetered connection;
 > an optional foreground Sync on app start is off by default. There is no
@@ -143,36 +144,56 @@ Use one option per field. Character counts are given for Play Console limits.
 
 ### Option 1 — release summary
 
-`New retro themes: Phosphor P3, Phosphor P31, Commodore 64 and ZX Spectrum, with palette-filtered covers and CRT scanlines for the two phosphor themes. Month/Visual now starts with an Overview card and a rolling 30-day Royalties chart. Settings is more compact and remembers Month/Ever Detail/Visual choices. Refreshed brand splash palette.`
+`New retro themes: Phosphor P3, Phosphor P31, C=64 and ZX Spectrum, with palette-filtered covers and CRT scanlines for the two phosphor themes. Month/Visual now starts with an Overview card and a rolling 30-day Royalties chart. Settings is more compact and remembers Month/Ever Detail/Visual choices. Refreshed brand splash palette.`
 
 ### Option 2 — shorter Play-focused
 
-`Four new themes: Phosphor P3/P31, Commodore 64 and ZX Spectrum, with filtered covers. New Overview card and rolling 30-day Royalties chart on Month/Visual. Compact Settings with remembered Detail/Visual switches. A refreshed splash. Local KDP sales tracking with unmetered-only sync and no telemetry.`
+`Four new themes: Phosphor P3/P31, C=64 and ZX Spectrum, with filtered covers. New Overview card and rolling 30-day Royalties chart on Month/Visual. Compact Settings with remembered Detail/Visual switches. A refreshed splash. Local KDP sales tracking with unmetered-only sync and no telemetry.`
 
 ## Screenshot captions (reference)
 
-The folder contains 18 candidates: three views for each of the six themes.
-Choose up to eight phone screenshots for the listing; the four standard
-screenshots are a natural base and the retro candidates can replace or extend
-them as preferred.
+There are 29 designed candidates in two series: 11 Dark-theme feature
+captures in `screenshots/features/` and 18 theme captures in
+`screenshots/themes/` (Settings, Month/Visual and Log for each of the six
+concrete themes). Choose up to eight phone screenshots for the listing; the
+first eight feature captures form a complete Dark feature tour, and the theme
+captures can replace or extend them to show the look-and-feel range.
+
+### Feature series (Dark mode)
 
 | File | Caption |
 |---|---|
-| `screenshots/phone-01-light-settings.png` | Settings in Light: compact theme choices and Startup switches. |
-| `screenshots/phone-02-light-month-visual.png` | Month/Visual, Light: this month's royalties, orders and KENP at a glance. |
-| `screenshots/phone-03-light-log.png` | The daily Log in Light: covers, titles, best paid BSR and Order/KENP chips. |
-| `screenshots/phone-04-dark-settings.png` | Settings in Dark: the cobalt and Rich Gold palette. |
-| `screenshots/phone-05-dark-month-visual.png` | Month/Visual, Dark: big numbers on the cobalt palette. |
-| `screenshots/phone-06-dark-log.png` | The daily Log in Dark, with full-colour covers. |
-| `screenshots/phone-07-phosphor-p3-settings.png` | Phosphor P3 settings: the amber CRT monochrome theme. |
-| `screenshots/phone-08-phosphor-p3-month-visual.png` | Phosphor P3 Month/Visual: amber numerals on CRT black. |
-| `screenshots/phone-09-phosphor-p3-log.png` | Phosphor P3 Log: covers tinted amber with subtle scanlines. |
-| `screenshots/phone-10-phosphor-p31-settings.png` | Phosphor P31 settings: the green CRT monochrome theme. |
-| `screenshots/phone-11-phosphor-p31-month-visual.png` | Phosphor P31 Month/Visual: green numerals on CRT black. |
-| `screenshots/phone-12-phosphor-p31-log.png` | Phosphor P31 Log: covers tinted green with subtle scanlines. |
-| `screenshots/phone-13-commodore-64-settings.png` | Commodore 64 settings: the light-blue BASIC 2.0 palette. |
-| `screenshots/phone-14-commodore-64-month-visual.png` | Commodore 64 Month/Visual: blue cards, white and green ink. |
-| `screenshots/phone-15-commodore-64-log.png` | Commodore 64 Log: covers reduced to the exact VIC-II palette. |
-| `screenshots/phone-16-zx-spectrum-settings.png` | ZX Spectrum settings: black ink on white, Spectrum Blue accents. |
-| `screenshots/phone-17-zx-spectrum-month-visual.png` | ZX Spectrum Month/Visual: clean light theme with CRT palette colour. |
-| `screenshots/phone-18-zx-spectrum-log.png` | ZX Spectrum Log: covers crisp in the exact 15-colour palette. |
+| `screenshots/features/phone-01-dark-day.png` | Today at a glance: Day in Dark compares today with the two days before it. |
+| `screenshots/features/phone-02-dark-month-detail.png` | This month vs last: Month/Detail tables, change and current/projected switch. |
+| `screenshots/features/phone-03-dark-month-visual.png` | See the month's shape: Month/Visual Overview of royalties, orders and KENP. |
+| `screenshots/features/phone-04-dark-ever-detail.png` | All your history, summed: Ever/Detail all-time totals and native currencies. |
+| `screenshots/features/phone-05-dark-ever-visual.png` | Rankings at a glance: Ever/Visual Bestseller rank and Royalties carousels. |
+| `screenshots/features/phone-06-dark-log.png` | Every day, documented: Log cards with covers, titles, BSR and Order/KENP chips. |
+| `screenshots/features/phone-07-dark-sync.png` | Sync on your terms: connection state, Sync now, local data and Disconnect. |
+| `screenshots/features/phone-08-dark-settings.png` | Make it yours: themes with the C=64 label, Startup controls and automatic sync. |
+| `screenshots/features/phone-09-dark-month-projected.png` | Plan the full month: Month/Detail with the linear full-month projection. |
+| `screenshots/features/phone-10-dark-book-trends.png` | Spot the trends: Month/Visual Book trends and Top marketplaces pie. |
+| `screenshots/features/phone-11-dark-log-legend.png` | Entries, made clear: the Log's "How entries read" legend popover. |
+
+### Theme series
+
+| File | Caption |
+|---|---|
+| `screenshots/themes/phone-01-light-settings.png` | Light settings: warm Pearled Ivory surfaces and compact theme choices. |
+| `screenshots/themes/phone-02-light-month-visual.png` | Light Month/Visual: this month's royalties, orders and KENP at a glance. |
+| `screenshots/themes/phone-03-light-log.png` | The daily Log in Light: full-colour covers, titles, BSR and Order/KENP chips. |
+| `screenshots/themes/phone-04-dark-settings.png` | Dark settings: the cobalt and Rich Gold palette. |
+| `screenshots/themes/phone-05-dark-month-visual.png` | Dark Month/Visual: big numbers on the cobalt palette. |
+| `screenshots/themes/phone-06-dark-log.png` | The daily Log in Dark, with full-colour covers. |
+| `screenshots/themes/phone-07-phosphor-p3-settings.png` | Phosphor P3 settings: the amber CRT monochrome theme. |
+| `screenshots/themes/phone-08-phosphor-p3-month-visual.png` | Phosphor P3 Month/Visual: amber numerals on CRT black. |
+| `screenshots/themes/phone-09-phosphor-p3-log.png` | Phosphor P3 Log: covers tinted amber with subtle scanlines. |
+| `screenshots/themes/phone-10-phosphor-p31-settings.png` | Phosphor P31 settings: the green CRT monochrome theme. |
+| `screenshots/themes/phone-11-phosphor-p31-month-visual.png` | Phosphor P31 Month/Visual: green numerals on CRT black. |
+| `screenshots/themes/phone-12-phosphor-p31-log.png` | Phosphor P31 Log: covers tinted green with subtle scanlines. |
+| `screenshots/themes/phone-13-c64-settings.png` | C=64 settings: the light-blue BASIC 2.0 palette with C=64 selected. |
+| `screenshots/themes/phone-14-c64-month-visual.png` | C=64 Month/Visual: blue cards, white and green ink. |
+| `screenshots/themes/phone-15-c64-log.png` | C=64 Log: covers reduced to the exact VIC-II palette. |
+| `screenshots/themes/phone-16-zx-spectrum-settings.png` | ZX Spectrum settings: black ink on white, Spectrum Blue accents. |
+| `screenshots/themes/phone-17-zx-spectrum-month-visual.png` | ZX Spectrum Month/Visual: clean light theme with CRT palette colour. |
+| `screenshots/themes/phone-18-zx-spectrum-log.png` | ZX Spectrum Log: covers crisp in the exact 15-colour palette. |
